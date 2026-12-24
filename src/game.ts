@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Audio } from './audio';
-import { baseStats, biomeOf, BOSS_STAGES, CARDS, ELEMENTS, FOES, HEROES, LAST_STAGE, type Card, type ElementId, type RewardId, type Stats } from './data';
+import { PETAL, baseStats, biomeOf, BOSS_STAGES, CARDS, ELEMENTS, FOES, HEROES, LAST_STAGE, type Card, type ElementId, type RewardId, type Stats } from './data';
 import { Foe } from './foe';
 import { Fx, Shape, type ShapeId } from './fx';
 import type { Input } from './input';
@@ -78,6 +78,7 @@ export class Game {
   private slowPower = 1;
   private waves: MonsterId[][] = [];
   private waveTimer = 0;
+  private arrivals = 0;
   private hitCount = 0;
   private chainPickup = 0;
   private chainTimer = 0;
@@ -232,6 +233,7 @@ export class Game {
     this.hazards = [];
     this.onceSeen.clear();
     this.waves = [];
+    this.arrivals = 0;
     this.boss = null;
     this.gems.count = 0;
     this.fx.clear();
@@ -257,7 +259,7 @@ export class Game {
     this.input.release();
     if (bossId) {
       this.audio.play('boss', 2);
-      this.after(0.9, () => { this.boss = this.spawnFoe(bossId, 0, -2.5); this.hooks.bossIntro(bossId); });
+      this.arrive(0.9, () => { this.boss = this.spawnFoe(bossId, 0, -2.5); this.hooks.bossIntro(bossId); });
       this.waves = [];
       this.waveTimer = 3;
     } else if (reward === 'shop') {
@@ -286,7 +288,12 @@ export class Game {
       }
       return wave;
     });
-    if (elite) this.after(0.8, () => this.spawnFoe(pick(choices.filter((id) => FOES[id].cost >= (stage > 5 ? 2 : 1))), 0, -this.world.halfZ * 0.4, true));
+    if (elite) this.arrive(0.8, () => this.spawnFoe(pick(choices.filter((id) => FOES[id].cost >= (stage > 5 ? 2 : 1))), 0, -this.world.halfZ * 0.4, true));
+  }
+
+  private arrive(delay: number, spawn: () => void) {
+    this.arrivals++;
+    this.after(delay, () => { this.arrivals--; spawn(); });
   }
 
   spawnFoe(id: MonsterId, x: number, z: number, elite = false, small = false) {
@@ -299,7 +306,7 @@ export class Game {
 
   private nextWave() {
     const wave = this.waves.shift()!;
-    wave.forEach((id, index) => this.after(index * 0.13, () => {
+    wave.forEach((id, index) => this.arrive(index * 0.13, () => {
       let x = 0;
       let z = 0;
       for (let tries = 0; tries < 12; tries++) {
@@ -469,13 +476,13 @@ export class Game {
     const crystals = Math.round(spec.crystals * this.stats.fortune * (foe.elite ? 4 : 1));
     for (let i = 0; i < crystals; i++) this.dropPickup(x, y, z, false);
     if (Math.random() < (large ? 0.35 : 0.045)) this.dropPickup(x, y, z, true);
-    if (this.stats.overgrowth) for (let i = 0; i < 6 * this.stats.overgrowth; i++) this.shoot({ x, z, angle: (i / 6) * TAU, speed: 10, damage: 9, radius: 0.35, life: 1.3, pierce: 0, homing: 6, color: 0xff8fc4, glow: 0xffd0e8, shape: Shape.petal, source: 'proc', force: 2 });
+    if (this.stats.overgrowth) for (let i = 0; i < 6 * this.stats.overgrowth; i++) this.shoot({ x, z, angle: (i / 6) * TAU, speed: 10, damage: 9, radius: 0.35, life: 1.3, pierce: 0, homing: 6, color: PETAL.color, glow: PETAL.glow, shape: Shape.petal, source: 'proc', force: 2 });
     if (this.stats.aftershock) this.after(0.1, () => {
       this.fx.shockwave(x, z, 3, 0xa98bff, 0.4);
       this.audio.element('bass');
       this.strikeArea(x, z, 2.7, 20 * this.stats.aftershock, { source: 'proc', color: 0xa98bff, force: 8, heavy: 0.8 });
     });
-    if (foe.id === 'echo' && !foe.small) for (const side of [-1, 1]) this.after(0.2, () => this.spawnFoe('echo', x + side * 0.9, z, false, true));
+    if (foe.id === 'echo' && !foe.small) for (const side of [-1, 1]) this.arrive(0.2, () => this.spawnFoe('echo', x + side * 0.9, z, false, true));
     if (foe.boss) {
       this.clearEnemyShots();
       for (const other of this.foes) if (other.alive) this.after(rand(0.2, 0.8), () => { if (other.alive) this.killFoe(other, 0, 0.5); });
@@ -787,7 +794,7 @@ export class Game {
     this.movePickups(dt);
     if (this.phase === 'fight') {
       this.waveTimer -= dt;
-      const standing = this.foes.filter((foe) => foe.alive).length;
+      const standing = this.foes.filter((foe) => foe.alive).length + this.arrivals;
       if (this.waveTimer <= 0) {
         if (this.waves.length && standing <= 1 + Math.floor(this.stageNumber / 5)) this.nextWave();
         else if (!this.waves.length && standing === 0) void this.clearStage();

@@ -1,5 +1,5 @@
 import { GhostTrail, PlushFigure, type PlushArt } from './plush';
-import type { Hero, Stats } from './data';
+import { PETAL, type Hero, type Stats } from './data';
 import { Shape } from './fx';
 import type { Game } from './game';
 import { clamp, damp, easeOut, rgb, TAU } from './math';
@@ -337,9 +337,9 @@ export class Player {
       const angle = this.petalAngle + (i / stats.petals) * TAU;
       const px = this.x + Math.cos(angle) * 2.3;
       const pz = this.z + Math.sin(angle) * 2.3;
-      game.fx.glow(px, 0.9, pz, 0.72, 0xff8fc4, 0.95, Shape.petal, -angle);
-      game.fx.glow(px, 0.9, pz, 0.9, 0xff8fc4, 0.35);
-      for (const foe of game.foes) if (foe.alive && Math.hypot(foe.x - px, foe.z - pz) < foe.radius + 0.4 && game.gate(foe, `petal${i}`, 0.45)) game.damageFoe(foe, 8, { source: 'proc', color: 0xff8fc4, angle, force: 3 });
+      game.fx.glow(px, 0.9, pz, 0.72, PETAL.color, 0.95, Shape.petal, -angle);
+      game.fx.glow(px, 0.9, pz, 0.9, PETAL.color, 0.35);
+      for (const foe of game.foes) if (foe.alive && Math.hypot(foe.x - px, foe.z - pz) < foe.radius + 0.4 && game.gate(foe, `petal${i}`, 0.45)) game.damageFoe(foe, 8, { source: 'proc', color: PETAL.color, angle, force: 3 });
     }
   }
 

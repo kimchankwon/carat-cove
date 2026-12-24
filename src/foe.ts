@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { monsterArt } from './art';
-import { FOES, type Foe as FoeSpec } from './data';
+import { PETAL, FOES, type Foe as FoeSpec } from './data';
 import type { Game } from './game';
 import { angleDelta, clamp, damp, pick, rand, rgb, TAU } from './math';
 import type { MonsterBody, MonsterId, MonsterPhase } from './monsterTypes';
@@ -118,7 +118,7 @@ export class Foe {
       this.thornTick -= dt;
       if (this.thornTick <= 0) {
         this.thornTick = 0.5;
-        game.fx.burst({ x: this.x, y: this.height * 0.5, z: this.z, count: 3, color: 0xff8fc4, speed: 2, size: 0.22, life: 0.5, shape: Shape.petal });
+        game.fx.burst({ x: this.x, y: this.height * 0.5, z: this.z, count: 3, color: PETAL.color, speed: 2, size: 0.22, life: 0.5, shape: Shape.petal });
         game.damageFoe(this, this.thornPower, { angle: 0, force: 0, source: 'tick' });
       }
     }

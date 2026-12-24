@@ -91,6 +91,8 @@ export const ELEMENTS: Record<ElementId, { name: string; color: number; resonanc
   bass: { name: 'Bass', color: 0xa98bff, resonance: 'Every fourth attack lands with a quake.' },
 };
 
+export const PETAL = { color: 0x35e07c, glow: 0xd8ffc2 };
+
 export const CARDS: Card[] = [
   { id: 'tempo', name: 'Quick Tempo', text: 'Attack 14% faster.', element: 'spark', rarity: 0, max: 4, apply: (s) => { s.haste += 0.14; } },
   { id: 'overload', name: 'Overload', text: '+10% critical chance.', element: 'spark', rarity: 0, max: 4, apply: (s) => { s.crit += 0.1; } },

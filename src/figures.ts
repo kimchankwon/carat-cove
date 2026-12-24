@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import { FigureMaterial, shadowMaterial } from './shading.ts';
 
-export const POSES = ['idle', 'walk1', 'walk2', 'jump', 'happy', 'sad'] as const;
+export const POSES = ['idle', 'walk1', 'walk2', 'jump', 'happy', 'sad', 'rest', 'talk'] as const;
 export type Pose = (typeof POSES)[number];
+type Shape3d = Pose | 'sit' | 'sitrest' | 'sleep';
+export type Act = Pose | 'dance' | 'hop' | 'wave' | 'sit' | 'sleep' | 'hold';
+const COLUMNS = 3;
+const ROWS = 3;
 const GRID = 40;
+const HIP = 0.36;
+const SHEET = 1152;
 export const TALL = 2.05;
 
 export interface Art {
   image: HTMLImageElement;
   cell: number;
   texture: THREE.Texture;
-  geometries: Record<Pose, THREE.BufferGeometry>;
+  geometries: Record<Shape3d, THREE.BufferGeometry>;
 }
 
 function inflate(data: Uint8ClampedArray, stride: number, cell: number, column: number, row: number) {
@@ -35,7 +41,7 @@ function inflate(data: Uint8ClampedArray, stride: number, cell: number, column: 
   const foot = lowest / GRID;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     positions.push((x / GRID - 0.5) * TALL, (foot - y / GRID) * TALL, depth[y * size + x]);
-    uvs.push((column + x / GRID) / 3, 1 - (row + y / GRID) / 2);
+    uvs.push((column + x / GRID) / COLUMNS, 1 - (row + y / GRID) / ROWS);
   }
   const near = (x: number, y: number) => {
     for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) if (solid[Math.min(GRID, Math.max(0, y + dy)) * size + Math.min(GRID, Math.max(0, x + dx))]) return true;
@@ -54,22 +60,50 @@ function inflate(data: Uint8ClampedArray, stride: number, cell: number, column: 
   return geometry;
 }
 
+function seated(standing: THREE.BufferGeometry) {
+  const geometry = standing.clone();
+  const { position } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const below = HIP - position.getY(i);
+    if (below <= 0) continue;
+    position.setXYZ(i, position.getX(i) * (1 + below * 0.25), HIP - below * 0.2, position.getZ(i) + below * 1.05);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function tucked(standing: THREE.BufferGeometry) {
+  const geometry = standing.clone();
+  const { position } = geometry.attributes;
+  const index = standing.index!;
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (corners.every((corner) => position.getY(corner) > 0.62)) kept.push(...corners);
+  }
+  geometry.setIndex(kept);
+  return geometry;
+}
+
 const cache = new Map<string, Promise<Art>>();
 
 async function build(id: string): Promise<Art> {
   const image = new Image();
   image.src = `${import.meta.env.BASE_URL}chars/${id}.webp`;
   await image.decode();
-  const cell = image.width / 3;
+  const cell = image.width / COLUMNS;
   const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
+  canvas.width = canvas.height = SHEET;
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  context.drawImage(image, 0, 0);
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, 0, 0, SHEET, SHEET);
   const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-  const geometries = {} as Record<Pose, THREE.BufferGeometry>;
-  POSES.forEach((pose, i) => { geometries[pose] = inflate(data, canvas.width, cell, i % 3, Math.floor(i / 3)); });
-  const texture = new THREE.Texture(image);
+  const geometries = {} as Record<Shape3d, THREE.BufferGeometry>;
+  POSES.forEach((pose, i) => { geometries[pose] = inflate(data, SHEET, SHEET / COLUMNS, i % COLUMNS, Math.floor(i / COLUMNS)); });
+  geometries.sit = seated(geometries.idle);
+  geometries.sitrest = seated(geometries.rest);
+  geometries.sleep = tucked(geometries.rest);
+  const texture = new THREE.CanvasTexture(canvas);
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.premultiplyAlpha = true;
   texture.anisotropy = 4;
@@ -92,7 +126,7 @@ export function drawPortrait(canvas: HTMLCanvasElement, art: Art, pose: Pose = '
   const context = canvas.getContext('2d')!;
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.imageSmoothingQuality = 'high';
-  context.drawImage(art.image, (i % 3) * art.cell, Math.floor(i / 3) * art.cell, art.cell, art.cell, 0, 0, canvas.width, canvas.height);
+  context.drawImage(art.image, (i % COLUMNS) * art.cell, Math.floor(i / COLUMNS) * art.cell, art.cell, art.cell, 0, 0, canvas.width, canvas.height);
 }
 
 const disc = new THREE.CircleGeometry(0.52, 20);
@@ -106,10 +140,12 @@ export class Figure {
   readonly root = new THREE.Group();
   private body: THREE.Mesh<THREE.BufferGeometry, FigureMaterial>;
   private shade = new THREE.InstancedMesh(disc, shadowMaterial, 1);
-  private pose: Pose = 'idle';
+  private pose: Shape3d = 'idle';
   private beat = Math.random() * 9;
   private facing = 1;
   private squash = 0;
+  yaw = 0;
+  private blink = 1 + Math.random() * 4;
 
   constructor(readonly art: Art) {
     this.body = new THREE.Mesh(art.geometries.idle, new FigureMaterial(art.texture));
@@ -131,12 +167,15 @@ export class Figure {
     this.squash = 1;
   }
 
-  update(dt: number, x: number, z: number, speed: number, sideways: number, act: Pose | 'dance' | 'hop' | null, lift = 0) {
+  update(dt: number, x: number, z: number, speed: number, sideways: number, act: Act | null, lift = 0) {
     this.beat += dt * (speed > 0.2 ? 3.2 + speed * 1.15 : 2.4);
+    this.blink -= dt;
+    if (this.blink < -0.13) this.blink = 1.6 + Math.random() * 4;
     if (Math.abs(sideways) > 0.2) this.facing = Math.sign(sideways);
-    let pose: Pose = 'idle';
+    let pose: Shape3d = 'idle';
     let hop = 0;
     let sway = 0;
+    let lean = -0.32;
     if (speed > 0.2) {
       pose = Math.floor(this.beat) % 2 ? 'walk1' : 'walk2';
       hop = Math.abs(Math.sin(this.beat * Math.PI)) * 0.1;
@@ -149,17 +188,29 @@ export class Figure {
       const cycle = this.beat % 3;
       pose = cycle < 1 ? 'jump' : 'idle';
       hop = cycle < 1 ? Math.sin(cycle * Math.PI) * 0.6 : 0;
-    } else if (act) pose = act;
+    } else if (act === 'wave') {
+      pose = Math.floor(this.beat * 1.6) % 2 ? 'happy' : 'idle';
+      sway = Math.sin(this.beat * 5) * 0.05;
+    } else if (act === 'hold') pose = 'jump';
+    else if (act === 'sleep') { pose = 'sleep'; lean = -1.22; }
+    else if (act) pose = act;
+    if (this.blink < 0 && pose === 'idle') pose = 'rest';
+    if (this.blink < 0 && pose === 'sit') pose = 'sitrest';
     if (this.pose !== pose) {
       this.pose = pose;
       this.body.geometry = this.art.geometries[pose];
     }
     this.squash = Math.max(0, this.squash - dt * 4);
-    const breathe = Math.sin(this.beat * 1.3) * 0.012 - Math.sin(this.squash * Math.PI) * 0.13;
+    const slow = act === 'sleep' ? 0.5 : 1;
+    const breathe = Math.sin(this.beat * 1.3 * slow) * (act === 'sleep' ? 0.02 : 0.012) - Math.sin(this.squash * Math.PI) * 0.13;
     this.root.position.set(x, lift + hop + 0.04, z);
-    this.body.scale.set((1 - breathe) * this.facing * 0.95, (1 + breathe) * 0.95, 0.95);
+    this.root.rotation.y = act === 'sleep' ? this.yaw : 0;
+    this.body.rotation.x = lean;
+    const size = act === 'sleep' ? 0.85 : 0.95;
+    this.body.scale.set((1 - breathe) * this.facing * size, (1 + breathe) * size, size);
     this.body.material.uniforms.uBend.value = sway * this.facing;
-    this.shade.setMatrixAt(0, spot.makeScale(1 - hop * 0.4, 1, 1 - hop * 0.4).setPosition(x, 0, z));
+    const flat = act === 'sleep' ? 0.001 : 1 - hop * 0.4;
+    this.shade.setMatrixAt(0, spot.makeScale(flat, 1, flat).setPosition(x, 0, z));
     this.shade.instanceMatrix.needsUpdate = true;
   }
 

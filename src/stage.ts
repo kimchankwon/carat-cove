@@ -25,7 +25,7 @@ const mixTo = (target: THREE.Vector3, a: number, b: number, t: number) => {
   target.set(lerp(from[0], to[0], t), lerp(from[1], to[1], t), lerp(from[2], to[2], t));
 };
 
-export interface Lamp { x: number; y: number; z: number; reach: number; color: number }
+export interface Lamp { x: number; y: number; z: number; reach: number; color: number; glow?: number }
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -35,12 +35,17 @@ export class Stage {
   quality: Quality = 'high';
   automatic = true;
   indoors = false;
+  showing = false;
   pitch = 0.63;
   distance = 24;
   halfWidth = 20;
   calls = 0;
   triangles = 0;
-  private slow = 0;
+  private samples: number[] = [];
+  private trial: { from: Quality; before: number } | null = null;
+  private display = 0;
+  private calm = 0;
+  private patience = 24;
   private ray = new THREE.Raycaster();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -55,6 +60,9 @@ export class Stage {
   setQuality(quality: Quality | 'auto') {
     this.automatic = quality === 'auto';
     this.quality = quality === 'auto' ? 'high' : quality;
+    this.samples = [];
+    this.trial = null;
+    this.calm = 0;
     this.resize();
   }
 
@@ -109,7 +117,7 @@ export class Stage {
       const lamp = lamps[i];
       if (lamp) {
         shared.uLightPos.value[i].set(lamp.x, lamp.y, lamp.z, lamp.reach);
-        shared.uLightCol.value[i].set(...rgb(lamp.color)).multiplyScalar(0.85);
+        shared.uLightCol.value[i].set(...rgb(lamp.color)).multiplyScalar(lamp.glow ?? 0.85);
       } else shared.uLightPos.value[i].w = 0;
     }
   }
@@ -119,8 +127,8 @@ export class Stage {
     const step = dt > 0 ? dt : 1;
     this.focus.x = damp(this.focus.x, x, rate, step);
     this.focus.z = damp(this.focus.z, z, rate, step);
-    this.pitch = damp(this.pitch, decorating ? 0.95 : this.indoors ? 0.78 : 0.63, 6, step);
-    this.distance = damp(this.distance, this.indoors ? 20 : decorating ? 29 : 25, 6, step);
+    this.pitch = damp(this.pitch, decorating ? 0.95 : this.showing ? 0.56 : this.indoors ? 0.78 : 0.63, 6, step);
+    this.distance = damp(this.distance, this.showing ? 27 : this.indoors ? 20 : decorating ? 29 : 25, 6, step);
     const reach = this.distance * (this.camera.aspect < 1 ? 1.22 : 1);
     this.halfWidth = Math.tan((this.camera.fov * Math.PI) / 360) * reach * this.camera.aspect * 1.75 + 4;
     this.camera.position.set(this.focus.x, Math.sin(this.pitch) * reach + 0.8, this.focus.z + Math.cos(this.pitch) * reach);
@@ -159,12 +167,38 @@ export class Stage {
     this.triangles = this.renderer.info.render.triangles;
   }
 
-  adapt(frame: number) {
-    if (!this.automatic || frame > 0.25) return;
-    this.slow = clamp(this.slow + (frame > 1 / 50 ? 1 : -0.5), 0, 120);
-    if (this.slow < 80 || this.quality === 'low') return;
-    this.slow = 0;
-    this.quality = this.quality === 'high' ? 'medium' : 'low';
+  adapt(gap: number) {
+    if (!this.automatic || document.hidden || gap > 250) { this.samples = []; return; }
+    this.samples.push(gap);
+    if (this.samples.length < 150) return;
+    const sorted = this.samples.sort((a, b) => a - b);
+    const usual = sorted[75];
+    const late = sorted.filter((one) => one > usual * 1.6 && one > 11).length;
+    const strain = usual + late * 0.12;
+    this.samples = [];
+    if (this.trial) {
+      const { from, before } = this.trial;
+      this.trial = null;
+      if (strain > before * 0.85) {
+        this.display = strain;
+        this.change(from);
+      }
+      return;
+    }
+    const struggling = late > 12 || usual > 18;
+    if (struggling && strain > this.display * 1.25 && this.quality !== 'low') {
+      this.trial = { from: this.quality, before: strain };
+      this.calm = 0;
+      this.patience = Math.min(400, this.patience * 2);
+      this.change(this.quality === 'high' ? 'medium' : 'low');
+    } else if (this.quality !== 'high' && ++this.calm > this.patience) {
+      this.calm = 0;
+      this.change(this.quality === 'low' ? 'medium' : 'high');
+    }
+  }
+
+  private change(quality: Quality) {
+    this.quality = quality;
     this.resize();
   }
 }

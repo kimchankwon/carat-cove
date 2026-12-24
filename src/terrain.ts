@@ -47,8 +47,12 @@ export class Terrain {
     this.ground.uniforms.uGrassTop.value.set(...rgb(GRASS[season][1]));
   }
 
-  drawPaths(paths: Record<string, number>) {
-    for (let z = 0; z < DEPTH; z++) for (let x = 0; x < WIDTH; x++) {
+  drawPaths(paths: Record<string, number>, around: { x: number; z: number } | null = null) {
+    const left = around ? Math.max(0, around.x - 1) : 0;
+    const right = around ? Math.min(WIDTH - 1, around.x + 1) : WIDTH - 1;
+    const top = around ? Math.max(0, around.z - 1) : 0;
+    const bottom = around ? Math.min(DEPTH - 1, around.z + 1) : DEPTH - 1;
+    for (let z = top; z <= bottom; z++) for (let x = left; x <= right; x++) {
       const kind = paths[`${x},${z}`] ?? 0;
       let nearby = kind;
       if (!kind) nearby = paths[`${x - 1},${z}`] ?? paths[`${x + 1},${z}`] ?? paths[`${x},${z - 1}`] ?? paths[`${x},${z + 1}`] ?? paths[`${x - 1},${z - 1}`] ?? paths[`${x + 1},${z + 1}`] ?? paths[`${x + 1},${z - 1}`] ?? paths[`${x - 1},${z + 1}`] ?? 1;
@@ -67,6 +71,7 @@ export class Room {
   private wall = new THREE.MeshBasicMaterial({ color: 0xffe9e4 });
   private trim = new THREE.MeshBasicMaterial({ color: 0xffffff });
   private side = new THREE.MeshBasicMaterial();
+  private glass = new THREE.MeshBasicMaterial({ color: 0xbfe0f7 });
 
   constructor(width: number, depth: number) {
     const canvas = document.createElement('canvas');
@@ -101,10 +106,16 @@ export class Room {
     add(2, 0.06, 1, width / 2, 0.01, depth - 0.45, new THREE.MeshBasicMaterial({ color: 0xf7a8b4 }));
     for (const x of [width * 0.32, width * 0.72]) {
       add(1.9, 1.7, 0.1, x, 2.9, 0.03, this.trim);
-      add(1.6, 1.4, 0.12, x, 2.9, 0.04, new THREE.MeshBasicMaterial({ color: 0xbfe0f7 }));
+      add(1.6, 1.4, 0.12, x, 2.9, 0.04, this.glass);
       add(0.09, 1.4, 0.14, x, 2.9, 0.05, this.trim);
     }
     this.group.visible = false;
+  }
+
+  daylight(hour: number) {
+    const day = clamp(Math.min(hour - 5, 20 - hour) / 2, 0, 1);
+    const dusk = clamp(1 - Math.min(Math.abs(hour - 6), Math.abs(hour - 19)) / 1.5, 0, 1) * 0.6;
+    this.glass.color.setRGB(...rgb(0x39406f)).lerp(new THREE.Color(...rgb(0xbfe0f7)), day).lerp(new THREE.Color(...rgb(0xffb59a)), dusk);
   }
 
   paint(color: number) {

@@ -17,6 +17,10 @@ export class Audio {
   musicVolume = 0.6;
   soundVolume = 0.8;
   hour = 12;
+  party = false;
+  private beds: Record<'sea' | 'river' | 'rain', GainNode> | null = null;
+  private wild = false;
+  private chirpAt = 0;
 
   start() {
     if (this.context) {
@@ -38,10 +42,83 @@ export class Audio {
     fade.connect(echo);
     fade.connect(squeeze);
     this.sound.connect(squeeze);
+    this.beds = { sea: this.bed(420, 0.4, 0.13), river: this.bed(1500, 0.7, 0.31), rain: this.bed(3400, 0.3, 0) };
     this.level();
     this.nextBeat = this.context.currentTime + 0.2;
     window.setInterval(() => this.schedule(), 120);
     document.addEventListener('visibilitychange', () => void (document.hidden ? this.context!.suspend() : this.context!.resume()));
+  }
+
+  private bed(frequency: number, q: number, swell: number) {
+    const context = this.context!;
+    const buffer = context.createBuffer(1, context.sampleRate * 3, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const filter = context.createBiquadFilter();
+    filter.type = frequency > 3000 ? 'highpass' : 'bandpass';
+    filter.frequency.value = frequency;
+    filter.Q.value = q;
+    const motion = context.createGain();
+    if (swell) {
+      const wave = context.createOscillator();
+      const depth = context.createGain();
+      wave.frequency.value = swell;
+      depth.gain.value = 0.45;
+      motion.gain.value = 0.55;
+      wave.connect(depth).connect(motion.gain);
+      wave.start();
+    }
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    source.connect(filter).connect(motion).connect(gain).connect(this.sound);
+    source.start();
+    return gain;
+  }
+
+  surroundings(sea: number, river: number, rain: number, wild: boolean) {
+    this.wild = wild;
+    if (!this.beds || !this.context) return;
+    const now = this.context.currentTime;
+    this.beds.sea.gain.setTargetAtTime(sea * sea * 0.42, now, 0.8);
+    this.beds.river.gain.setTargetAtTime(river * river * 0.13, now, 0.8);
+    this.beds.rain.gain.setTargetAtTime(rain * 0.09, now, 0.8);
+  }
+
+  private wildlife() {
+    const { context } = this;
+    if (!context || context.state !== 'running' || !this.wild || context.currentTime < this.chirpAt) return;
+    const now = context.currentTime + 0.05;
+    if (isNight(this.hour)) {
+      for (let i = 0; i < 4; i++) this.tone(now + i * 0.055, 4300, 0.035, 0.022, 'sine', this.sound);
+      this.chirpAt = now + 0.7 + Math.random() * 2.4;
+      return;
+    }
+    const start = 2100 + Math.random() * 1300;
+    const count = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < count; i++) this.tone(now + i * 0.12, start * (1 + (i % 2) * 0.12), 0.08, 0.035, 'sine', this.sound, 1.25);
+    this.chirpAt = now + 3 + Math.random() * 8;
+  }
+
+  private groove() {
+    const pace = 0.23;
+    const step = this.beat % 16;
+    const bar = Math.floor(this.beat / 16) % CHORDS.length;
+    const chord = CHORDS[bar];
+    const at = this.nextBeat;
+    if (step % 4 === 0) this.tone(at, 128, 0.2, 0.62, 'sine', this.music, 0.36);
+    if (step % 8 === 4) this.tone(at, 330, 0.09, 0.22, 'triangle', this.music, 0.5);
+    if (step % 2) this.tone(at, 6200, 0.025, 0.03, 'square', this.music);
+    if (step % 4 !== 0) this.tone(at, note(chord[0] - 12 + (step % 8 > 5 ? 12 : 0)), pace * 0.9, 0.27, 'triangle', this.music);
+    if ([0, 3, 6, 10, 12].includes(step)) chord.forEach((tone) => this.tone(at, note(tone + 12), pace * 1.3, 0.05, 'square', this.music));
+    if (step % 2 === 0 || Math.random() < 0.3) {
+      this.melody = clamp(this.melody + pick([-2, -1, 1, 1, 2]), 2, SCALE.length - 1);
+      this.tone(at, note(SCALE[this.melody] + 24), pace * 1.7, 0.1, 'triangle', this.music);
+    }
+    this.nextBeat += pace;
+    this.beat++;
   }
 
   level(music = this.musicVolume, sound = this.soundVolume) {
@@ -75,6 +152,7 @@ export class Audio {
 
   private schedule() {
     const { context } = this;
+    this.wildlife();
     if (!context || context.state !== 'running' || this.ducked || this.musicVolume === 0) {
       if (context) this.nextBeat = Math.max(this.nextBeat, context.currentTime + 0.1);
       return;
@@ -82,6 +160,7 @@ export class Audio {
     const night = isNight(this.hour);
     const pace = night ? 0.44 : this.hour < 10 ? 0.36 : 0.31;
     while (this.nextBeat < context.currentTime + 0.5) {
+      if (this.party) { this.groove(); continue; }
       const bar = Math.floor(this.beat / 8) % CHORDS.length;
       const step = this.beat % 8;
       const root = night ? -3 : this.hour < 10 ? 2 : 0;

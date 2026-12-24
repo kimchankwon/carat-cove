@@ -4,27 +4,38 @@ import './style.css';
 import { MINITEEN, byId } from './characters.ts';
 import { drawPortrait, loadArt } from './figures.ts';
 import { Game } from './game.ts';
-import { SAVE_KEY, Village } from './village.ts';
+import { readSave } from './keep.ts';
+import { Village } from './village.ts';
 
 const query = new URLSearchParams(location.search);
-const game = new Game(document.getElementById('view') as HTMLCanvasElement);
-if (query.has('hour')) game.clock.setHour(Number(query.get('hour')));
-if (query.has('days')) game.clock.offset += Number(query.get('days')) * 86400000;
 const title = document.getElementById('title')!;
 const meter = { frame: 0, work: 0 };
+const card = (words: string, buttons: string) => { title.innerHTML = `<h1>Carat<br>Cove</h1><div class="start note"><p>${words}</p><div>${buttons}</div></div>`; };
 
-function stored() {
+function open() {
   try {
-    const text = localStorage.getItem(SAVE_KEY);
-    return text ? Village.parse(text) : null;
-  } catch {
-    return null;
+    return new Game(document.getElementById('view') as HTMLCanvasElement);
+  } catch (error) {
+    card('Your browser could not start 3D graphics. Turn on hardware acceleration in its settings, or try another browser.', '<button class="go" onclick="location.reload()">Try again</button>');
+    throw error;
   }
 }
+
+const game = open();
+if (query.has('hour')) game.clock.setHour(Number(query.get('hour')));
+if (query.has('days')) game.clock.offset += Number(query.get('days')) * 86400000;
+const { keeper } = game;
+window.addEventListener('storage', (event) => keeper.heard(event.key));
+keeper.onTaken = () => {
+  game.asleep();
+  card('Your island is open in another tab, so this one has stopped saving.', '<button class="go" data-act="reload">Play here instead</button>');
+};
 
 async function begin(village: Village) {
   game.audio.start();
   title.replaceChildren();
+  await backdropReady;
+  keeper.claim();
   await game.enter(village, true);
 }
 
@@ -37,18 +48,27 @@ function portraits() {
   title.querySelectorAll<HTMLCanvasElement>('canvas[data-face]').forEach(async (canvas) => drawPortrait(canvas, await loadArt(canvas.dataset.face!)));
 }
 
+function saveBroken(text: string) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  link.download = 'carat-cove-damaged.json';
+  link.click();
+}
+
 title.addEventListener('click', (event) => {
   const target = (event.target as HTMLElement).closest<HTMLElement>('[data-act]');
   if (!target) return;
   event.stopPropagation();
   if (target.dataset.act === 'pickplayer') void begin(Village.create(target.dataset.value!, game.clock));
   else if (target.dataset.act === 'continue') {
-    const save = stored();
-    if (!save) { chooser(); return; }
-    const village = new Village(save, game.clock);
+    const latest = keeper.load();
+    if (!latest || !('save' in latest)) { location.reload(); return; }
+    const village = new Village(latest.save, game.clock);
     village.catchUp();
     void begin(village);
-  }
+  } else if (target.dataset.act === 'reload') location.reload();
+  else if (target.dataset.act === 'keepbroken') saveBroken((found as { broken: string }).broken);
+  else if (target.dataset.act === 'startover') chooser();
 });
 
 document.body.addEventListener('change', async (event) => {
@@ -56,12 +76,12 @@ document.body.addEventListener('change', async (event) => {
   if (input.id === 'songfiles' && input.files) await game.jukebox.addFiles(input.files);
   if (input.id === 'importfile' && input.files?.[0]) {
     try {
-      const village = new Village(Village.parse(await input.files[0].text()), game.clock);
+      const village = new Village(readSave(await input.files[0].text()), game.clock);
       village.catchUp();
       game.ui.close();
       await game.enter(village, true);
     } catch {
-      game.ui.toast('That file is not a Carat Cove village.');
+      game.ui.toast('That file isn\'t a Carat Cove village.');
     }
   }
 });
@@ -79,7 +99,7 @@ function frame(now: number) {
   game.update(dt);
   game.stage.render();
   meter.work = performance.now() - start;
-  game.stage.adapt(dt);
+  game.stage.adapt(meter.frame);
   counted++;
   if (now - since > 500) {
     if (!fps.hidden) fps.textContent = `${Math.round((counted * 1000) / (now - since))} fps  ${meter.work.toFixed(1)} ms  ${game.stage.calls} draws`;
@@ -88,13 +108,18 @@ function frame(now: number) {
   }
 }
 
-const save = stored();
-const backdrop = save ? new Village(save, game.clock) : Village.create('tamtam', game.clock);
-if (save) title.innerHTML = `<h1>Carat<br>Cove</h1><div class="start small"><button class="go" data-act="continue">Continue as ${byId.get(save.player)!.name}</button></div>`;
+const found = keeper.load();
+const saved = found && 'save' in found ? found : null;
+const backdrop = saved ? new Village(saved.save, game.clock) : Village.create('tamtam', game.clock);
+if (saved) {
+  title.innerHTML = `<h1>Carat<br>Cove</h1><div class="start small"><button class="go" data-act="continue">Continue as ${byId.get(saved.save.player)!.name}</button></div>`;
+  if (saved.rescued) game.ui.toast('Your last save was damaged, so this is the one before it.');
+} else if (found) card('Your saved island is damaged and won\'t open. Keep a copy of the file before you start a new one.', '<button class="go" data-act="keepbroken">Keep a copy</button><button class="go quiet" data-act="startover">Start a new island</button>');
 else chooser();
-void game.enter(backdrop, false).then(() => {
+const backdropReady = game.enter(backdrop, false);
+void backdropReady.then(() => {
   requestAnimationFrame((now) => { last = now; frame(now); });
   game.prewarm();
-});
+}).catch(() => card('The characters did not load. Check your connection and try again.', '<button class="go" data-act="reload">Try again</button>'));
 
 Object.assign(window, { cove: { game, meter, Village } });

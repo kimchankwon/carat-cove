@@ -20,6 +20,7 @@ const spot = new THREE.Vector3();
 const spin = new THREE.Quaternion();
 const size = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
+const tipped = new THREE.Euler();
 const color = new THREE.Color();
 
 export interface Look { model: string; scale: number; color: number }
@@ -112,9 +113,9 @@ export class Prop {
     this.set(0, 0, 0);
   }
 
-  set(x: number, y: number, z: number, turn = 0, scale: number | [number, number, number] = 1) {
+  set(x: number, y: number, z: number, turn = 0, scale: number | [number, number, number] = 1, tilt = 0) {
     spot.set(x, y, z);
-    spin.setFromAxisAngle(up, turn);
+    spin.setFromEuler(tipped.set(0, turn, tilt));
     if (Array.isArray(scale)) size.set(...scale);
     else size.setScalar(scale);
     this.body.setMatrixAt(0, matrix.compose(spot, spin, size));
@@ -130,5 +131,40 @@ export class Prop {
     this.group.removeFromParent();
     this.body.dispose();
     this.line.dispose();
+  }
+}
+
+const THREAD_STEPS = 10;
+export class Thread {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+
+  constructor() {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array((THREAD_STEPS + 1) * 6), 3));
+    const index: number[] = [];
+    for (let i = 0; i < THREAD_STEPS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    geometry.setIndex(index);
+    this.mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    this.mesh.frustumCulled = false;
+  }
+
+  stretch(ax: number, ay: number, az: number, bx: number, by: number, bz: number, sag: number, roll: (z: number) => number) {
+    const points = this.mesh.geometry.attributes.position;
+    const flat = Math.abs(bx - ax) > Math.abs(bz - az);
+    for (let i = 0; i <= THREAD_STEPS; i++) {
+      const t = i / THREAD_STEPS;
+      const x = ax + (bx - ax) * t;
+      const z = az + (bz - az) * t;
+      const y = ay + (by - ay) * t - Math.sin(t * Math.PI) * sag - roll(z);
+      points.setXYZ(i * 2, x - (flat ? 0 : 0.014), y + (flat ? 0.014 : 0), z);
+      points.setXYZ(i * 2 + 1, x + (flat ? 0 : 0.014), y - (flat ? 0.014 : 0), z);
+    }
+    points.needsUpdate = true;
+  }
+
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
   }
 }

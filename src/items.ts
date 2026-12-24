@@ -24,6 +24,7 @@ export interface Item {
   indoors?: boolean;
   light?: number;
   hobby?: Hobby;
+  seat?: { height: number; at: number[]; nap?: boolean };
   use?: 'craft' | 'jukebox' | 'mirror' | 'bed' | 'stage';
 }
 
@@ -87,31 +88,31 @@ add({ id: 'weed', name: 'Clover', kind: 'material', sell: 2, model: 'clover', co
 
 const furniture = (id: string, name: string, price: number, size: [number, number], extra: Partial<Item> = {}) => add({ id, name, kind: 'furniture', sell: Math.round(price / 4), buy: price, model: id, size, solid: true, ...extra });
 const crafted = (id: string, name: string, value: number, size: [number, number], recipe: Record<string, number>, extra: Partial<Item> = {}) => add({ id, name, kind: 'furniture', sell: Math.round(value / 3), model: id, size, solid: true, recipe, ...extra });
-crafted('fence', 'Picket fence', 12, [1, 1], { wood: 2 });
-crafted('bench', 'Log bench', 45, [2, 1], { wood: 6 });
+crafted('fence', 'Picket fence', 12, [1, 1], { wood: 2 }, { color: 0xffffff });
+crafted('bench', 'Log bench', 45, [2, 1], { wood: 6 }, { seat: { height: 0.59, at: [-0.46, 0.46] }, color: 0xe2b98a });
 crafted('campfire', 'Campfire', 50, [1, 1], { wood: 4, stone: 3 }, { light: 0xffa14f });
 crafted('lantern', 'Stone lantern', 60, [1, 1], { stone: 6 }, { light: 0xffd58a });
 crafted('potplant', 'Pot plant', 36, [1, 1], { weed: 5, stone: 2 }, { hobby: 'garden' });
 crafted('planter', 'Flower planter', 48, [2, 1], { wood: 4, tulip: 2 }, { hobby: 'garden' });
-crafted('table', 'Wooden table', 60, [2, 2], { wood: 8 }, { hobby: 'cooking' });
-crafted('chair', 'Wooden chair', 30, [1, 1], { wood: 4 });
-crafted('workbench', 'Workbench', 60, [2, 1], { wood: 8, stone: 2 }, { use: 'craft' });
+crafted('table', 'Wooden table', 60, [2, 2], { wood: 8 }, { hobby: 'cooking', color: 0xe2b98a });
+crafted('chair', 'Wooden chair', 30, [1, 1], { wood: 4 }, { seat: { height: 0.56, at: [0] }, color: 0xe2b98a });
+crafted('workbench', 'Workbench', 60, [2, 1], { wood: 8, stone: 2 }, { use: 'craft', sell: 0 });
 crafted('shelltable', 'Scallop table', 90, [2, 2], { scallop: 4, stone: 4 }, { color: 0xffb3c1 });
-crafted('swing', 'Garden swing', 140, [3, 2], { wood: 14, stone: 4 });
+crafted('swing', 'Garden swing', 140, [3, 2], { wood: 14, stone: 4 }, { seat: { height: 0.73, at: [-0.42, 0.42] } });
 crafted('crystallamp', 'Carat crystal lamp', 180, [1, 1], { crystal: 2, stone: 4 }, { light: 0x9fbcff });
 crafted('teaset', 'Tea set', 120, [2, 1], { stone: 6, wood: 6, lavender: 2 }, { hobby: 'tea' });
 crafted('fountain', 'Plaza fountain', 400, [3, 3], { stone: 24, crystal: 3 });
 crafted('stage', 'Concert stage', 900, [9, 5], { wood: 40, stone: 30, crystal: 6 }, { light: 0xffa9c6, use: 'stage' });
 
-furniture('bed', 'Cloud bed', 220, [2, 3], { use: 'bed', color: 0xf7cac9 });
-furniture('sofa', 'Soft sofa', 260, [3, 1], { color: 0x92a8d1 });
+furniture('bed', 'Cloud bed', 220, [2, 3], { use: 'bed', color: 0xf7cac9, seat: { height: 0.72, at: [0], nap: true } });
+furniture('sofa', 'Soft sofa', 260, [3, 1], { color: 0x92a8d1, seat: { height: 0.67, at: [-0.8, 0, 0.8] } });
 furniture('rug', 'Round rug', 120, [3, 3], { solid: false, flat: true, color: 0xf7cac9 });
-furniture('bookshelf', 'Bookshelf', 180, [2, 1], { hobby: 'reading' });
+furniture('bookshelf', 'Bookshelf', 180, [2, 1], { hobby: 'reading', color: 0xb9825a });
 furniture('floorlamp', 'Floor lamp', 110, [1, 1], { light: 0xffe0a0 });
-furniture('stove', 'Little stove', 320, [2, 1], { hobby: 'cooking' });
+furniture('stove', 'Little stove', 320, [2, 1], { hobby: 'cooking', color: 0xbfe0e8 });
 furniture('jukebox', 'Jukebox', 380, [1, 1], { use: 'jukebox', light: 0xff9fd0, hobby: 'music' });
 furniture('mirror', 'Dressing mirror', 160, [1, 1], { use: 'mirror' });
-furniture('piano', 'Upright piano', 680, [2, 1], { hobby: 'music' });
+furniture('piano', 'Upright piano', 680, [2, 1], { hobby: 'music', color: 0x6d4a3c });
 furniture('guitar', 'Acoustic guitar', 240, [1, 1], { hobby: 'music' });
 furniture('microphone', 'Stage microphone', 150, [1, 1], { hobby: 'music' });
 furniture('speaker', 'Tall speaker', 280, [1, 1], { hobby: 'dance' });
@@ -123,6 +124,16 @@ furniture('puzzlebox', 'Puzzle cube', 170, [1, 1], { hobby: 'puzzles' });
 furniture('lightstick', 'Giant light stick', 360, [1, 1], { light: 0xffa9c6, hobby: 'dance' });
 furniture('streetlamp', 'Street lamp', 140, [1, 1], { light: 0xffe0a0 });
 furniture('parasol', 'Beach parasol', 190, [2, 2], { color: 0xffa9c6 });
+furniture('banner', 'Carat banner', 130, [2, 1]);
+furniture('neon17', 'Neon 17 sign', 340, [2, 1], { light: 0xffa9c6, hobby: 'dance' });
+furniture('pompoms', 'Pom-pom box', 110, [1, 1], { hobby: 'dance' });
+furniture('photowall', 'Photo card wall', 240, [2, 1], { hobby: 'reading' });
+furniture('cloudsofa', 'Little cloud sofa', 420, [3, 1], { seat: { height: 0.76, at: [-0.7, 0.1, 0.8] } });
+furniture('boombox', 'Boombox', 260, [2, 1], { hobby: 'music', color: 0x92a8d1 });
+furniture('balloons', 'Fan balloons', 90, [1, 1]);
+crafted('arch', 'Diamond arch', 260, [3, 1], { crystal: 2, tulip: 4, lavender: 4, wood: 6 }, { solid: false });
+crafted('crystalfence', 'Crystal fence', 60, [1, 1], { stone: 2, scallop: 1 });
+add({ id: 'trophy', name: 'Concert trophy', kind: 'furniture', sell: 0, model: 'trophy', size: [1, 1], solid: true });
 
 add({ id: 'homekit', name: 'Home kit', kind: 'home', sell: 0, model: 'home', size: [5, 4], solid: true, color: 0xf7cac9 });
 
@@ -173,6 +184,9 @@ const NATURE: Record<string, Shape> = {
   house: { size: [6, 4], solid: true, model: 'house', light: 0xffe0a0 },
   home: { size: [5, 4], solid: true, model: 'home', light: 0xffe0a0 },
 };
+
+export const isShape = (kind: string) => Object.hasOwn(NATURE, kind) || Object.hasOwn(ITEMS, kind);
+export const keepsake = (item: Item) => item.id === 'workbench' || item.kind === 'home';
 
 const shapes = new Map<string, Shape>();
 export function shapeOf(kind: string): Shape {

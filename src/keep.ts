@@ -1,0 +1,159 @@
+import { byId } from './characters.ts';
+import { ITEMS, isShape } from './items.ts';
+import { DEPTH, WIDTH } from './island.ts';
+import { FIRST_STEPS } from './plans.ts';
+import { SAVE_KEY, SQUABBLES, defaultSettings, type Placed, type Save } from './village.ts';
+
+export const BACKUP_KEY = `${SAVE_KEY}-backup`;
+export const HOLDER_KEY = `${SAVE_KEY}-tab`;
+
+type Loose = Record<string, unknown>;
+const isRecord = (value: unknown): value is Loose => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const record = (value: unknown): Loose => (isRecord(value) ? value : {});
+const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []);
+const amount = (value: unknown, fallback = 0) => (isNumber(value) && value >= 0 ? value : fallback);
+const only = <T>(value: unknown, keep: (key: string, entry: unknown) => boolean) => Object.fromEntries(Object.entries(record(value)).filter(([key, entry]) => keep(key, entry))) as Record<string, T>;
+const known = (id: unknown): id is string => typeof id === 'string' && Object.hasOwn(ITEMS, id);
+const somebody = (id: unknown): id is string => typeof id === 'string' && byId.has(id);
+
+function pieces(value: unknown): Placed[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((one): one is Placed => {
+    if (!isRecord(one) || typeof one.kind !== 'string' || ![one.id, one.x, one.z].every(isNumber)) return false;
+    if (one.kind === 'home' && !somebody(one.owner)) return false;
+    const x = one.x as number;
+    const z = one.z as number;
+    return isShape(one.kind) && x >= 0 && z >= 0 && x < WIDTH && z < DEPTH;
+  }).map((one) => ({ ...one, turn: [0, 1, 2, 3].includes(one.turn) ? one.turn : 0 }));
+}
+
+export function readSave(text: string): Save {
+  const raw: unknown = JSON.parse(text);
+  const problem = new Error('This file is not a Carat Cove village.');
+  if (!isRecord(raw) || raw.version !== 1 || !somebody(raw.player) || !isRecord(raw.places)) throw problem;
+  const island = pieces(raw.places.island);
+  if (['house', 'shop'].some((kind) => !island.some((one) => one.kind === kind))) throw problem;
+  const player = raw.player;
+  const residents = [...new Set(texts(raw.residents))].filter((id) => somebody(id) && id !== player && island.some((one) => one.kind === 'home' && one.owner === id));
+  const places: Record<string, Placed[]> = { house: [] };
+  for (const [place, list] of Object.entries(raw.places)) if (place === 'house' || byId.has(place)) places[place] = pieces(list);
+  places.island = island.filter((one) => one.kind !== 'home' || residents.includes(one.owner!));
+  const today = record(raw.today);
+  const settings = record(raw.settings);
+  const base = defaultSettings();
+  const squabble = record(raw.squabble);
+  const pair = texts(squabble.pair).filter((id) => residents.includes(id));
+  const count = (key: string, entry: unknown) => known(key) && isNumber(entry) && entry > 0;
+  return {
+    version: 1,
+    player,
+    lastSeen: amount(raw.lastSeen, Date.now()),
+    gems: Math.floor(amount(raw.gems)),
+    pockets: only(raw.pockets, count),
+    places,
+    paths: only(raw.paths, (_, kind) => kind === 1 || kind === 2 || kind === 3),
+    residents,
+    friendship: only(raw.friendship, (_, value) => isNumber(value) && value >= 0 && value <= 100),
+    moods: only(raw.moods, (id, mood) => somebody(id) && isRecord(mood) && isNumber(mood.until) && (mood.feel === 'happy' || mood.feel === 'sad')),
+    squabble: pair.length === 2 && typeof squabble.over === 'string' && SQUABBLES.includes(squabble.over) ? { pair: [pair[0], pair[1]], over: squabble.over } : null,
+    requests: only(raw.requests, (id, one) => residents.includes(id) && isRecord(one) && known(one.item) && known(one.reward) && isNumber(one.count) && isNumber(one.gems) && (one.kind === 'bring' || (one.kind === 'deliver' && residents.includes(String(one.to))))),
+    today: {
+      day: typeof today.day === 'string' ? today.day : '',
+      talked: texts(today.talked), gifted: texts(today.gifted), asked: texts(today.asked), stock: texts(today.stock).filter(known), finds: texts(today.finds),
+      ...(isRecord(today.did) ? { did: only<number>(today.did, (_, value) => isNumber(value)) } : {}),
+      ...(Array.isArray(today.paid) ? { paid: today.paid.filter(isNumber) } : {}),
+      ...(today.showtime ? { showtime: true } : {}),
+    },
+    collection: only(raw.collection, count),
+    requestsDone: amount(raw.requestsDone),
+    concerts: amount(raw.concerts),
+    trophy: raw.trophy === true,
+    steps: Array.isArray(raw.steps) ? FIRST_STEPS.filter((step) => texts(raw.steps).includes(step)) : residents.length > 3 || amount(raw.requestsDone) > 0 ? [...FIRST_STEPS] : [],
+    cards: [...new Set(texts(raw.cards))].filter(somebody),
+    played: [...new Set([...texts(raw.played), player])].filter(somebody),
+    nextId: Math.max(amount(raw.nextId, 100000), ...Object.values(places).flat().map((one) => one.id + 1)),
+    settings: {
+      hemisphere: settings.hemisphere === 'north' || settings.hemisphere === 'south' ? settings.hemisphere : base.hemisphere,
+      music: Math.min(1, amount(settings.music, base.music)),
+      sound: Math.min(1, amount(settings.sound, base.sound)),
+      quality: ['auto', 'high', 'medium', 'low'].includes(String(settings.quality)) ? settings.quality as Save['settings']['quality'] : base.quality,
+      fps: settings.fps === true,
+    },
+  };
+}
+
+export type Found = { save: Save; rescued: boolean } | { broken: string } | null;
+
+export class Keeper {
+  readonly tab = Math.random().toString(36).slice(2);
+  onTaken: () => void = () => undefined;
+  private claimed = false;
+  private store: Storage | null;
+
+  constructor(store: Storage | null) {
+    this.store = store;
+  }
+
+  load(): Found {
+    const main = this.read(SAVE_KEY);
+    const backup = this.read(BACKUP_KEY);
+    if (!main) return null;
+    for (const [text, rescued] of [[main, false], [backup, true]] as const) {
+      if (!text) continue;
+      try {
+        const save = readSave(text);
+        if (!rescued) this.backUp(text);
+        return { save, rescued };
+      } catch {
+        continue;
+      }
+    }
+    return { broken: main };
+  }
+
+  private backUp(text: string) {
+    try { this.store?.setItem(BACKUP_KEY, text); } catch { return; }
+  }
+
+  claim() {
+    this.claimed = true;
+    try { this.store?.setItem(HOLDER_KEY, this.tab); } catch { return; }
+  }
+
+  heard(key: string | null) {
+    if (key !== HOLDER_KEY || !this.claimed || this.mine) return;
+    this.claimed = false;
+    this.onTaken();
+  }
+
+  get mine() {
+    const holder = this.read(HOLDER_KEY);
+    return holder === null || holder === this.tab;
+  }
+
+  write(save: Save): 'saved' | 'taken' | 'failed' {
+    if (!this.claimed) return 'taken';
+    if (!this.mine) { this.heard(HOLDER_KEY); return 'taken'; }
+    try {
+      if (!this.store) return 'failed';
+      this.store.setItem(SAVE_KEY, JSON.stringify(save));
+      return 'saved';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  forget() {
+    this.claimed = false;
+    for (const key of [SAVE_KEY, BACKUP_KEY]) try { this.store?.removeItem(key); } catch { continue; }
+  }
+
+  private read(key: string) {
+    try {
+      return this.store?.getItem(key) ?? null;
+    } catch {
+      return null;
+    }
+  }
+}

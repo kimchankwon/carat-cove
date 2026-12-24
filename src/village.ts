@@ -1,8 +1,9 @@
-import { MINITEEN, STARTERS, byId, routineAt, speech, type Miniteen, type SpeechKind } from './characters.ts';
-import { Clock, HOUR, isNight, type Hemisphere } from './clock.ts';
-import { COLLECTIBLE, ITEMS, SHOP_POOL, available, draw, itemsOf, shapeOf } from './items.ts';
+import { MINITEEN, STARTERS, byId, routineAt, speech, type Miniteen, type SpeechKind, type Stop } from './characters.ts';
+import { Clock, HOUR, homeHemisphere, isNight, type Hemisphere } from './clock.ts';
+import { COLLECTIBLE, ITEMS, SHOP_POOL, available, draw, itemsOf, keepsake, shapeOf } from './items.ts';
 import { DEPTH, PLAZA, WIDTH, buildable, groundOpen, layIsland, sandAmount } from './island.ts';
 import { clamp, hashText, pick, seeded } from './math.ts';
+import { FIRST_STEPS, STEP_REWARD, plansFor, type Deed, type Plan } from './plans.ts';
 
 export interface Placed {
   id: number;
@@ -54,10 +55,14 @@ export interface Save {
   moods: Record<string, Mood>;
   squabble: { pair: [string, string]; over: string } | null;
   requests: Record<string, Request>;
-  today: { day: string; talked: string[]; gifted: string[]; asked: string[]; stock: string[]; finds: string[] };
+  today: { day: string; talked: string[]; gifted: string[]; asked: string[]; stock: string[]; finds: string[]; did?: Partial<Record<Deed, number>>; paid?: number[]; showtime?: boolean };
   collection: Record<string, number>;
   requestsDone: number;
   concerts: number;
+  trophy: boolean;
+  steps: Deed[];
+  cards: string[];
+  played: string[];
   nextId: number;
   settings: Settings;
 }
@@ -65,7 +70,9 @@ export interface Save {
 export const SAVE_KEY = 'carat-cove-village-v1';
 export const ROOM = { width: 12, depth: 10 };
 export const STAR_STEPS = [0, 0, 0, 12, 24, 38, 54, 72, 92, 114, 138, 164, 192];
-const SQUABBLES = ['who ate the last tangerine', 'whose turn it is to water the flowers', 'the correct way to fold a blanket', 'a very close race to the bridge', 'who snores louder', 'whether soup is a drink'];
+const FIRST_DECOR = { kinds: 10, pieces: 18 };
+const WILD = { weed: 110, flower: 120 };
+export const SQUABBLES = ['who ate the last tangerine', 'whose turn it is to water the flowers', 'the correct way to fold a blanket', 'a very close race to the bridge', 'who snores louder', 'whether soup is a drink'];
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 export const footprint = (kind: string, turn: number): [number, number] => {
@@ -78,11 +85,12 @@ export const doorOf = (placed: Placed): { x: number; z: number } => {
 };
 
 export function defaultSettings(): Settings {
-  return { hemisphere: 'south', music: 0.6, sound: 0.8, quality: 'auto', fps: false };
+  return { hemisphere: homeHemisphere(), music: 0.6, sound: 0.8, quality: 'auto', fps: false };
 }
 
 export class Village {
   solid = new Map<string, Uint8Array>();
+  private regions = new Map<string, Int32Array>();
   news: string[] = [];
   onChange: (place: string) => void = () => undefined;
 
@@ -105,19 +113,12 @@ export class Village {
       ] },
       paths, residents, friendship: {}, moods: {}, squabble: null, requests: {},
       today: { day: '', talked: [], gifted: [], asked: [], stock: [], finds: [] },
-      collection: {}, requestsDone: 0, concerts: 0, nextId: 100000, settings,
+      collection: {}, requestsDone: 0, concerts: 0, trophy: false, steps: [], cards: [], played: [player], nextId: 100000, settings,
     };
     const village = new Village(save, clock);
     residents.forEach((id) => village.furnish(id));
     village.startDay();
     return village;
-  }
-
-  static parse(text: string): Save {
-    const save = JSON.parse(text) as Save;
-    if (save.version !== 1 || !byId.has(save.player) || !save.places?.island || !Array.isArray(save.residents)) throw new Error('This file is not a Carat Cove village.');
-    save.settings = { ...defaultSettings(), ...save.settings };
-    return save;
   }
 
   get player() {
@@ -169,7 +170,42 @@ export class Village {
 
   changed(place: string) {
     this.solid.delete(place);
+    this.regions.delete(place);
     this.onChange(place);
+  }
+
+  region(place: string) {
+    let region = this.regions.get(place);
+    if (region) return region;
+    const grid = this.solidGrid(place);
+    const [w] = this.size(place);
+    region = new Int32Array(grid.length);
+    const queue = new Int32Array(grid.length);
+    let label = 0;
+    for (let start = 0; start < grid.length; start++) {
+      if (grid[start] || region[start]) continue;
+      region[start] = ++label;
+      queue[0] = start;
+      for (let head = 0, tail = 1; head < tail; head++) {
+        const at = queue[head];
+        const x = at % w;
+        for (const next of [x > 0 ? at - 1 : -1, x < w - 1 ? at + 1 : -1, at - w, at + w]) {
+          if (next < 0 || next >= grid.length || grid[next] || region[next]) continue;
+          region[next] = label;
+          queue[tail++] = next;
+        }
+      }
+    }
+    this.regions.set(place, region);
+    return region;
+  }
+
+  connected(place: string, ax: number, az: number, bx: number, bz: number) {
+    if (this.blocked(place, bx, bz)) return false;
+    const [w] = this.size(place);
+    const region = this.region(place);
+    const from = region[Math.floor(az) * w + Math.floor(ax)];
+    return !from || from === region[Math.floor(bz) * w + Math.floor(bx)];
   }
 
   itemAt(place: string, x: number, z: number, skipFlat = false) {
@@ -300,6 +336,10 @@ export class Village {
     this.save.friendship[pairKey(a, b)] = clamp(this.friendship(a, b) + amount, 0, 100);
   }
 
+  private known(id: string) {
+    return Math.floor(Math.max(...this.save.played.map((name) => (name === id ? 0 : this.friendship(name, id)))) / 10);
+  }
+
   hearts(id: string) {
     return Math.floor(this.friendship(this.save.player, id) / 10);
   }
@@ -315,9 +355,11 @@ export class Village {
   }
 
   stars() {
-    const hearts = this.save.residents.reduce((sum, id) => sum + this.hearts(id), 0);
-    const decor = this.placed('island').filter((item) => ITEMS[item.kind]?.kind === 'furniture').length;
-    return this.save.requestsDone * 3 + hearts + Math.floor(Math.max(0, decor - 21) / 2) + Object.keys(this.save.collection).length;
+    const hearts = this.save.residents.reduce((sum, id) => sum + this.known(id), 0);
+    const decor = this.placed('island').filter((item) => ITEMS[item.kind]?.kind === 'furniture');
+    const variety = Math.max(0, new Set(decor.map((item) => item.kind)).size - FIRST_DECOR.kinds);
+    const plenty = Math.floor(clamp(decor.length - FIRST_DECOR.pieces, 0, 60) / 3);
+    return this.save.requestsDone * 3 + hearts + variety + plenty + Object.keys(this.save.collection).length;
   }
 
   waiting() {
@@ -329,8 +371,40 @@ export class Village {
     return Math.min(13, unlocked) - this.save.residents.length - this.count('homekit');
   }
 
+  did(deed: Deed, amount = 1): { gems: number; text: string }[] {
+    const { today, steps } = this.save;
+    const before = today.did?.[deed] ?? 0;
+    today.did = { ...today.did, [deed]: before + amount };
+    const done: { gems: number; text: string }[] = [];
+    if (FIRST_STEPS.includes(deed) && !steps.includes(deed)) {
+      steps.push(deed);
+      done.push({ gems: STEP_REWARD, text: steps.length === FIRST_STEPS.length ? 'First steps finished' : 'First step done' });
+    }
+    this.plans().forEach((plan, i) => {
+      if (plan.deed !== deed || today.did![deed]! < plan.count || today.paid?.includes(i)) return;
+      today.paid = [...(today.paid ?? []), i];
+      done.push({ gems: plan.gems, text: `Plan done: ${plan.text.toLowerCase()}` });
+    });
+    done.forEach(({ gems }) => { this.save.gems += gems; });
+    return done;
+  }
+
+  nextStep(): Deed | null {
+    return FIRST_STEPS.find((step) => !this.save.steps.includes(step)) ?? null;
+  }
+
+  plans(): Plan[] {
+    return plansFor(seeded(hashText(`${this.save.today.day}plans`)), this.clock.season() === 'winter');
+  }
+
+  earnCard(id: string) {
+    if (this.hearts(id) < 5 || this.save.cards.includes(id)) return false;
+    this.save.cards.push(id);
+    return true;
+  }
+
   moveIn(id: string, x: number, z: number) {
-    if (!this.spend('homekit')) return false;
+    if (this.save.residents.includes(id) || id === this.save.player || this.canPlace('island', 'homekit', x, z, 0) || !this.spend('homekit')) return false;
     this.save.residents.push(id);
     this.put('island', 'home', x, z, 0, { owner: id, color: byId.get(id)!.color });
     this.furnish(id);
@@ -349,8 +423,9 @@ export class Village {
       this.save.residents = this.save.residents.map((resident) => (resident === id ? previous : resident));
       this.furnish(previous);
     }
+    if (!this.save.played.includes(id)) this.save.played.push(id);
     delete this.save.requests[id];
-    this.save.today.talked = [];
+    for (const [from, request] of Object.entries(this.save.requests)) if (request.to === id) delete this.save.requests[from];
     if (this.save.squabble?.pair.includes(id)) this.save.squabble = null;
     this.changed('island');
   }
@@ -366,6 +441,7 @@ export class Village {
     const beach = itemsOf('forage').filter((item) => ['shell', 'conch', 'starfish', 'crab'].includes(item.model));
     this.save.places.island = island.filter((item) => !['scallop', 'conch', 'starfish', 'crab', 'mushroom'].includes(item.kind));
     this.solid.delete('island');
+    this.regions.delete('island');
     const scatter = (kinds: () => string, count: number, test: (x: number, z: number) => boolean) => {
       for (let i = 0, made = 0; i < 1500 && made < count; i++) {
         const x = Math.floor(random() * WIDTH);
@@ -377,7 +453,11 @@ export class Village {
     };
     scatter(() => pick(beach, random).id, 26, (x, z) => sandy(x, z));
     if (this.clock.season() !== 'summer') scatter(() => 'mushroom', 14, (x, z) => !sandy(x, z) && z < 40);
-    scatter(() => pick(['weed', 'weed', 'tulip', 'cosmos', 'sunflower', 'lavender'], random), 10, (x, z) => !sandy(x, z));
+    const flowers = itemsOf('flower').map((item) => item.id);
+    const wild = (kinds: string[]) => this.placed('island').filter((item) => kinds.includes(item.kind)).length;
+    scatter(() => 'weed', clamp(WILD.weed - wild(['weed']), 0, 6), (x, z) => !sandy(x, z));
+    scatter(() => pick(flowers, random), clamp(WILD.flower - wild(flowers), 0, 4), (x, z) => !sandy(x, z));
+    for (const [from, request] of Object.entries(this.save.requests)) if (!request.accepted) delete this.save.requests[from];
     this.save.today = { day, talked: [], gifted: [], asked: [], stock, finds: [] };
     this.changed('island');
     return true;
@@ -468,8 +548,18 @@ export class Village {
     return list.length ? draw(list) : null;
   }
 
-  stop(id: string) {
-    return routineAt(byId.get(id)!, this.clock.hour());
+  stop(id: string): Stop {
+    const stop = routineAt(byId.get(id)!, this.clock.hour());
+    return stop.doing === 'sleep' && id === this.nightOwl() ? { spot: 'plaza', doing: 'stroll' } : stop;
+  }
+
+  nightOwl() {
+    const { residents } = this.save;
+    return residents.length ? residents[hashText(`${this.clock.day()}owl`) % residents.length] : null;
+  }
+
+  decline(id: string) {
+    delete this.save.requests[id];
   }
 
   talk(id: string) {
@@ -482,27 +572,36 @@ export class Village {
     return this.line(character);
   }
 
+  private said: string[] = [];
+
+  private fresh(lines: string[]) {
+    const unheard = lines.filter((line) => !this.said.includes(line));
+    const line = pick(unheard.length ? unheard : lines);
+    this.said = [...this.said.filter((old) => old !== line), line].slice(-160);
+    return line;
+  }
+
   line(character: Miniteen) {
-    const kinds: SpeechKind[] = [];
-    if (this.mood(character.id) === 'sad') return pick(speech(character, 'sad'));
+    if (this.mood(character.id) === 'sad') return this.fresh(speech(character, 'sad'));
+    const greeting: SpeechKind[] = [];
     const hour = this.clock.hour();
-    if (hour >= 5 && hour < 11) kinds.push('morning');
-    else if (isNight(hour)) kinds.push('night');
-    else kinds.push('day');
-    if (this.clock.weather() !== 'clear') kinds.push('wet');
-    if (this.hearts(character.id) >= 4) kinds.push('close');
-    return pick([...kinds.flatMap((kind) => speech(character, kind)), ...character.lines]);
+    greeting.push(hour >= 5 && hour < 11 ? 'morning' : isNight(hour) ? 'night' : 'day');
+    if (this.clock.weather() !== 'clear') greeting.push('wet');
+    if (this.hearts(character.id) >= 4) greeting.push('close');
+    const heard = greeting.flatMap((kind) => speech(character, kind)).filter((line) => !this.said.includes(line));
+    if (heard.length && Math.random() < 0.45) return this.fresh(heard);
+    return this.fresh([...speech(character, 'chat'), ...speech(character, 'hobby'), ...speech(character, this.clock.season()), ...character.lines]);
   }
 
   give(id: string, item: string) {
-    if (this.save.today.gifted.includes(id) || !this.spend(item)) return null;
+    if (this.save.today.gifted.includes(id) || keepsake(ITEMS[item]) || !this.spend(item)) return null;
     this.save.today.gifted.push(id);
     const character = byId.get(id)!;
     const loved = character.loves.includes(item) || ITEMS[item].hobby === character.hobby;
     this.befriend(this.save.player, id, loved ? 14 : 6);
     this.cheer(id, loved ? 8 : 3);
     if (ITEMS[item].kind === 'furniture') this.homeGift(id, item);
-    return { loved, line: pick(speech(character, loved ? 'loved' : 'gift')) };
+    return { loved, line: this.fresh(speech(character, loved ? 'loved' : 'gift')) };
   }
 
   private homeGift(id: string, item: string) {

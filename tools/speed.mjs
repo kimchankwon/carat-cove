@@ -7,6 +7,11 @@ const [width, height] = arg('size', '1512x860').split('x').map(Number);
 const browser = await launch({ uncapped: !headed, headed });
 const { page, errors } = await start(browser, { url, width, height, scale: 2, query: `hour=${arg('hour', '21')}` });
 const village = await fillVillage(page);
+if (arg('concert', '0') === '1') {
+  await page.evaluate(() => { const { game } = window.cove; for (let z = 30; z < 95; z++) for (let x = 14; x < 110; x++) if (!game.village.canPlace('island', 'stage', x, z, 0)) { void game.startConcert(game.village.put('island', 'stage', x, z, 0)); return; } });
+  await page.locator('#talk.ready .answers button', { hasText: 'Start the show' }).click();
+  await page.waitForFunction(() => window.cove.game.mode === 'concert');
+}
 await page.waitForTimeout(3000);
 const report = await page.evaluate(async ({ seconds, complete }) => {
   const { game, meter } = window.cove;
@@ -38,7 +43,7 @@ const report = await page.evaluate(async ({ seconds, complete }) => {
       work.push(meter.work);
       calls = Math.max(calls, game.stage.calls);
       triangles = Math.max(triangles, game.stage.triangles);
-      if (!game.path.length && now > nextTry) { nextTry = now + 250; if (stop) reached++; game.walkTo(...stops[stop++ % stops.length], null); }
+      if (game.mode === 'play' && !game.path.length && now > nextTry) { nextTry = now + 250; if (stop) reached++; game.walkTo(...stops[stop++ % stops.length], null); }
       if (now - begin > seconds * 1000) resolve();
       else requestAnimationFrame(tick);
     };

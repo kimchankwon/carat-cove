@@ -7,6 +7,12 @@ export type Weather = 'clear' | 'rain' | 'snow';
 export const HOUR = 3600000;
 const NORTH: Season[] = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
 
+const SOUTHERN = /^(Australia|Antarctica|Indian\/(Mauritius|Reunion|Antananarivo))|\/(Auckland|Fiji|Tongatapu|Apia|Noumea|Port_Moresby|Jakarta|Makassar|Jayapura|Dili|Johannesburg|Harare|Maputo|Lusaka|Luanda|Windhoek|Gaborone|Nairobi|Dar_es_Salaam|Sao_Paulo|Bahia|Recife|Fortaleza|Buenos_Aires|Montevideo|Asuncion|Santiago|La_Paz|Lima|Punta_Arenas|Cordoba|Mendoza)$/;
+
+export function homeHemisphere(zone = Intl.DateTimeFormat().resolvedOptions().timeZone): Hemisphere {
+  return SOUTHERN.test(zone) ? 'south' : 'north';
+}
+
 export class Clock {
   offset = 0;
   hemisphere: Hemisphere = 'south';

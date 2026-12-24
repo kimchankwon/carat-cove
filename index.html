@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7cac9">
 <meta name="description" content="A cosy island village where the MINITEEN are your neighbours.">
 <title>Carat Cove</title>
@@ -18,14 +18,20 @@
     <button data-act="open" data-value="pockets">Pockets<kbd>I</kbd></button>
     <button data-act="decorate">Decorate<kbd>B</kbd></button>
     <button data-act="open" data-value="journal">Journal<kbd>J</kbd></button>
+    <button data-act="emotes">Emotes<kbd>Q</kbd></button>
     <button data-act="open" data-value="songs">Songs<kbd>M</kbd></button>
     <button data-act="open" data-value="settings">Settings</button>
   </nav>
+  <aside id="goal" aria-label="What to try next" hidden></aside>
+  <div id="emotes" role="group" aria-label="Emotes" hidden><button data-act="emote" data-value="wave">Wave</button><button data-act="emote" data-value="dance">Dance</button><button data-act="emote" data-value="cheer">Cheer</button><button data-act="emote" data-value="hold">Ta-da</button><button data-act="emote" data-value="sulk">Sulk</button><button data-act="emote" data-value="rest">Sit down</button></div>
   <button id="prompt" data-act="use" hidden></button>
   <div id="decorbar" hidden></div>
 </div>
 <div id="lyric" aria-live="off"></div>
 <div id="toast" role="status"></div>
+<div id="find" role="status"></div>
+<button id="skip" data-act="skip" hidden>Skip to the bow</button>
+<div id="speech" class="unseen" aria-live="polite"></div>
 <div id="talk" hidden role="dialog" aria-label="Conversation"><canvas width="320" height="320"></canvas><div class="card"><b class="name"></b><p class="words"></p><div class="answers"></div></div></div>
 <div id="panel" hidden></div>
 <div id="knob" hidden><i></i></div>

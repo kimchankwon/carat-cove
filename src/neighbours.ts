@@ -1,12 +1,13 @@
 import type * as THREE from 'three';
 import { byId, type Hobby, type Miniteen, type Stop } from './characters.ts';
-import { Figure, loadArt, type Pose } from './figures.ts';
+import { Figure, loadArt, type Act } from './figures.ts';
 import { PLAZA } from './island.ts';
 import { findPath } from './nav.ts';
-import { doorOf, type Village } from './village.ts';
+import { seatsOf, type Seat } from './seats.ts';
+import { doorOf, type Placed, type Village } from './village.ts';
 
 export const HOBBY_MODEL: Record<Hobby, string> = { exercise: 'weights', games: 'arcade', music: 'guitar', dance: 'speaker', reading: 'bookshelf', cooking: 'stove', garden: 'potplant', tea: 'teaset', fishing: 'fish', puzzles: 'puzzlebox' };
-const ACTS: Record<Hobby, (Pose | 'dance' | 'hop' | null)[]> = { exercise: ['hop', 'hop', null], games: ['happy', null], music: ['happy', 'dance', null], dance: ['dance', 'dance', 'happy'], reading: [null], cooking: ['happy', null], garden: [null, 'happy'], tea: [null, 'happy'], fishing: [null], puzzles: [null, 'hop'] };
+const ACTS: Record<Hobby, (Act | null)[]> = { exercise: ['hop', 'hop', null], games: ['happy', null], music: ['happy', 'dance', null], dance: ['dance', 'dance', 'happy'], reading: [null], cooking: ['happy', null], garden: [null, 'happy'], tea: [null, 'happy'], fishing: [null], puzzles: [null, 'hop'] };
 const SPOTS: Record<string, [number, number, number]> = { plaza: [PLAZA.x, PLAZA.z + 4, 5], beach: [62, 97, 8], wood: [58, 24, 6], river: [81, 48, 4], garden: [44, 66, 5], shop: [62, 48, 2.5], cafe: [72, 57, 2.5] };
 
 export class Neighbour {
@@ -18,10 +19,14 @@ export class Neighbour {
   inside = true;
   asleep = false;
   held = false;
-  bubble: { model: string; until: number } | null = null;
+  bubble: { model?: string; text?: string; until: number } | null = null;
   stop: Stop = { spot: 'inside', doing: 'sleep' };
   private path: { x: number; z: number }[] = [];
-  private act: Pose | 'dance' | 'hop' | null = null;
+  private act: Act | null = null;
+  seat: Seat | null = null;
+  private bound: Seat | null = null;
+  private reply: { act: Act; until: number } | null = null;
+  private greeted = -Infinity;
   private think = Math.random() * 2;
   private goal = '';
 
@@ -58,18 +63,57 @@ export class Neighbour {
     return null;
   }
 
-  update(dt: number, now: number, village: Village, mayPlan: () => boolean) {
+  get free() {
+    return !this.inside && !this.held && !this.asleep;
+  }
+
+  answer(act: Act, now: number, seconds: number, towards: number) {
+    if (!this.free) return;
+    this.reply = { act, until: now + seconds };
+    if (!this.seat) this.path = [];
+    this.sideways = towards - this.x;
+  }
+
+  uses(item: Placed) {
+    return this.seat?.item === item || this.bound?.item === item;
+  }
+
+  get sitting() {
+    return (this.seat ?? this.bound)?.key;
+  }
+
+  rise() {
+    if (this.seat) Object.assign(this, this.seat.exit);
+    this.seat = this.bound = null;
+  }
+
+  update(dt: number, now: number, village: Village, mayPlan: () => boolean, player: { x: number; z: number } | null) {
     this.speed = 0;
     if (this.held) {
-      this.figure?.update(dt, this.x, this.z, 0, this.sideways, village.mood(this.character.id));
+      this.settle(dt, village.mood(this.character.id));
       return;
     }
+    if (player && this.free && !this.path.length && now - this.greeted > 90 && Math.hypot(player.x - this.x, player.z - this.z) < 4) {
+      this.greeted = now;
+      if (village.mood(this.character.id) !== 'sad') this.answer('wave', now, 1.5, player.x);
+    }
+    if (this.reply && now < this.reply.until && !this.inside) {
+      this.settle(dt, this.seat ? null : this.reply.act);
+      return;
+    }
+    this.reply = null;
     this.think -= dt;
     if (this.path.length) this.walk(dt);
     else if (this.think <= 0 && mayPlan()) this.plan(now, village);
     const mood = village.mood(this.character.id);
     this.figure?.show(!this.inside);
-    if (!this.inside) this.figure?.update(dt, this.x, this.z, this.speed, this.sideways, this.speed ? null : mood === 'sad' ? 'sad' : this.act);
+    if (!this.inside) this.settle(dt, this.speed ? null : mood === 'sad' ? 'sad' : this.act);
+  }
+
+  private settle(dt: number, act: Act | null) {
+    const { seat } = this;
+    if (seat) this.figure?.update(dt, seat.x, seat.z, 0, this.sideways, seat.away ? null : 'sit', seat.height - 0.38);
+    else this.figure?.update(dt, this.x, this.z, this.speed, this.sideways, act);
   }
 
   private walk(dt: number) {
@@ -83,7 +127,14 @@ export class Neighbour {
       this.x = next.x;
       this.z = next.z;
       this.path.shift();
-      if (!this.path.length) this.think = 0.3;
+      if (!this.path.length) {
+        this.think = 0.3;
+        if (this.bound && Math.hypot(this.bound.exit.x - this.x, this.bound.exit.z - this.z) < 1.3) {
+          this.seat = this.bound;
+          this.think = 14 + Math.random() * 14;
+        }
+        this.bound = null;
+      }
     } else {
       this.x += (dx / away) * this.speed * dt;
       this.z += (dz / away) * this.speed * dt;
@@ -91,6 +142,7 @@ export class Neighbour {
   }
 
   private plan(now: number, village: Village) {
+    this.rise();
     this.stop = village.stop(this.character.id);
     this.asleep = this.stop.doing === 'sleep';
     const goal = this.stop.spot + this.stop.doing;
@@ -109,8 +161,9 @@ export class Neighbour {
     const moved = goal !== this.goal;
     this.goal = goal;
     if (moved || Math.random() < (this.stop.doing === 'stroll' ? 0.8 : 0.3)) {
-      const spot = this.pickSpot(village);
       this.act = null;
+      if (!moved && this.findSeat(village)) return;
+      const spot = this.pickSpot(village);
       if (spot) this.goTo(village, spot.x, spot.z);
       this.think = 1 + Math.random() * 2;
       return;
@@ -121,14 +174,28 @@ export class Neighbour {
     this.think = 4 + Math.random() * 5;
   }
 
+  taken: (seat: Seat) => boolean = () => false;
+
+  private findSeat(village: Village) {
+    if (Math.random() > 0.55) return false;
+    const near = village.placed('island').filter((item) => Math.abs(item.x - this.x) < 11 && Math.abs(item.z - this.z) < 9).flatMap(seatsOf).filter((seat) => !seat.nap && !this.taken(seat) && !village.blocked('island', seat.exit.x, seat.exit.z));
+    if (!near.length) return false;
+    const seat = near[Math.floor(Math.random() * near.length)];
+    this.goTo(village, seat.exit.x, seat.exit.z);
+    if (!this.path.length) return false;
+    this.bound = seat;
+    return true;
+  }
+
   goTo(village: Village, x: number, z: number) {
     const [w, d] = village.size('island');
-    const path = findPath(village.solidGrid('island'), w, d, this.x, this.z, x, z);
+    const path = village.connected('island', this.x, this.z, x, z) && findPath(village.solidGrid('island'), w, d, this.x, this.z, x, z);
     if (path) this.path = path;
     else if (village.blocked('island', this.x, this.z)) Object.assign(this, this.door(village));
   }
 
   halt() {
+    this.rise();
     this.path = [];
     this.act = null;
     this.think = 1.5;
@@ -143,6 +210,7 @@ export class Neighbourhood {
   list: Neighbour[] = [];
   onMeet: (a: Neighbour, b: Neighbour) => void = () => undefined;
   onSquabble: () => void = () => undefined;
+  playerSeat: string | null = null;
   private meetIn = 3;
   private turn = 0;
 
@@ -154,6 +222,7 @@ export class Neighbourhood {
     this.list = this.list.filter((n) => wanted.includes(n.character.id));
     await Promise.all(wanted.filter((id) => !this.list.some((n) => n.character.id === id)).map(async (id) => {
       const neighbour = new Neighbour(byId.get(id)!);
+      neighbour.taken = (seat) => this.playerSeat === seat.key || this.list.some((other) => other !== neighbour && other.sitting === seat.key);
       neighbour.arrive(village);
       this.list.push(neighbour);
       neighbour.figure = new Figure(await loadArt(id)).addTo(this.parent);
@@ -161,9 +230,9 @@ export class Neighbourhood {
     }));
   }
 
-  update(dt: number, now: number, village: Village) {
+  update(dt: number, now: number, village: Village, player: { x: number; z: number } | null) {
     this.turn = (this.turn + 1) % Math.max(1, this.list.length);
-    this.list.forEach((neighbour, i) => neighbour.update(dt, now, village, () => i === this.turn));
+    this.list.forEach((neighbour, i) => neighbour.update(dt, now, village, () => i === this.turn, player));
     this.meetIn -= dt;
     if (this.meetIn > 0) return;
     this.meetIn = 5;

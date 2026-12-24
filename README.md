@@ -7,7 +7,8 @@ Play it at https://kimchankwon.github.io/carat-cove/
 - Real clock and seasons, with nothing closed at night and nothing lost while you are away
 - Neighbours with their own routines, hobbies, friendships and silly squabbles
 - Fishing, bug catching, foraging, growing crops and crafting
-- Move anything on the island, paint paths and choose where each neighbour lives
+- Move anything on the island, paint furniture and paths, and choose where each neighbour lives
+- Daily plans, photo cards from close friends, and emotes your neighbours join in with
 - Start with three neighbours, bring in the other ten, then put on a concert with all 14
 - Keyboard and mouse, touch or gamepad
 
@@ -21,6 +22,8 @@ Play it at https://kimchankwon.github.io/carat-cove/
 | Pockets, Journal | I, J | Top bar | X, Y |
 | Decorate, turn | B, R | Top bar | Back, LB |
 | Craft at a workbench | C | Tap the workbench | RB |
+| Emotes | Q | Top bar | Left trigger |
+| Choose in menus, move furniture | Arrows, then E | Tap | D-pad, then A |
 
 ## Songs
 
@@ -53,6 +56,10 @@ npm run dev
 The art comes from [Hushfall](https://github.com/kimchankwon/caratland-rogue). `npm run characters` copies the last committed version from `../caratland-rogue`.
 
 The terms used in the code are in [CONTEXT.md](CONTEXT.md), and the main decisions are in [docs/adr](docs/adr).
+
+## Saves
+
+The island is saved in the browser. The game keeps the last good copy as a backup, and only one tab can save at a time. Settings can save the island to a file or load one.
 
 ## Rights
 

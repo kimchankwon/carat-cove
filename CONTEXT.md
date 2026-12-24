@@ -42,6 +42,7 @@ _Avoid_: Fight, feud
 
 **Request**:
 A small favour a Neighbour asks for, with a reward.
+The game's own text calls it a favour.
 _Avoid_: Quest, mission
 
 **News**:
@@ -67,6 +68,9 @@ _Avoid_: Object, entity
 The state in which the Player moves Placements and paints paths.
 _Avoid_: Build mode, edit mode
 
+**Seat**:
+A place on a Placement where one MINITEEN can sit or lie down.
+
 ## Things
 
 **Pockets**:
@@ -83,6 +87,20 @@ _Avoid_: Coins, carats, bells
 **Village stars**:
 The measure of how far the island has grown. Reaching the next total lets another Neighbour move in.
 _Avoid_: XP, level
+
+**First steps**:
+The one-time list that shows a new Player each thing they can do.
+_Avoid_: Tutorial, onboarding
+
+**Plan**:
+One of three small things to do today, paid in Gems. Missing one costs nothing.
+_Avoid_: Daily quest, streak
+
+**Photo card**:
+A keepsake a Neighbour gives the Player once they are good friends.
+
+**Emote**:
+An action the Player performs on the spot. Nearby Neighbours may join in.
 
 **Concert**:
 The long-term goal: all 14 MINITEEN on stage together.

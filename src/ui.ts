@@ -1,10 +1,13 @@
 import type { Miniteen } from './characters.ts';
 import { MINITEEN, byId } from './characters.ts';
 import { drawPortrait, loadArt, type Pose } from './figures.ts';
-import { COLLECTIBLE, ITEMS, RECIPES, itemsOf, type Item } from './items.ts';
+import { COLLECTIBLE, ITEMS, RECIPES, itemsOf, keepsake, type Item } from './items.ts';
 import { DEPTH, WIDTH, groundOpen, sandAmount } from './island.ts';
+import { several } from './nouns.ts';
 import type { Jukebox } from './songs.ts';
 import { STAR_STEPS, type Village } from './village.ts';
+import { FIRST_STEPS, STEP_REWARD } from './plans.ts';
+import { STEPS } from './words.ts';
 
 export const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
@@ -15,7 +18,7 @@ const heart = (on: boolean) => `<svg class="heart" viewBox="0 0 20 18" aria-hidd
 
 const HOBBY_NAMES = { exercise: 'exercise', games: 'games', music: 'music', dance: 'dancing', reading: 'reading', cooking: 'cooking', garden: 'gardening', tea: 'tea', fishing: 'fishing and records', puzzles: 'puzzles' };
 
-export type PanelName = 'pockets' | 'journal' | 'craft' | 'shop' | 'settings' | 'songs' | 'movein' | 'mirror' | 'gift';
+export type PanelName = 'pockets' | 'journal' | 'craft' | 'shop' | 'settings' | 'songs' | 'movein' | 'mirror' | 'gift' | 'poster';
 
 export interface Hooks {
   act: (action: string, value: string) => void;
@@ -33,8 +36,11 @@ export class Ui {
   private typing = 0;
   private full = '';
   private answer: ((index: number) => void) | null = null;
-  private toastTimer = 0;
+  emoting = false;
+  private foundTimer = 0;
+  private flap = 0;
   private promptText = '';
+  private lastStars = -1;
   private returnFocus: HTMLElement | null = null;
 
   constructor(private hooks: Hooks) {
@@ -45,6 +51,17 @@ export class Ui {
       if (act === 'tab') { this.tab = value; this.draw(); }
       else if (act === 'answer') this.choose(Number(value));
       else hooks.act(act!, value);
+    });
+    window.addEventListener('pointerdown', () => { delete document.body.dataset.nav; });
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return;
+      document.body.dataset.nav = 'keys';
+      if (!this.panel && !this.talking) return;
+      const all = this.choices();
+      const i = all.indexOf(document.activeElement as HTMLElement);
+      if (!all.length || (i >= 0 && all[i + (event.shiftKey ? -1 : 1)])) return;
+      event.preventDefault();
+      all[event.shiftKey ? all.length - 1 : 0].focus();
     });
     by('talk').addEventListener('click', (event) => { if (!(event.target as HTMLElement).closest('button')) this.finishTyping(); });
     document.body.addEventListener('change', (event) => {
@@ -65,25 +82,75 @@ export class Ui {
     const stars = village.stars();
     const next = STAR_STEPS.find((step) => step > stars);
     by('stars').innerHTML = `${STAR}<b>${stars}</b>${next && village.save.residents.length < 13 ? `<span>/ ${next}</span>` : ''}`;
+    if (stars > this.lastStars && this.lastStars >= 0) { by('stars').classList.remove('grew'); void by('stars').offsetWidth; by('stars').classList.add('grew'); }
+    this.lastStars = stars;
+    by('stars').setAttribute('aria-label', `${stars} village stars`);
+    by('gems').setAttribute('aria-label', `${village.save.gems} gems`);
     by('stars').title = next ? `${next - stars} more village stars until another neighbour can move in` : 'Everyone can move in';
   }
 
-  prompt(text: string) {
-    if (text === this.promptText) return;
-    this.promptText = text;
+  prompt(text: string, key = 'E') {
+    if (text + key === this.promptText) return;
+    this.promptText = text + key;
     const element = by('prompt');
     element.hidden = !text;
-    element.innerHTML = `<kbd>E</kbd><span>${safe(text)}</span>`;
+    element.innerHTML = `<kbd>${key}</kbd><span>${safe(text)}</span>`;
   }
 
-  toast(text: string, item?: string) {
-    const element = by('toast');
-    element.innerHTML = `${item ? `<img src="${this.hooks.icon(ITEMS[item])}" alt="">` : ''}<span>${safe(text)}</span>`;
-    element.classList.remove('show');
-    void element.offsetWidth;
-    element.classList.add('show');
-    window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => element.classList.remove('show'), 2600);
+  toast(text: string, item?: string, special = false) {
+    const stack = by('toast');
+    const latest = stack.lastElementChild as HTMLElement | null;
+    if (latest?.dataset.text === text) return;
+    const note = document.createElement('div');
+    note.dataset.text = text;
+    note.className = special ? 'special' : '';
+    note.innerHTML = `${item ? `<img src="${this.hooks.icon(ITEMS[item])}" alt="">` : ''}<span>${safe(text)}</span>`;
+    stack.append(note);
+    while (stack.children.length > 3) stack.firstElementChild!.remove();
+    stack.classList.add('show');
+    window.setTimeout(() => {
+      note.classList.add('gone');
+      window.setTimeout(() => { note.remove(); if (!stack.children.length) stack.classList.remove('show'); }, 220);
+    }, 2400 + Math.min(2600, text.length * 28));
+  }
+
+  found(item: Item, line: string, amount: number) {
+    const village = this.hooks.village();
+    this.showFind(`<img src="${this.hooks.icon(item)}" alt=""><div><small>New in your Collection, ${Object.keys(village.save.collection).length} of ${COLLECTIBLE.length}</small><h3>${amount > 1 ? `${amount} × ` : ''}${safe(item.name)}</h3><p>${safe(line)}</p></div>`);
+  }
+
+  async card(character: Miniteen, count: number) {
+    this.showFind(`<canvas width="240" height="240"></canvas><div><small>Photo card ${count}</small><h3>${character.name}</h3><p>You're good friends now. It's in your Journal.</p></div>`, css(character.color));
+    const canvas = by('find').querySelector('canvas');
+    const art = await loadArt(character.id);
+    if (canvas) drawPortrait(canvas, art, 'happy');
+  }
+
+  private showFind(html: string, color = '') {
+    const box = by('find');
+    box.innerHTML = html;
+    box.style.setProperty('--who', color || 'var(--sky)');
+    box.classList.remove('show');
+    void box.offsetWidth;
+    box.classList.add('show');
+    window.clearTimeout(this.foundTimer);
+    this.foundTimer = window.setTimeout(() => box.classList.remove('show'), 4600);
+  }
+
+  step() {
+    const village = this.hooks.village();
+    const next = village.nextStep();
+    const box = by('goal');
+    const words = next && STEPS[next];
+    box.hidden = !words;
+    if (words) box.innerHTML = `<small>First steps, ${village.save.steps.length + 1} of ${FIRST_STEPS.length}</small><b>${safe(words.title)}</b><p>${safe(words.hint)}</p><i>${GEM}${STEP_REWARD}</i>`;
+  }
+
+  emotes(on = !this.emoting) {
+    this.emoting = on;
+    by('emotes').hidden = !on;
+    if (on) by('emotes').querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+    else if (by('emotes').contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 
   async say(character: Miniteen, text: string, options: string[] = ['Bye'], pose: Pose = 'happy') {
@@ -95,9 +162,13 @@ export class Ui {
     box.style.setProperty('--who', css(character.color));
     box.querySelector('.name')!.textContent = character.name;
     box.querySelector('.words')!.textContent = '';
+    by('speech').textContent = `${character.name}: ${text}`;
     box.querySelector('.answers')!.innerHTML = options.map((option, i) => `<button data-act="answer" data-value="${i}">${safe(option)}</button>`).join('');
     box.classList.remove('ready');
-    drawPortrait(box.querySelector('canvas')!, await loadArt(character.id), pose);
+    const art = await loadArt(character.id);
+    const portrait = box.querySelector('canvas')!;
+    drawPortrait(portrait, art, pose);
+    this.flap = 0;
     const result = await new Promise<number>((resolve) => {
       this.answer = resolve;
       const tick = () => {
@@ -105,9 +176,10 @@ export class Ui {
         if (this.typing < text.length) {
           const letter = text[this.typing++];
           if (this.typing % 2) this.hooks.babble(character, letter);
+          if (pose !== 'sad' && this.typing % 4 === 0) drawPortrait(portrait, art, ++this.flap % 2 && /[a-z]/i.test(letter) ? 'talk' : 'idle');
           box.querySelector('.words')!.textContent = text.slice(0, this.typing);
           window.setTimeout(tick, letter === '.' || letter === ',' ? 130 : 26);
-        } else this.finishTyping();
+        } else { this.finishTyping(); drawPortrait(portrait, art, pose); }
       };
       tick();
     });
@@ -136,6 +208,63 @@ export class Ui {
     answer?.(index);
   }
 
+  private layer() {
+    if (this.panel) return by('panel');
+    if (this.talking) return by('talk');
+    if (this.emoting) return by('emotes');
+    if (by('title').childElementCount) return by('title');
+    return by('decorbar').hidden ? null : by('decorbar');
+  }
+
+  private choices() {
+    return [...(this.layer()?.querySelectorAll<HTMLElement>('button:not(:disabled), input, select') ?? [])].filter((one) => one.getClientRects().length > 0);
+  }
+
+  move(dx: number, dy: number) {
+    document.body.dataset.nav = 'keys';
+    const all = this.choices();
+    const now = document.activeElement as HTMLElement;
+    if (!all.includes(now)) {
+      this.pointAt(all.find((one) => !one.classList.contains('close')) ?? all[0]);
+      return;
+    }
+    if (dx && now instanceof HTMLInputElement && now.type === 'range') {
+      if (dx > 0) now.stepUp(); else now.stepDown();
+      now.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    if (dx && now instanceof HTMLSelectElement) {
+      now.selectedIndex = (now.selectedIndex + dx + now.options.length) % now.options.length;
+      now.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    const from = now.getBoundingClientRect();
+    let best: HTMLElement | null = null;
+    let least = Infinity;
+    for (const one of all) {
+      if (one === now) continue;
+      const to = one.getBoundingClientRect();
+      const along = ((to.left + to.right - from.left - from.right) * dx + (to.top + to.bottom - from.top - from.bottom) * dy) / 2;
+      const gap = dx ? Math.max(0, to.top - from.bottom, from.top - to.bottom) : Math.max(0, to.left - from.right, from.left - to.right);
+      const across = Math.abs(dx ? to.top + to.bottom - from.top - from.bottom : to.left + to.right - from.left - from.right) / 2;
+      if (along < 6) continue;
+      const score = along + gap * 3 + across * 0.6;
+      if (score < least) { least = score; best = one; }
+    }
+    if (best) this.pointAt(best);
+  }
+
+  private pointAt(element: HTMLElement | undefined) {
+    element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  press() {
+    const now = document.activeElement as HTMLElement;
+    if (this.choices().includes(now)) now.click();
+    else this.move(0, 1);
+  }
+
   hush() {
     this.talking = false;
     this.answer = null;
@@ -144,12 +273,13 @@ export class Ui {
   }
 
   open(panel: PanelName, tab = 'all') {
+    this.emotes(false);
     if (!this.panel) this.returnFocus = document.activeElement as HTMLElement;
     this.panel = panel;
     this.tab = tab;
     by('panel').hidden = false;
     this.draw();
-    by('panel').querySelector<HTMLElement>('.close')?.focus({ preventScroll: true });
+    by('panel').querySelector<HTMLElement>('section')?.focus({ preventScroll: true });
     this.hooks.sound('open');
   }
 
@@ -157,7 +287,8 @@ export class Ui {
     if (!this.panel) return;
     this.panel = null;
     by('panel').hidden = true;
-    this.returnFocus?.blur?.();
+    if (document.body.dataset.nav) this.returnFocus?.focus?.({ preventScroll: true });
+    else (document.activeElement as HTMLElement | null)?.blur?.();
     this.hooks.sound('close');
   }
 
@@ -167,6 +298,21 @@ export class Ui {
 
   private tabs(list: [string, string][]) {
     return `<nav class="tabs">${list.map(([id, name]) => `<button data-act="tab" data-value="${id}" aria-pressed="${this.tab === id}">${name}</button>`).join('')}</nav>`;
+  }
+
+  private concertPlan(village: Village) {
+    const { save } = village;
+    const here = save.residents.length + 1;
+    const stars = village.stars();
+    const next = STAR_STEPS.find((step) => step > stars);
+    const stage = village.placed('island').some((item) => item.kind === 'stage');
+    const row = (done: boolean, tick: string, text: string) => `<article class="${done ? 'done' : ''}"><span class="tick">${done ? '✓' : tick}</span><b>${text}</b></article>`;
+    return `<h3 class="head">The big concert</h3><p class="empty">Get all 14 MINITEEN on one stage. To bring in new neighbours, earn village stars from favours, friendships, new finds and a good mix of outdoor furniture.</p><div class="plans">${row(here >= 14, `${here}/14`, here >= 14 ? 'Everyone lives here' : `The next neighbour comes at ${next ?? stars} village stars, you have ${stars}`)}${row(stage, '0/1', stage ? 'The stage is up' : 'Make a concert stage at a workbench and place it outside')}${row(save.concerts > 0, `${save.concerts}/1`, save.concerts ? `Concerts so far: ${save.concerts}` : 'Walk up to the stage and start the show')}</div>`;
+  }
+
+  private controls() {
+    const rows = [['Walk', 'WASD, arrows or click', 'Left thumb or tap', 'Stick'], ['Run', 'Shift', 'Push further', 'RT'], ['Do things', 'E', 'The dark button', 'A'], ['Back', 'Esc', 'Close', 'B'], ['Move furniture', 'Arrows', 'Tap or drag', 'D-pad'], ['Turn it', 'R', 'Turn', 'LB'], ['Paint it', 'C', 'Colour dots', 'RB'], ['Pocket it', 'I', 'Pocket it', 'X'], ['Decorate', 'B', 'Decorate', 'View'], ['Emotes', 'Q', 'Emotes', 'LT']];
+    return `<h3 class="head">Controls</h3><table class="keys"><thead><tr><th></th><th>Keyboard</th><th>Touch</th><th>Gamepad</th></tr></thead><tbody>${rows.map(([name, ...ways]) => `<tr><th>${name}</th>${ways.map((way) => `<td>${way}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
 
   draw() {
@@ -191,14 +337,19 @@ export class Ui {
       body = `<div class="recipes">${RECIPES.map((item) => `<article class="${village.canCraft(item.id) ? 'can' : ''}"><img src="${this.hooks.icon(item)}" alt=""><div><h3>${item.name}</h3><p>${Object.entries(item.recipe!).map(([id, count]) => `<span class="${village.count(id) >= count ? 'have' : ''}"><img src="${this.hooks.icon(ITEMS[id])}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">${village.count(id)}/${count}</span>`).join('')}</p></div><button data-act="craft" data-value="${item.id}" ${village.canCraft(item.id) ? '' : 'disabled'}>Make</button></article>`).join('')}</div>`;
     } else if (this.panel === 'journal') {
       title = 'Journal';
-      if (this.tab === 'all') this.tab = 'friends';
-      body = this.tabs([['friends', 'Neighbours'], ['found', 'Collection'], ['map', 'Map']]);
-      if (this.tab === 'friends') body += `<div class="friends">${save.residents.map((id) => {
+      if (this.tab === 'all') this.tab = 'today';
+      body = this.tabs([['today', 'Today'], ['friends', 'Neighbours'], ['cards', 'Photo cards'], ['found', 'Collection'], ['map', 'Map']]);
+      if (this.tab === 'today') {
+        const { today } = save;
+        const asked = Object.entries(save.requests).filter(([, request]) => request.accepted);
+        body += `<h3 class="head">Plans for today</h3><div class="plans">${village.plans().map((plan, i) => { const done = Boolean(today.paid?.includes(i)); const at = Math.min(plan.count, today.did?.[plan.deed] ?? 0); return `<article class="${done ? 'done' : ''}"><span class="tick">${done ? '✓' : `${at}/${plan.count}`}</span><b>${plan.text}</b><i class="price">${GEM}${plan.gems}</i></article>`; }).join('')}</div><h3 class="head">Favours</h3>${asked.length ? `<div class="plans">${asked.map(([id, request]) => `<article><canvas width="96" height="96" data-face="${id}" data-pose="idle"></canvas><b>${request.kind === 'bring' ? `Bring ${byId.get(id)!.name} ${several(request.item, request.count)}, you have ${Math.min(village.count(request.item), request.count)}` : `Take the ${ITEMS[request.item].name.toLowerCase()} to ${byId.get(request.to!)!.name} for ${byId.get(id)!.name}`}</b><i class="price">${GEM}${request.gems}</i></article>`).join('')}</div>` : '<p class="empty">Nobody\'s waiting on you. Neighbours with a question mark have something to ask.</p>'}${save.squabble ? `<h3 class="head">Squabble</h3><p class="empty">${byId.get(save.squabble.pair[0])!.name} and ${byId.get(save.squabble.pair[1])!.name} fell out over ${safe(save.squabble.over)}. Talk to either of them to patch it up.</p>` : ''}${this.concertPlan(village)}`;
+      } else if (this.tab === 'cards') body += `<p class="count">${save.cards.length} of 14. Reach five hearts with someone and they'll give you theirs.</p><div class="cards">${MINITEEN.map((m) => save.cards.includes(m.id) ? `<figure style="--who:${css(m.color)}"><canvas width="240" height="240" data-face="${m.id}" data-pose="happy"></canvas><figcaption>${m.name}<span>${m.member}</span></figcaption></figure>` : '<figure class="blank"><span>?</span></figure>').join('')}</div>`;
+      else if (this.tab === 'friends') body += `<div class="friends">${save.residents.map((id) => {
         const m = byId.get(id)!;
         const stop = village.stop(id);
         const request = save.requests[id];
         const where = stop.doing === 'sleep' ? 'Asleep' : { home: 'At home', inside: 'At home', plaza: 'Plaza', beach: 'Beach', wood: 'North wood', river: 'Riverside', garden: 'Meadow', shop: 'Shop', cafe: 'Plaza tables' }[stop.spot];
-        return `<article style="--who:${css(m.color)}"><canvas width="160" height="160" data-face="${id}" data-pose="${village.mood(id) ?? 'idle'}"></canvas><div><h3>${m.name}<small>${m.member}</small></h3><div class="hearts">${Array.from({ length: 10 }, (_, i) => heart(i < village.hearts(id))).join('')}</div><p><em>${where}</em><em>Likes ${HOBBY_NAMES[m.hobby]}</em></p>${request?.accepted ? `<p class="ask">${request.kind === 'bring' ? `Wants ${request.count} ${ITEMS[request.item].name.toLowerCase()} (${Math.min(village.count(request.item), request.count)}/${request.count})` : `Deliver to ${byId.get(request.to!)!.name}`}</p>` : ''}</div></article>`;
+        return `<article style="--who:${css(m.color)}"><canvas width="160" height="160" data-face="${id}" data-pose="${village.mood(id) ?? 'idle'}"></canvas><div><h3>${m.name}<small>${m.member}</small></h3><div class="hearts" role="img" aria-label="${village.hearts(id)} of 10 hearts">${Array.from({ length: 10 }, (_, i) => heart(i < village.hearts(id))).join('')}</div><p><em>${where}</em><em>Likes ${HOBBY_NAMES[m.hobby]}</em></p>${request?.accepted ? `<p class="ask">${request.kind === 'bring' ? `Wants ${several(request.item, request.count)} (${Math.min(village.count(request.item), request.count)}/${request.count})` : `Deliver to ${byId.get(request.to!)!.name}`}</p>` : ''}</div></article>`;
       }).join('')}</div>`;
       else if (this.tab === 'found') body += `<p class="count">${Object.keys(save.collection).length} of ${COLLECTIBLE.length} found</p><div class="grid">${COLLECTIBLE.map((item) => save.collection[item.id] ? `<div class="slot found"><img src="${this.hooks.icon(item)}" alt=""><span>${item.name}</span><b>${save.collection[item.id]}</b></div>` : `<div class="slot unknown"><img src="${this.hooks.icon(item)}" alt=""><span>${item.kind === 'fish' ? (item.where === 'sea' ? 'In the sea' : 'In the river') : item.kind === 'bug' ? 'On the wing' : item.kind === 'crop' ? 'From seed' : 'On the ground'}</span></div>`).join('')}</div>`;
       else body += '<canvas id="map" width="720" height="560" aria-label="Map of the island"></canvas>';
@@ -210,29 +361,87 @@ export class Ui {
       body = `<p class="count">Your island, gems and friendships stay. ${village.player.name} becomes a neighbour if they swap with someone who lives here.</p>${this.faces(MINITEEN.filter((m) => m.id !== save.player).map((m) => m.id), 'switch')}`;
     } else if (this.panel === 'gift') {
       title = 'Give a gift';
-      const gifts = held.filter((item) => item.kind !== 'home' && item.kind !== 'seed');
-      body = gifts.length ? `<div class="grid">${gifts.map((item) => this.slot(item, 'gift', String(save.pockets[item.id]))).join('')}</div>` : '<p class="empty">Your pockets have nothing to give right now.</p>';
+      const gifts = held.filter((item) => !keepsake(item) && item.kind !== 'seed');
+      body = gifts.length ? `<div class="grid">${gifts.map((item) => this.slot(item, 'gift', String(save.pockets[item.id]))).join('')}</div>` : '<p class="empty">Nothing in your Pockets to give right now.</p>';
+    } else if (this.panel === 'poster') {
+      title = 'What a night';
+      body = '<canvas id="poster" width="1280" height="720" aria-label="All 14 MINITEEN on stage together"></canvas><footer><button data-act="poster">Save the picture</button><button data-act="close">Back to the island</button></footer>';
     } else if (this.panel === 'songs') {
       title = 'Jukebox';
       const box = this.hooks.song();
-      body = `${box.songs.length ? `<div class="songs">${box.songs.map((song, i) => `<button data-act="song" data-value="${i}" aria-pressed="${song === box.playing}"><b>${safe(song.title)}</b><span>${safe(song.artist)}</span></button>`).join('')}</div>` : '<p class="empty">No songs yet. Add audio files from this device, with .lrc files of the same name for lyrics.</p>'}<footer><label class="button">Add songs<input type="file" id="songfiles" accept="audio/*,.lrc" multiple hidden></label>${box.playing ? '<button data-act="songstop">Stop</button>' : ''}</footer>`;
+      body = `${box.songs.length ? `<div class="songs">${box.songs.map((song, i) => `<button data-act="song" data-value="${i}" aria-pressed="${song === box.playing}"><b>${safe(song.title)}</b><span>${safe(song.artist)}</span></button>`).join('')}</div>` : '<p class="empty">No songs yet. Add audio files from this device, and .lrc files with the same name for lyrics.</p>'}<footer><label class="button">Add songs<input type="file" id="songfiles" accept="audio/*,.lrc" multiple></label>${box.playing ? '<button data-act="songstop">Stop</button>' : ''}</footer>`;
     } else if (this.panel === 'settings') {
       title = 'Settings';
       const s = save.settings;
       const choice = (key: string, options: [string, string][], current: string) => `<select data-set="${key}">${options.map(([value, name]) => `<option value="${value}" ${value === current ? 'selected' : ''}>${name}</option>`).join('')}</select>`;
-      body = `<div class="settings"><label>Music<input type="range" min="0" max="1" step="0.05" value="${s.music}" data-set="music"></label><label>Sounds<input type="range" min="0" max="1" step="0.05" value="${s.sound}" data-set="sound"></label><label>Seasons${choice('hemisphere', [['south', 'Southern'], ['north', 'Northern']], s.hemisphere)}</label><label>Picture quality${choice('quality', [['auto', 'Automatic'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], s.quality)}</label><label>Show frame rate<input type="checkbox" data-set="fps" ${s.fps ? 'checked' : ''}></label></div><footer><button data-act="export">Save to a file</button><label class="button">Load from a file<input type="file" id="importfile" accept=".json,application/json" hidden></label><button class="danger" data-act="reset">Start again</button></footer>`;
+      body = `<div class="settings"><label>Music<input type="range" min="0" max="1" step="0.05" value="${s.music}" data-set="music"></label><label>Sounds<input type="range" min="0" max="1" step="0.05" value="${s.sound}" data-set="sound"></label><label>Seasons${choice('hemisphere', [['south', 'Southern'], ['north', 'Northern']], s.hemisphere)}</label><label>Picture quality${choice('quality', [['auto', 'Automatic'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], s.quality)}</label><label>Show frame rate<input type="checkbox" data-set="fps" ${s.fps ? 'checked' : ''}></label></div>${this.controls()}<footer><button data-act="export">Save to a file</button><label class="button">Load from a file<input type="file" id="importfile" accept=".json,application/json"></label><button class="danger" data-act="reset">Start again</button></footer>`;
     }
     const scroll = by('panel').querySelector('.body')?.scrollTop ?? 0;
     const same = by('panel').dataset.view === `${this.panel}${this.tab}`;
     by('panel').dataset.view = `${this.panel}${this.tab}`;
-    by('panel').innerHTML = `<section role="dialog" aria-label="${title}"><header><h2>${title}</h2>${this.panel === 'shop' ? `<span class="purse">${GEM}${save.gems.toLocaleString()}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div></section>`;
+    const focused = by('panel').contains(document.activeElement) ? this.choices().indexOf(document.activeElement as HTMLElement) : -1;
+    const { act, value } = (document.activeElement as HTMLElement | null)?.dataset ?? {};
+    by('panel').innerHTML = `<section role="dialog" aria-modal="true" tabindex="-1" aria-label="${title}"><header><h2>${title}</h2>${this.panel === 'shop' ? `<span class="purse">${GEM}${save.gems.toLocaleString()}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div></section>`;
     if (same) by('panel').querySelector('.body')!.scrollTop = scroll;
+    if (focused >= 0) {
+      const all = this.choices();
+      (all.find((one) => act && one.dataset.act === act && one.dataset.value === value) ?? all[Math.min(focused, all.length - 1)])?.focus({ preventScroll: true });
+    }
     by('panel').querySelectorAll<HTMLCanvasElement>('canvas[data-face]').forEach(async (canvas) => drawPortrait(canvas, await loadArt(canvas.dataset.face!), canvas.dataset.pose as Pose));
+    if (document.getElementById('poster')) void this.drawPoster(by<HTMLCanvasElement>('poster'));
     if (document.getElementById('map')) this.drawMap(by<HTMLCanvasElement>('map'));
   }
 
   faces(ids: string[], act: string) {
     return `<div class="faces">${ids.map((id) => { const m = byId.get(id)!; return `<button data-act="${act}" data-value="${id}" style="--who:${css(m.color)}"><canvas width="200" height="200" data-face="${id}" data-pose="idle"></canvas><b>${m.name}</b><span>${m.member}</span></button>`; }).join('')}</div>`;
+  }
+
+  private async drawPoster(canvas: HTMLCanvasElement) {
+    const { save } = this.hooks.village();
+    const context = canvas.getContext('2d')!;
+    const arts = await Promise.all(MINITEEN.map((m) => loadArt(m.id)));
+    const sky = context.createLinearGradient(0, 0, 0, 720);
+    [[0, '#3b3f7d'], [0.55, '#92a8d1'], [1, '#f7cac9']].forEach(([stop, color]) => sky.addColorStop(Number(stop), String(color)));
+    context.fillStyle = sky;
+    context.fillRect(0, 0, 1280, 720);
+    for (let i = 0; i < 7; i++) {
+      context.fillStyle = i % 2 ? '#f7cac940' : '#c9d5f24d';
+      context.beginPath();
+      context.moveTo(110 + i * 176, 0);
+      context.lineTo(-60 + i * 216, 620);
+      context.lineTo(130 + i * 216, 620);
+      context.fill();
+    }
+    context.fillStyle = '#f7cac9';
+    context.beginPath();
+    context.ellipse(640, 640, 780, 130, 0, 0, 7);
+    context.fill();
+    const mini = document.createElement('canvas');
+    mini.width = mini.height = 360;
+    const order = MINITEEN.map((m, i) => ({ m, art: arts[i] })).sort((a, b) => Number(a.m.id === save.player) - Number(b.m.id === save.player));
+    order.forEach(({ art }, i) => {
+      const back = i < 7;
+      const size = back ? 220 : 262;
+      drawPortrait(mini, art, i % 3 === 1 ? 'jump' : 'happy');
+      const column = i % 7;
+      context.drawImage(mini, 640 + (column - 3) * (back ? 158 : 166) - size / 2 + (back ? 0 : 0), back ? 212 : 370, size, size);
+    });
+    for (let i = 0; i < 46; i++) {
+      context.fillStyle = i % 2 ? '#ffa9c6' : '#dfe8ff';
+      context.beginPath();
+      context.arc(14 + i * 28, 694 + Math.sin(i * 1.7) * 12, 11, 0, 7);
+      context.fill();
+    }
+    context.textAlign = 'center';
+    context.font = "92px 'Jua'";
+    context.lineWidth = 18;
+    context.lineJoin = 'round';
+    context.strokeStyle = '#f2788f';
+    context.fillStyle = '#ffffff';
+    context.strokeText('Carat Cove, live', 640, 118);
+    context.fillText('Carat Cove, live', 640, 118);
+    context.font = "34px 'Jua'";
+    context.fillText(`Concert ${save.concerts}, ${new Date(this.hooks.village().clock.now()).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}`, 640, 176);
   }
 
   private async drawMap(canvas: HTMLCanvasElement) {

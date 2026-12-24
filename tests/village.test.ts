@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MINITEEN, routineAt } from '../src/characters.ts';
-import { Clock, HOUR, seasonOf } from '../src/clock.ts';
+import { Clock, HOUR, homeHemisphere, seasonOf } from '../src/clock.ts';
 import { ITEMS, RECIPES } from '../src/items.ts';
-import { Village, doorOf } from '../src/village.ts';
+import { Keeper, readSave } from '../src/keep.ts';
+import { one, several } from '../src/nouns.ts';
+import { SAVE_KEY, Village, doorOf } from '../src/village.ts';
 
 const fresh = (player = 'tamtam') => Village.create(player, new Clock());
 
@@ -97,8 +99,8 @@ test('crafting uses the ingredients and saves round-trip', () => {
   assert.ok(village.craft('bench'));
   assert.equal(village.count('wood'), wood - 6);
   assert.equal(village.craft('stage'), false);
-  assert.deepEqual(Village.parse(JSON.stringify(village.save)), JSON.parse(JSON.stringify(village.save)));
-  assert.throws(() => Village.parse('{"version":2}'));
+  assert.deepEqual(readSave(JSON.stringify(village.save)), JSON.parse(JSON.stringify(village.save)));
+  assert.throws(() => readSave('{"version":2}'));
 });
 
 test('stars unlock home kits until all 13 neighbours live here', () => {
@@ -107,7 +109,8 @@ test('stars unlock home kits until all 13 neighbours live here', () => {
   village.save.requestsDone = 200;
   assert.equal(village.kitsOwed(), 10);
   village.gain('homekit', 10);
-  for (const m of village.waiting()) assert.ok(village.moveIn(m.id, 1, 1));
+  assert.equal(village.moveIn(village.waiting()[0].id, 1, 1), false);
+  for (const m of village.waiting()) assert.ok(village.moveIn(m.id, ...homeSite(village)));
   assert.ok(village.concertReady());
   assert.equal(village.kitsOwed(), 0);
 });
@@ -116,3 +119,166 @@ function openTile(village: Village): [number, number] {
   for (let z = 50; z < 70; z++) for (let x = 30; x < 80; x++) if (village.canPlace('island', 'fence', x, z, 0) === null && !village.itemAt('island', x, z) && !village.save.paths[`${x},${z}`]) return [x, z];
   throw new Error('No open tile');
 }
+
+test('first steps pay once and daily plans pay once each', () => {
+  const village = fresh();
+  const before = village.save.gems;
+  assert.equal(village.did('talk').some((done) => done.gems === 40), true);
+  assert.equal(village.save.steps.includes('talk'), true);
+  assert.ok(village.save.gems >= before + 40);
+  const plans = village.plans();
+  assert.equal(new Set(plans.map((plan) => plan.deed)).size, 3);
+  for (const plan of plans) village.did(plan.deed, plan.count);
+  const settled = village.save.gems;
+  for (const plan of plans) village.did(plan.deed, plan.count);
+  assert.equal(village.save.gems, settled);
+});
+
+test('a neighbour hands over their photo card once at five hearts', () => {
+  const village = fresh();
+  const [friend] = village.save.residents;
+  assert.equal(village.earnCard(friend), false);
+  village.befriend(village.save.player, friend, 50);
+  assert.equal(village.earnCard(friend), true);
+  assert.equal(village.earnCard(friend), false);
+});
+
+function homeSite(village: Village): [number, number] {
+  for (let z = 20; z < 92; z++) for (let x = 14; x < 118; x++) if (!village.canPlace('island', 'homekit', x, z, 0)) return [x, z];
+  throw new Error('No room for a home');
+}
+
+const memory = (start: Record<string, string> = {}) => {
+  const held = new Map(Object.entries(start));
+  return { getItem: (key: string) => held.get(key) ?? null, setItem: (key: string, value: string) => void held.set(key, value), removeItem: (key: string) => void held.delete(key) } as unknown as Storage;
+};
+
+test('a damaged save is repaired or refused, never half loaded', () => {
+  const good = fresh().save;
+  const text = JSON.stringify(good);
+  const changed = (change: (save: Record<string, any>) => void) => { const save = JSON.parse(text); change(save); return JSON.stringify(save); };
+  for (const change of [(s: any) => { s.places.island = []; }, (s: any) => { delete s.places; }, (s: any) => { s.player = 'nobody'; }, (s: any) => { s.places.island = s.places.island.filter((i: any) => i.kind !== 'house'); }]) assert.throws(() => readSave(changed(change)));
+  assert.throws(() => readSave('null'));
+  const mended = readSave(changed((s) => { delete s.gems; delete s.today; delete s.friendship; s.pockets = { wood: 3, nonsense: 4, stone: -2 }; s.places.island.push({ id: 5, kind: 'constructor', x: 1, z: 1 }); s.residents.push('ghost'); }));
+  assert.equal(mended.gems, 0);
+  assert.deepEqual(mended.pockets, { wood: 3 });
+  assert.deepEqual(mended.residents, good.residents);
+  assert.equal(mended.places.island.length, good.places.island.length);
+  const village = new Village(mended, new Clock());
+  village.catchUp();
+  assert.ok(village.stars() >= 0);
+});
+
+test('a broken save falls back to the last good one and is never overwritten silently', () => {
+  const text = JSON.stringify(fresh().save);
+  const store = memory({ [SAVE_KEY]: text });
+  assert.equal((new Keeper(store).load() as { rescued: boolean }).rescued, false);
+  store.setItem(SAVE_KEY, '{"version":1');
+  assert.equal((new Keeper(store).load() as { rescued: boolean }).rescued, true);
+  assert.deepEqual(new Keeper(memory({ [SAVE_KEY]: 'junk' })).load(), { broken: 'junk' });
+  assert.equal(new Keeper(memory()).load(), null);
+});
+
+test('a full disk never costs a good save, and old saves skip the tutorial', () => {
+  const save = fresh().save;
+  save.gems = 777;
+  const store = memory({ [SAVE_KEY]: JSON.stringify(save) });
+  store.setItem = () => { throw new Error('full'); };
+  assert.equal((new Keeper(store).load() as { save: typeof save }).save.gems, 777);
+  const old = JSON.parse(JSON.stringify(save));
+  for (const key of ['steps', 'cards', 'played', 'trophy']) delete old[key];
+  assert.deepEqual(readSave(JSON.stringify(old)).steps, []);
+  old.requestsDone = 5;
+  assert.equal(new Village(readSave(JSON.stringify(old)), new Clock()).nextStep(), null);
+  old.squabble = { pair: save.residents.slice(0, 2), over: '<img src=x onerror=alert(1)>' };
+  old.moods = { doa: { feel: '"><b>', until: 9e15 } };
+  const cleaned = readSave(JSON.stringify(old));
+  assert.equal(cleaned.squabble, null);
+  assert.deepEqual(cleaned.moods, {});
+});
+
+test('only the newest tab may save', () => {
+  const store = memory();
+  const { save } = fresh();
+  const first = new Keeper(store);
+  const second = new Keeper(store);
+  let taken = 0;
+  first.onTaken = () => taken++;
+  first.claim();
+  assert.equal(first.write(save), 'saved');
+  second.claim();
+  assert.equal(first.write({ ...save, gems: 1 }), 'taken');
+  assert.equal(taken, 1);
+  assert.equal(second.write({ ...save, gems: 9 }), 'saved');
+  assert.equal(readSave(store.getItem(SAVE_KEY)!).gems, 9);
+});
+
+test('an unanswered favour is forgotten overnight and an accepted one can be dropped', () => {
+  const clock = new Clock();
+  const village = Village.create('tamtam', clock);
+  const [a, b] = village.save.residents;
+  village.requestFrom(a);
+  village.requestFrom(b)!.accepted = true;
+  clock.offset += 26 * HOUR;
+  village.startDay();
+  assert.equal(village.save.requests[a], undefined);
+  assert.ok(village.save.requests[b]);
+  village.decline(b);
+  assert.equal(village.save.requests[b], undefined);
+});
+
+test('becoming the person a parcel is for clears that parcel', () => {
+  const village = fresh();
+  const [from, to] = village.save.residents;
+  village.save.requests[from] = { kind: 'deliver', item: 'tulip', count: 1, to, gems: 50, reward: 'rug', accepted: true };
+  village.switchPlayer(to);
+  assert.equal(village.save.requests[from], undefined);
+});
+
+test('stars survive a character swap and cannot be farmed with fences', () => {
+  const village = fresh();
+  const [friend, other] = village.save.residents;
+  village.befriend('tamtam', friend, 60);
+  const stars = village.stars();
+  assert.ok(stars >= 6);
+  village.switchPlayer(other);
+  assert.equal(village.stars(), stars);
+  for (let i = 0; i < 400; i++) village.save.places.island.push({ id: 500000 + i, kind: 'fence', x: 0, z: 0, turn: 0 });
+  assert.ok(village.stars() <= stars + 21);
+});
+
+test('the workbench can never be lost', () => {
+  const village = fresh();
+  village.gain('workbench');
+  assert.equal(village.sell('workbench', 1), 0);
+  assert.equal(village.give(village.save.residents[0], 'workbench'), null);
+  assert.equal(village.count('workbench'), 1);
+});
+
+test('somebody is up at every hour and wild plants stay in bounds', () => {
+  const clock = new Clock();
+  const village = Village.create('doa', clock);
+  for (let hour = 0; hour < 24; hour++) {
+    clock.setHour(hour);
+    assert.ok(village.save.residents.some((id) => village.stop(id).doing !== 'sleep'), `${hour}`);
+  }
+  for (let day = 0; day < 90; day++) { clock.offset += 24 * HOUR; village.startDay(); }
+  assert.ok(village.placed('island').filter((item) => ['weed', 'tulip', 'cosmos', 'sunflower', 'lavender'].includes(item.kind)).length <= 240);
+});
+
+test('item names read as English', () => {
+  assert.equal(one('eel'), 'a midnight eel');
+  assert.equal(one('cricket'), 'an evening cricket');
+  assert.equal(one('weed'), 'some clover');
+  assert.equal(several('cherry', 3), '3 cherries');
+  assert.equal(several('peach', 2), '2 peaches');
+  assert.equal(several('trout', 2), '2 rainbow trout');
+  assert.equal(several('wood', 4), '4 wood');
+});
+
+test('the season starts from where the device lives', () => {
+  assert.equal(homeHemisphere('Australia/Sydney'), 'south');
+  assert.equal(homeHemisphere('Pacific/Auckland'), 'south');
+  assert.equal(homeHemisphere('Asia/Seoul'), 'north');
+  assert.equal(homeHemisphere('America/New_York'), 'north');
+});

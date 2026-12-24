@@ -1,37 +1,48 @@
-export type Button = 'use' | 'back' | 'pockets' | 'decorate' | 'journal' | 'craft' | 'turn' | 'songs';
-const KEYS: Record<string, Button> = { KeyE: 'use', Space: 'use', Enter: 'use', Escape: 'back', KeyI: 'pockets', KeyB: 'decorate', KeyJ: 'journal', KeyC: 'craft', KeyR: 'turn', KeyM: 'songs' };
-const PAD: [number, Button][] = [[0, 'use'], [1, 'back'], [2, 'pockets'], [3, 'journal'], [4, 'turn'], [9, 'back'], [8, 'decorate'], [5, 'craft']];
+export type Button = 'use' | 'back' | 'pockets' | 'decorate' | 'journal' | 'craft' | 'turn' | 'songs' | 'emotes' | 'up' | 'down' | 'left' | 'right';
+export const STEPS: Partial<Record<Button, [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const ARROWS: Record<string, Button> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+const PADS: [number, Button][] = [[12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
+const KEYS: Record<string, Button> = { KeyE: 'use', Space: 'use', Enter: 'use', Escape: 'back', KeyI: 'pockets', KeyB: 'decorate', KeyJ: 'journal', KeyC: 'craft', KeyR: 'turn', KeyM: 'songs', KeyQ: 'emotes' };
+const PAD: [number, Button][] = [[0, 'use'], [1, 'back'], [2, 'pockets'], [3, 'journal'], [4, 'turn'], [9, 'back'], [8, 'decorate'], [5, 'craft'], [6, 'emotes']];
 
 export class Input {
   x = 0;
   z = 0;
   run = false;
+  menu = false;
+  choosing = false;
+  device: 'keys' | 'touch' | 'pad' = 'keys';
   touch = matchMedia('(pointer: coarse)').matches;
   onButton: (button: Button) => void = () => undefined;
   onTap: (x: number, y: number) => void = () => undefined;
-  onHover: (x: number, y: number) => void = () => undefined;
+  onHover: (x: number, y: number, held: boolean) => void = () => undefined;
   pilot: ((input: Input) => void) | null = null;
   private keys = new Set<string>();
   private stick = { id: -1, x: 0, z: 0, ox: 0, oy: 0 };
   private padBefore: boolean[] = [];
+  private leaning: Button | null = null;
+  private repeatAt = 0;
   private down: { id: number; x: number; y: number; at: number } | null = null;
 
   constructor(canvas: HTMLElement, private knob: HTMLElement) {
     window.addEventListener('keydown', (event) => {
-      if ((event.target as HTMLElement).closest?.('input, select')) return;
+      if (event.code !== 'Escape' && (event.target as HTMLElement).closest?.('input, select')) return;
+      this.device = 'keys';
       const focused = (event.target as HTMLElement).closest?.('button');
       const button = KEYS[event.code];
       if (focused && (event.code === 'Enter' || event.code === 'Space')) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
+      if (this.menu && ARROWS[event.code]) { this.onButton(ARROWS[event.code]); return; }
       this.keys.add(event.code);
       if (button && !event.repeat) this.onButton(button);
     });
-    window.addEventListener('keyup', (event) => this.keys.delete(event.code));
+    window.addEventListener('keyup', (event) => { if (event.key === 'Meta') this.keys.clear(); else this.keys.delete(event.code); });
     window.addEventListener('blur', () => this.keys.clear());
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
       this.touch = event.pointerType === 'touch';
+      this.device = this.touch ? 'touch' : 'keys';
       (document.activeElement as HTMLElement | null)?.blur?.();
       if (this.touch && event.clientX < window.innerWidth * 0.5 && event.clientY > window.innerHeight * 0.45 && this.stick.id < 0) {
         this.stick = { id: event.pointerId, x: 0, z: 0, ox: event.clientX, oy: event.clientY };
@@ -49,7 +60,7 @@ export class Input {
         this.knob.hidden = length < 0.18;
         this.knob.style.transform = `translate(${this.stick.ox}px, ${this.stick.oy}px)`;
         (this.knob.firstElementChild as HTMLElement).style.transform = `translate(${dx * scale * 34}px, ${dy * scale * 34}px)`;
-      } else if (event.pointerType === 'mouse') this.onHover(event.clientX, event.clientY);
+      } else if (event.pointerType === 'mouse' || this.down?.id === event.pointerId) this.onHover(event.clientX, event.clientY, this.down?.id === event.pointerId);
     });
     const release = (event: PointerEvent) => {
       const { down } = this;
@@ -65,15 +76,31 @@ export class Input {
     window.addEventListener('pointercancel', release);
   }
 
+  private repeat(way: Button) {
+    const now = performance.now();
+    if (this.leaning === way && now < this.repeatAt) return;
+    this.repeatAt = now + (this.leaning === way ? 130 : 380);
+    this.leaning = way;
+    this.onButton(way);
+  }
+
   update() {
     const on = (...codes: string[]) => codes.some((code) => this.keys.has(code));
+    if (this.menu) for (const code of Object.keys(ARROWS)) this.keys.delete(code);
     this.x = Number(on('KeyD', 'ArrowRight')) - Number(on('KeyA', 'ArrowLeft')) + this.stick.x;
     this.z = Number(on('KeyS', 'ArrowDown')) - Number(on('KeyW', 'ArrowUp')) + this.stick.z;
     this.run = on('ShiftLeft', 'ShiftRight') || Math.hypot(this.stick.x, this.stick.z) > 0.97;
     for (const pad of navigator.getGamepads?.() ?? []) {
       if (!pad?.connected) continue;
       const [ax, az] = pad.axes;
-      if (Math.hypot(ax, az) > 0.22) { this.x += ax; this.z += az; }
+      const tilted = Math.hypot(ax, az) > 0.22;
+      let way = PADS.find(([index]) => pad.buttons[index]?.pressed)?.[1] ?? null;
+      if (this.choosing && !way && Math.hypot(ax, az) > 0.55) way = Math.abs(ax) > Math.abs(az) ? (ax > 0 ? 'right' : 'left') : az > 0 ? 'down' : 'up';
+      if (way && this.menu) this.repeat(way);
+      else this.leaning = null;
+      if (tilted && !this.choosing) { this.x += ax; this.z += az; }
+      if (way && !this.menu) { this.x += STEPS[way]![0]; this.z += STEPS[way]![1]; }
+      if (tilted || pad.buttons.some((button) => button.pressed)) this.device = 'pad';
       this.run ||= Boolean(pad.buttons[7]?.pressed);
       PAD.forEach(([index, button]) => { if (pad.buttons[index]?.pressed && !this.padBefore[index]) this.onButton(button); });
       this.padBefore = pad.buttons.map((button) => button.pressed);

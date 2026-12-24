@@ -1,8 +1,8 @@
 # Hushfall
 
-A room-by-room action roguelike for the browser. You play as one of the 13 MINITEEN and clear the Hush, monsters made of silence, out of Caratland.
+A room-by-room action roguelike for the browser. You play as one of the 13 MINITEEN, or Bongbongee, and clear the Hush, monsters made of silence, out of Caratland.
 
-- 13 MINITEEN, each with their own skill and ultimate, in three fighting styles by unit
+- 14 characters, each with their own skill and ultimate, in three fighting styles by unit
 - 17 stages across three areas, with bosses at stages 6, 12 and 17
 - Cards in four elements, with a bonus when you hold three of the same one
 - Keyboard and mouse, gamepad, or touch
@@ -37,7 +37,7 @@ Vite, TypeScript and three.js. There is no game engine.
 - `src/plush.ts` gives each supplied character picture a soft cushioned shape that faces the camera
 - `src/fx.ts` holds the instanced particles, shards, decals and damage numbers
 - `src/stage.ts` is the renderer, bloom, camera and automatic quality control
-- `src/kits.ts` has the 13 skills and 13 ultimates
+- `src/kits.ts` has the 14 skills and 14 ultimates
 - `src/audio.ts` synthesises every sound and the music in the browser
 - `tools/clean_sprites.py` makes the character pictures match in scale, outline and colour (`npm run sprites`)
 

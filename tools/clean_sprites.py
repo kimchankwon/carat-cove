@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from PIL import Image, ImageFilter
 
@@ -10,6 +11,8 @@ FIGURE_HEIGHT = 236
 FIGURE_MAX_WIDTH = 248
 OUTLINE = (24, 18, 32)
 PALETTE_SIZE = 96
+
+
 def largest_blob(image):
     alpha = image.getchannel("A").point(lambda v: 255 if v > 127 else 0)
     width, height = alpha.size
@@ -47,7 +50,7 @@ def flatten(image, mask):
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    for folder in sorted(p for p in SOURCE.iterdir() if p.is_dir()):
+    for folder in sorted(p for p in SOURCE.iterdir() if p.is_dir() and (len(sys.argv) < 2 or p.name in sys.argv[1:])):
         frames = {}
         for pose in POSES:
             image = Image.open(folder / f"{pose}.png").convert("RGBA")

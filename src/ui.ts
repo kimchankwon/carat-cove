@@ -129,7 +129,7 @@ export class Ui {
     const bar = (label: string, value: number) => `<span>${label}</span><b><i style="width:${Math.round(value * 100)}%"></i></b>`;
     const best = this.save.best[hero.id];
     const info = this.root.querySelector<HTMLElement>('.info')!;
-    info.innerHTML = `<span class="unit">${hero.unit} unit</span><h3>${hero.name}</h3><div class="member">${hero.member}'s MINITEEN${best ? `, best stage ${best} of ${LAST_STAGE}` : ''}</div>
+    info.innerHTML = `<span class="unit">${hero.unit} unit</span><h3>${hero.name}</h3><div class="member">${hero.unit === 'Every' ? 'For all thirteen members' : `${hero.member}'s MINITEEN`}${best ? `, best stage ${best} of ${LAST_STAGE}` : ''}</div>
       <p class="style">${UNIT_STYLE[hero.unit].text}</p>
       <div class="bars">${bar('Health', hero.hp / 150)}${bar('Speed', (hero.speed - 0.8) / 0.34)}${bar('Power', (hero.power - 0.85) / 0.3)}</div>
       <div class="move"><i class="ico">${ICON.star}</i><div><strong>${hero.skill.name}</strong><span>${hero.skill.text}</span></div></div>

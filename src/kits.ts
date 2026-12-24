@@ -282,6 +282,30 @@ const SKILLS: Record<string, Move> = {
       }
     });
   },
+  bongbongee: (game, player) => {
+    const from = { x: player.x, z: player.z };
+    const { aim } = player;
+    const throwId = game.serial();
+    player.bounce(6);
+    game.audio.swing('heavy', 1);
+    game.process(0.95, (t, dt) => {
+      const out = Math.sin(t * Math.PI);
+      const home = t * t;
+      for (const side of [-1, 1]) {
+        const angle = aim + side * (1 - t) * 0.85;
+        const x = from.x + (player.x - from.x) * home + Math.cos(angle) * out * 7;
+        const z = from.z + (player.z - from.z) * home + Math.sin(angle) * out * 7;
+        const color = side < 0 ? player.hero.color : player.hero.accent;
+        for (let i = 0; i < 6; i++) {
+          const fringe = t * 22 * side + (i / 6) * TAU;
+          game.fx.glow(x + Math.cos(fringe) * 0.42, 0.95 + Math.sin(fringe) * 0.32, z, 0.62, color, 0.5, Shape.petal, fringe);
+        }
+        game.fx.glow(x, 0.95, z, 1.3, color, 0.4);
+        if (Math.random() < dt * 50) game.fx.burst({ x, y: 0.9, z, count: 1, color: [color, 0xffffff], speed: 2, up: 1.5, size: 0.26, life: 0.5, shape: Shape.petal });
+        game.strikeArea(x, z, 1.35 * player.stats.area, 24, skillHit(player, { once: `pom${throwId}${side}${t < 0.5 ? 'out' : 'back'}`, color, force: 7, heavy: 0.9 }));
+      }
+    }, () => { player.bounce(-6); game.fx.shockwave(player.x, player.z, 1.8, player.hero.accent, 0.3); });
+  },
 };
 
 const ULTIMATES: Record<string, Move> = {
@@ -424,6 +448,41 @@ const ULTIMATES: Record<string, Move> = {
     for (const foe of targets) game.fx.seal(foe.x, foe.z, foe.radius * 1.8, 1.6, player.hero.color, foe);
     dashThrough(game, player, rounds, 0.09, 42, ultHit(player, { heavy: 1 }), undefined, () => {
       crater(game, player, clamp(5 * player.stats.area, 5, 8), 75, ultHit(player, { heavy: 1.8, force: 15 }));
+    });
+  },
+  bongbongee: (game, player) => {
+    player.invulnerable = Math.max(player.invulnerable, 1.2);
+    player.celebrate(1.1);
+    const lights = 13;
+    const launch = (i: number) => 0.9 + i * 0.13;
+    const colorOf = (i: number) => [player.hero.accent, player.hero.color, 0xffffff][i % 3];
+    game.fx.shockwave(player.x, player.z, 6, player.hero.accent, 0.6);
+    game.strikeArea(player.x, player.z, 5, 40, ultHit(player, { force: 16 }));
+    const total = launch(lights - 1);
+    game.process(total, (t) => {
+      const now = t * total;
+      for (let i = 0; i < lights; i++) {
+        if (now > launch(i)) continue;
+        const angle = now * 3.2 + (i / lights) * TAU;
+        const radius = 2.6 * Math.min(1, now * 3);
+        game.fx.glow(player.x + Math.cos(angle) * radius, 1.3 + Math.sin(now * 6 + i) * 0.2, player.z + Math.sin(angle) * radius, 0.62, colorOf(i), 1, Shape.gem, angle);
+        game.fx.glow(player.x + Math.cos(angle) * radius, 1.3, player.z + Math.sin(angle) * radius, 1.2, colorOf(i), 0.35);
+      }
+    });
+    for (let i = 0; i < lights; i++) game.after(launch(i), () => {
+      if (!player.alive) return;
+      const angle = launch(i) * 3.2 + (i / lights) * TAU;
+      const x = player.x + Math.cos(angle) * 2.6;
+      const z = player.z + Math.sin(angle) * 2.6;
+      const foe = pick(game.foes.filter((candidate) => candidate.alive));
+      const point = foe ? { x: foe.x, z: foe.z } : clampToRoom(game, x + rand(-4, 4), z + rand(-4, 4));
+      const toward = Math.atan2(point.z - z, point.x - x);
+      game.fx.beam(x, z, toward, Math.hypot(point.x - x, point.z - z), 0.34, 0.24, colorOf(i));
+      game.fx.shockwave(point.x, point.z, 2.5, colorOf(i), 0.38);
+      game.fx.burst({ x: point.x, y: 0.7, z: point.z, count: 9, color: [colorOf(i), 0xffffff], speed: 8, size: 0.32, life: 0.5, shape: i % 2 ? Shape.star : Shape.heart });
+      game.stage.shake(0.12);
+      game.audio.element('spark');
+      game.strikeArea(point.x, point.z, 2.3, 44, ultHit(player, { color: colorOf(i), force: 5, heavy: 0.8 }));
     });
   },
 };

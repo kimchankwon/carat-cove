@@ -1,7 +1,7 @@
 import type { HitVoice } from './audio';
 import type { MonsterId } from './monsterTypes';
 
-export type Unit = 'Hip-Hop' | 'Performance' | 'Vocal';
+export type Unit = 'Hip-Hop' | 'Performance' | 'Vocal' | 'Every';
 export type Style = 'heavy' | 'swift' | 'voice';
 export type ElementId = 'spark' | 'frost' | 'bloom' | 'bass';
 
@@ -24,6 +24,7 @@ export const UNIT_STYLE: Record<Unit, { style: Style; text: string }> = {
   'Hip-Hop': { style: 'heavy', text: 'Wide, slow swings. The third one shakes the floor.' },
   Performance: { style: 'swift', text: 'Quick steps and cuts. The fourth one spins.' },
   Vocal: { style: 'voice', text: 'Ranged notes. The third one pierces.' },
+  Every: { style: 'swift', text: 'Fast pom-pom jabs. The fourth one spins.' },
 };
 
 const hero = (id: string, name: string, member: string, unit: Unit, color: number, accent: number, hp: number, speed: number, power: number, skill: [string, string, number], ultimate: [string, string]): Hero => ({
@@ -46,6 +47,7 @@ export const HEROES: Hero[] = [
   hero('bboogyuli', 'BBOOGYULI', 'Seungkwan', 'Vocal', 0xff8c2e, 0x8be05a, 100, 1.03, 1.02, ['Peel Away', 'Lob a tangerine that bursts into ten slices.', 4.5], ['Harvest Season', 'Giant tangerines drop on the crowd.']),
   hero('nonver', 'NONVER', 'Vernon', 'Hip-Hop', 0x8fd0ff, 0xffffff, 115, 1, 1.02, ['Polar Patch', 'Lay down ice that chills and keeps cutting.', 6], ['Whiteout', 'One enormous beam of cold, straight ahead.']),
   hero('chandalee', 'CHANDALEE', 'Dino', 'Performance', 0xffcf5a, 0xd4886a, 105, 1.08, 1.04, ['River Spin', 'Spin for over a second. You can move the whole time.', 5], ['Sweep the Floor', 'Mark the whole room and step through every foe.']),
+  hero('bongbongee', 'BONGBONGEE', 'SEVENTEEN', 'Every', 0x86aef0, 0xffa9c6, 110, 1.06, 1, ['Pom-Pom Toss', 'Throw both pom-poms. They swing wide, then fly back to you.', 4.6], ['Thirteen Lights', 'Thirteen lights circle you, then dive at foes one by one.']),
 ];
 
 export interface Foe {

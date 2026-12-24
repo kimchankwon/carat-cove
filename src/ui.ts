@@ -25,9 +25,9 @@ const HOBBY_NAMES = { exercise: 'exercise', games: 'games', music: 'music', danc
 const wait = (ms: number) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); });
 const NEWS_OPENINGS: Record<number, string> = {
   2: 'Bottles have started washing up on the beach, and neighbours are in the mood for a game. Ask one when you stop to talk.',
-  3: 'Neighbours have been dreaming loudly. Knock on the door of anyone asleep and you can look in.',
+  3: 'Neighbours have been dreaming loudly. Knock on the door of anyone asleep to peek at their dream.',
   4: 'Keep an eye on the sky after 7 in the evening. Wishes on shooting stars leave star pieces behind, and the workbench has new things to make with them.',
-  5: 'Some neighbours now fancy hide and seek. Ask one who is outdoors.',
+  5: 'Some neighbours want to play hide and seek now. Ask anyone who is outdoors.',
   6: 'Fridays are for dancing in the plaza, Saturdays for the fishing derby and Sundays for the hunt.',
 };
 
@@ -98,7 +98,10 @@ export class Ui {
     by('time').textContent = clock;
     by('date').textContent = date;
     const sky = skyIcon(hour, weather);
-    if (sky !== this.shownSky) by('sky').innerHTML = this.shownSky = sky;
+    if (sky !== this.shownSky) {
+      by('sky').innerHTML = this.shownSky = sky;
+      by('sky').setAttribute('aria-label', weather === 'rain' ? 'Raining' : weather === 'snow' ? 'Snowing' : 'Clear sky');
+    }
     this.count(village.save.gems);
     const stars = village.stars();
     const next = village.nextStar();
@@ -108,6 +111,11 @@ export class Ui {
     by('stars').setAttribute('aria-label', `${stars} village stars`);
     by('gems').setAttribute('aria-label', `${village.save.gems} gems`);
     by('stars').title = next ? `${next - stars} more village stars until another neighbour can move in` : 'Everyone can move in';
+  }
+
+  settle() {
+    this.lastGems = -1;
+    this.lastStars = -1;
   }
 
   private count(gems: number) {
@@ -413,7 +421,7 @@ export class Ui {
     const next = village.nextStar();
     const stage = village.placed('island').some((item) => item.kind === 'stage');
     const row = (done: boolean, tick: string, text: string) => `<article class="${done ? 'done' : ''}"><span class="tick">${done ? '✓' : tick}</span><b>${text}</b></article>`;
-    return `<h3 class="head">The big concert</h3><p class="empty">Get all 14 MINITEEN on one stage. To bring in new neighbours, earn village stars from favours, friendships, new finds and a good mix of outdoor furniture.</p><div class="plans">${row(here >= 14, `${here}/14`, here >= 14 ? 'Everyone lives here' : `The next neighbour comes at ${next ?? stars} village stars, you have ${stars}`)}${row(stage, '0/1', stage ? 'The stage is up' : 'Make a concert stage at a workbench and place it outside')}${row(save.concerts > 0, `${save.concerts}/1`, save.concerts ? `Concerts so far: ${save.concerts}` : 'Walk up to the stage and start the show')}</div>`;
+    return `<h3 class="head">The big concert</h3><p class="empty">Get all 14 MINITEEN on one stage. To bring in new neighbours, earn village stars from favours, friendships, new finds and a good mix of outdoor furniture.</p><div class="plans">${row(here >= 14, `${here}/14`, here >= 14 ? 'Everyone lives here' : `The next neighbour comes at ${next ?? stars} village stars. You have ${stars}.`)}${row(stage, '0/1', stage ? 'The stage is up' : 'Make a concert stage at a workbench and place it outside')}${row(save.concerts > 0, `${save.concerts}/1`, save.concerts ? `Concerts so far: ${save.concerts}` : 'Walk up to the stage and start the show')}</div>`;
   }
 
   private controls() {
@@ -450,7 +458,7 @@ export class Ui {
         const asked = Object.entries(save.requests).filter(([, request]) => request.accepted);
         const now = this.onNow(village);
         if (now) body += `<h3 class="head">On the island today</h3><div class="plans">${now}</div>`;
-        body += `<h3 class="head">Plans for today</h3><div class="plans">${village.plans().map((plan, i) => { const done = Boolean(today.paid?.includes(i)); const at = Math.min(plan.count, today.did?.[plan.deed] ?? 0); return `<article class="${done ? 'done' : ''}"><span class="tick">${done ? '✓' : `${at}/${plan.count}`}</span><b>${plan.text}</b><i class="price">${GEM}${plan.gems}</i></article>`; }).join('')}</div><h3 class="head">Favours</h3>${asked.length ? `<div class="plans">${asked.map(([id, request]) => `<article><canvas width="96" height="96" data-face="${id}" data-pose="idle"></canvas><b>${request.kind === 'bring' ? `Bring ${byId.get(id)!.name} ${several(request.item, request.count)}, you have ${Math.min(village.count(request.item), request.count)}` : `Take the ${ITEMS[request.item].name.toLowerCase()} to ${byId.get(request.to!)!.name} for ${byId.get(id)!.name}`}</b><i class="price">${GEM}${request.gems}</i></article>`).join('')}</div>` : '<p class="empty">Nobody\'s waiting on you. Neighbours with a question mark have something to ask.</p>'}${save.squabble ? `<h3 class="head">Squabble</h3><p class="empty">${byId.get(save.squabble.pair[0])!.name} and ${byId.get(save.squabble.pair[1])!.name} fell out over ${safe(save.squabble.over)}. Talk to either of them to patch it up.</p>` : ''}${this.concertPlan(village)}`;
+        body += `<h3 class="head">Plans for today</h3><div class="plans">${village.plans().map((plan, i) => { const done = Boolean(today.paid?.includes(i)); const at = Math.min(plan.count, today.did?.[plan.deed] ?? 0); return `<article class="${done ? 'done' : ''}"><span class="tick">${done ? '✓' : `${at}/${plan.count}`}</span><b>${plan.text}</b><i class="price">${GEM}${plan.gems}</i></article>`; }).join('')}</div><h3 class="head">Favours</h3>${asked.length ? `<div class="plans">${asked.map(([id, request]) => `<article><canvas width="96" height="96" data-face="${id}" data-pose="idle"></canvas><b>${request.kind === 'bring' ? `Bring ${byId.get(id)!.name} ${several(request.item, request.count)} (you have ${Math.min(village.count(request.item), request.count)})` : `Take the ${ITEMS[request.item].name.toLowerCase()} to ${byId.get(request.to!)!.name} for ${byId.get(id)!.name}`}</b><i class="price">${GEM}${request.gems}</i></article>`).join('')}</div>` : '<p class="empty">Nobody needs help right now. Neighbours with a question mark have something to ask.</p>'}${save.squabble ? `<h3 class="head">An argument</h3><p class="empty">${byId.get(save.squabble.pair[0])!.name} and ${byId.get(save.squabble.pair[1])!.name} had an argument over ${safe(save.squabble.over)}. Talk to either of them to help them make up.</p>` : ''}${this.concertPlan(village)}`;
       } else if (this.tab === 'cards') body += `<p class="count">${save.cards.length} of 14. Reach five hearts with someone and they'll give you theirs.</p><div class="cards">${MINITEEN.map((m) => save.cards.includes(m.id) ? `<figure style="--who:${css(m.color)}"><canvas width="240" height="240" data-face="${m.id}" data-pose="happy"></canvas><figcaption>${m.name}<span>${m.member}</span></figcaption></figure>` : '<figure class="blank"><span>?</span></figure>').join('')}</div>`;
       else if (this.tab === 'dreams') body += `<p class="count">${save.dreams.length} of 14. ${village.opened('dream') ? 'Visit a neighbour while they sleep, or during an afternoon nap, and peek at their dream.' : 'Give it a few days. Something will turn up here.'}</p><div class="cards">${MINITEEN.map((m) => save.dreams.includes(m.id) ? `<figure style="--who:${css(m.color)}"><canvas width="240" height="240" data-face="${m.id}" data-pose="rest"></canvas><figcaption>${safe(DREAMS[m.id].title)}<span>${m.name}</span></figcaption></figure>` : '<figure class="blank"><span>?</span></figure>').join('')}</div>`;
       else if (this.tab === 'friends') body += `<div class="friends">${save.residents.map((id) => {
@@ -460,7 +468,7 @@ export class Ui {
         const where = stop.doing === 'sleep' ? 'Asleep' : { home: 'At home', inside: 'At home', plaza: 'Plaza', beach: 'Beach', wood: 'North wood', river: 'Riverside', garden: 'Meadow', shop: 'Shop', cafe: 'Plaza tables' }[stop.spot];
         return `<article style="--who:${css(m.color)}"><canvas width="160" height="160" data-face="${id}" data-pose="${village.mood(id) ?? 'idle'}"></canvas><div><h3>${m.name}<small>${m.member}</small></h3><div class="hearts" role="img" aria-label="${village.hearts(id)} of 10 hearts">${Array.from({ length: 10 }, (_, i) => heart(i < village.hearts(id))).join('')}</div><p><em>${where}</em><em>Likes ${HOBBY_NAMES[m.hobby]}</em></p>${request?.accepted ? `<p class="ask">${request.kind === 'bring' ? `Wants ${several(request.item, request.count)} (${Math.min(village.count(request.item), request.count)}/${request.count})` : `Deliver to ${byId.get(request.to!)!.name}`}</p>` : ''}</div></article>`;
       }).join('')}</div>`;
-      else if (this.tab === 'found') body += `<p class="count">${Object.keys(save.collection).length} of ${COLLECTIBLE.length} found</p><div class="grid">${COLLECTIBLE.map((item) => save.collection[item.id] ? `<div class="slot found"><img src="${this.hooks.icon(item)}" alt=""><span>${item.name}</span><b>${save.collection[item.id]}</b></div>` : `<div class="slot unknown"><img src="${this.hooks.icon(item)}" alt=""><span>${item.kind === 'fish' ? (item.where === 'sea' ? 'In the sea' : 'In the river') : item.kind === 'bug' ? 'On the wing' : item.kind === 'relic' ? 'Buried' : item.kind === 'crop' ? 'From seed' : 'On the ground'}</span></div>`).join('')}</div>`;
+      else if (this.tab === 'found') body += `<p class="count">${Object.keys(save.collection).length} of ${COLLECTIBLE.length} found</p><div class="grid">${COLLECTIBLE.map((item) => save.collection[item.id] ? `<div class="slot found"><img src="${this.hooks.icon(item)}" alt=""><span>${item.name}</span><b>${save.collection[item.id]}</b></div>` : `<div class="slot unknown"><img src="${this.hooks.icon(item)}" alt=""><span>${item.kind === 'fish' ? (item.where === 'sea' ? 'In the sea' : 'In the river') : item.kind === 'bug' ? 'In the air or grass' : item.kind === 'relic' ? 'Buried' : item.kind === 'crop' ? 'From seed' : 'On the ground'}</span></div>`).join('')}</div>`;
       else body += '<canvas id="map" width="720" height="560" aria-label="Map of the island"></canvas>';
     } else if (this.panel === 'movein') {
       title = 'Who is moving in?';

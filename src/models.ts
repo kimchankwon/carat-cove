@@ -33,7 +33,7 @@ function building(w: number, d: number, tall: number, wall: number, extra: (scul
   const slope = Math.atan2(1.9, run);
   for (let i = 1; i < 4; i++) {
     const along = i / 4;
-    sculpt.add(f.box, { color: 0xc9c3d0, top: 0xf0edf4, paint: true, at: [0, tall + 0.05 + along * 1.9 + 0.03, (d + 0.5) / 2 - along * run + 0.03], scale: [w + 0.13, 0.09, 0.2], turn: [slope, 0, 0] });
+    sculpt.add(f.box, { color: 0xc9c3d0, top: 0xf0edf4, paint: true, at: [0, tall + 0.05 + along * 1.9 + 0.03, (d + 0.5) / 2 - along * run + 0.03], scale: [w - 0.05, 0.05, 0.2], turn: [slope, 0, 0] });
   }
   for (const x of [-w * 0.3, w * 0.3]) {
     sculpt.add(f.box, { color: 0xffffff, at: [x, 1.6, front], scale: [1.12, 1.12, 0.14] })

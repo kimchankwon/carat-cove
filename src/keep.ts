@@ -67,6 +67,7 @@ export function readSave(text: string): Save {
       ...(today.squabbled ? { squabbled: true } : {}),
       ...(today.caked ? { caked: true } : {}),
       ...(today.read ? { read: true } : {}),
+      ...(amount(today.away) ? { away: amount(today.away) } : {}),
       ...(Array.isArray(today.dreamt) ? { dreamt: texts(today.dreamt).filter(somebody) } : {}),
       ...(Array.isArray(today.gamed) ? { gamed: texts(today.gamed).filter(somebody) } : {}),
       ...(isNumber(today.wishes) ? { wishes: today.wishes } : {}),

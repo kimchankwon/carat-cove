@@ -7,6 +7,7 @@ import { itemsOf } from '../src/items.ts';
 import { readSave } from '../src/keep.ts';
 import { DREAMS, HEADLINES, LETTERS } from '../src/tales.ts';
 import { STAR_STEPS, Village } from '../src/village.ts';
+import { NOTICED, NOTICES, VOICES } from '../src/voices.ts';
 
 const on = (year: number, month: number, day: number) => {
   const clock = new Clock();
@@ -90,4 +91,51 @@ test('something new can land on a buried find', () => {
   assert.equal(village.canPlace('island', 'bench', 60, 65, 0), null);
   village.put('island', 'bench', 60, 65, 0);
   assert.ok(!village.placed('island').some(({ kind, x, z }) => kind === 'spark' && x === 61 && z === 65));
+});
+
+test('every line fits the speech box and leaves no slot unfilled', () => {
+  const slots: Record<string, string[]> = { parcel: ['name', 'item'], praise: ['name', 'item'], patch: ['name', 'over'], about: ['name'] };
+  MINITEEN.forEach(({ id }) => {
+    for (const [kind, lines] of Object.entries(VOICES[id])) {
+      assert.ok(lines.length && new Set(lines).size === lines.length, `${id} ${kind}`);
+      lines.forEach((line) => {
+        assert.ok(line.length <= 130, line);
+        const used = [...line.matchAll(/\{(\w+)\}/g)].map(([, slot]) => slot);
+        assert.ok(used.every((slot) => slots[kind]?.includes(slot)), line);
+        if (kind === 'about') assert.ok(used.includes('name'), line);
+      });
+    }
+    NOTICED.forEach((deed) => assert.match(NOTICES[id][deed], /^[^{}]{10,120}$/));
+  });
+});
+
+test('neighbours greet you after days away and again on a second chat', () => {
+  const village = on(2027, 3, 1);
+  village.catchUp();
+  village.clock.offset += 5 * 24 * HOUR;
+  village.catchUp();
+  assert.equal(village.save.today.away, 5);
+  assert.equal(readSave(JSON.stringify(village.save)).today.away, 5);
+  const [id] = village.save.residents;
+  if (village.mood(id) !== 'sad') {
+    assert.ok(VOICES[id].back.includes(village.talk(id)));
+    const later = Array.from({ length: 60 }, () => village.talk(id));
+    assert.ok(later.some((line) => VOICES[id].again.includes(line)));
+    assert.ok(!later.some((line) => VOICES[id].back.includes(line)));
+  }
+  village.clock.offset += 24 * HOUR;
+  village.catchUp();
+  assert.equal(village.save.today.away, undefined);
+});
+
+test('neighbours notice what you did today, two at most for each thing', () => {
+  const village = on(2027, 3, 1);
+  village.catchUp();
+  const said = () => village.save.residents.flatMap((id) => Array.from({ length: 200 }, () => village.line(MINITEEN.find((m) => m.id === id)!)));
+  const notices = MINITEEN.flatMap(({ id }) => Object.values(NOTICES[id]));
+  assert.ok(!said().some((line) => notices.includes(line)));
+  village.did('fish');
+  const heard = said();
+  assert.equal(heard.filter((line) => MINITEEN.some(({ id }) => NOTICES[id].fish === line)).length, 2);
+  assert.ok(!heard.some((line) => line.includes('{')));
 });

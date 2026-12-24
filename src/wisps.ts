@@ -37,8 +37,8 @@ void main() {
     p.x += cos(angle) * reach;
     p.z += sin(angle) * reach;
     p.y += tier > 0.5 ? 1.42 - t * t * 0.86 : 2.42 + 1.5 * t - 2.6 * t * t;
-    size = mix(0.1, 0.055, t);
-    vColor = vec4(vec3(0.86, 0.97, 1.0) * mix(uLit, vec3(1.0), 0.35), 0.85 * smoothstep(0.0, 0.08, t));
+    size = mix(0.17, 0.09, t);
+    vColor = vec4(vec3(0.72, 0.9, 1.0) * mix(uLit, vec3(1.0), 0.35), 0.85 * smoothstep(0.0, 0.08, t));
   } else {
     float t = fract(time * 0.11 + seed.x);
     p.y += t * 2.6;

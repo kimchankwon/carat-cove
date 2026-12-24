@@ -21,7 +21,7 @@ const PLANS: Plan[] = [
   { deed: 'fish', count: 3, gems: 80, text: 'Catch 3 fish' },
   { deed: 'bug', count: 2, gems: 80, text: 'Catch 2 bugs' },
   { deed: 'shell', count: 5, gems: 60, text: 'Pick up 5 shells or beach finds' },
-  { deed: 'gather', count: 5, gems: 60, text: 'Shake 5 trees or tap 5 rocks' },
+  { deed: 'gather', count: 5, gems: 60, text: 'Shake trees or tap rocks 5 times' },
   { deed: 'plant', count: 3, gems: 60, text: 'Plant 3 seeds' },
   { deed: 'water', count: 3, gems: 60, text: 'Water 3 sprouts' },
   { deed: 'gift', count: 2, gems: 70, text: 'Give 2 gifts' },
@@ -32,7 +32,7 @@ const PLANS: Plan[] = [
   { deed: 'dance', count: 1, gems: 50, text: 'Dance near a neighbour' },
   { deed: 'dig', count: 2, gems: 70, text: 'Dig up 2 sparkling spots', from: 'dig' },
   { deed: 'play', count: 1, gems: 70, text: 'Play a game with a neighbour', from: 'copy' },
-  { deed: 'dream', count: 1, gems: 70, text: 'Look in on a dream', from: 'dream' },
+  { deed: 'dream', count: 1, gems: 70, text: 'Peek at a dream', from: 'dream' },
 ];
 
 export function plansFor(random: () => number, wet: boolean, days: number) {

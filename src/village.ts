@@ -4,9 +4,12 @@ import { COLLECTIBLE, ITEMS, SHOP_POOL, available, draw, itemsOf, keepsake, shap
 import { DEPTH, PLAZA, WIDTH, buildable, groundOpen, layIsland, sandAmount } from './island.ts';
 import { clamp, hashText, pick, seeded } from './math.ts';
 import { CONTESTS, PRIZES, birthdaysOn, happeningsOn, type Contest } from './calendar.ts';
-import { one } from './nouns.ts';
+import { fill, one } from './nouns.ts';
 import { FIRST_STEPS, OPENS, STEP_REWARD, plansFor, type Deed, type Opening, type Plan } from './plans.ts';
 import { BIRTHDAY, HEADLINES, LETTERS } from './tales.ts';
+import { NOTICED, NOTICES } from './voices.ts';
+
+const LONG_AWAY = 3;
 
 export interface Placed {
   id: number;
@@ -58,7 +61,7 @@ export interface Save {
   moods: Record<string, Mood>;
   squabble: { pair: [string, string]; over: string } | null;
   requests: Record<string, Request>;
-  today: { day: string; talked: string[]; gifted: string[]; asked: string[]; stock: string[]; finds: string[]; did?: Partial<Record<Deed, number>>; paid?: number[]; showtime?: boolean; squabbled?: boolean; dreamt?: string[]; gamed?: string[]; wishes?: number; won?: number; caked?: boolean; read?: boolean };
+  today: { day: string; talked: string[]; gifted: string[]; asked: string[]; stock: string[]; finds: string[]; did?: Partial<Record<Deed, number>>; paid?: number[]; showtime?: boolean; squabbled?: boolean; dreamt?: string[]; gamed?: string[]; wishes?: number; won?: number; caked?: boolean; read?: boolean; away?: number };
   days: number;
   dreams: string[];
   letters: number;
@@ -233,7 +236,7 @@ export class Village {
     const [pw, pd] = this.size(place);
     const shape = shapeOf(kind);
     for (let cz = z; cz < z + d; cz++) for (let cx = x; cx < x + w; cx++) {
-      if (cx < 0 || cz < 0 || cx >= pw || cz >= pd) return 'That is out of bounds.';
+      if (cx < 0 || cz < 0 || cx >= pw || cz >= pd) return 'That spot is past the edge.';
       if (place === 'island' && !buildable(cx, cz)) return 'That needs dry ground.';
       const other = this.itemAt(place, cx, cz, true);
       if (other && !shape.flat && !isLoose(other) && !BURIED.includes(other.kind)) return 'Something is already there.';
@@ -583,6 +586,8 @@ export class Village {
     this.changed('island');
   }
 
+  private gone = 0;
+
   startDay() {
     const day = this.clock.day();
     if (this.save.today.day === day) return false;
@@ -614,7 +619,9 @@ export class Village {
     scatter(() => 'weed', clamp(WILD.weed - wild(['weed']), 0, 6), (x, z) => !sandy(x, z));
     scatter(() => pick(flowers, random), clamp(WILD.flower - wild(flowers), 0, 4), (x, z) => !sandy(x, z));
     for (const [from, request] of Object.entries(this.save.requests)) if (!request.accepted) delete this.save.requests[from];
-    this.save.today = { day, talked: [], gifted: [], asked: [], stock, finds: [] };
+    const away = Math.floor(this.gone / (24 * HOUR));
+    this.gone = 0;
+    this.save.today = { day, talked: [], gifted: [], asked: [], stock, finds: [], ...(away >= LONG_AWAY ? { away } : {}) };
     this.changed('island');
     return true;
   }
@@ -622,6 +629,7 @@ export class Village {
   catchUp() {
     const gone = this.clock.now() - this.save.lastSeen;
     this.save.lastSeen = this.clock.now();
+    this.gone = this.save.days ? gone : 0;
     this.news = [];
     if (gone < 3 * HOUR) {
       this.startDay();
@@ -736,10 +744,31 @@ export class Village {
     }
     if (first && this.birthday(id)) return pick(BIRTHDAY[character.personality].theirs);
     if (first && this.birthday(this.save.player)) return pick(BIRTHDAY[character.personality].yours);
+    if (this.mood(id) === 'sad') return this.line(character);
+    if (first && this.save.today.away) return this.fresh(speech(character, 'back'));
+    if (!first && Math.random() < 0.6) return this.fresh(speech(character, 'again'));
     return this.line(character);
   }
 
   private said: string[] = [];
+  private noticed: string[] = [];
+
+  private notice(character: Miniteen) {
+    const { today } = this.save;
+    const seen = NOTICED.filter((deed) => {
+      if (!today.did?.[deed] || this.noticed.filter((one) => one === today.day + deed).length >= 2) return false;
+      return !this.said.includes(NOTICES[character.id][deed]) && (deed !== 'gift' || today.gifted.some((id) => id !== character.id));
+    });
+    if (!seen.length) return null;
+    const deed = pick(seen);
+    this.noticed.push(today.day + deed);
+    return this.fresh([NOTICES[character.id][deed]]);
+  }
+
+  private about(character: Miniteen) {
+    const others = this.save.residents.filter((id) => id !== character.id);
+    return others.length ? fill(this.fresh(speech(character, 'about')), { name: byId.get(pick(others))!.name }) : null;
+  }
 
   private fresh(lines: string[]) {
     const unheard = lines.filter((line) => !this.said.includes(line));
@@ -750,6 +779,9 @@ export class Village {
 
   line(character: Miniteen) {
     if (this.mood(character.id) === 'sad') return this.fresh(speech(character, 'sad'));
+    const roll = Math.random();
+    const topical = roll < 0.3 ? this.notice(character) : roll < 0.42 ? this.about(character) : null;
+    if (topical) return topical;
     const greeting: SpeechKind[] = [];
     const hour = this.clock.hour();
     greeting.push(hour >= 5 && hour < 11 ? 'morning' : isNight(hour) ? 'night' : 'day');

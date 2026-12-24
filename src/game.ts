@@ -41,7 +41,7 @@ interface Bug { item: Item; prop: Prop; x: number; z: number; hx: number; hz: nu
 interface Cast { x: number; z: number; where: 'sea' | 'river'; prop: Prop; rod: Prop; fish: Prop; thread: Thread; from: number; bite: number; until: number; nibble: number; now: number; thrown: number; landed: boolean; tilt: number; bang: Prop; turned: number; caught: { id: string; prop: Prop } | null }
 
 const SEEK_TIME = 100;
-const MOVES: [Pose, string, Act][] = [['jump', 'Arms up', 'hold'], ['happy', 'One wave', 'wave'], ['sad', 'Droop', 'sad'], ['rest', 'Eyes shut', 'rest']];
+const MOVES: [Pose, string, Act][] = [['jump', 'Arms up', 'hold'], ['happy', 'One wave', 'wave'], ['sad', 'Look sad', 'sad'], ['rest', 'Eyes shut', 'rest']];
 const WALK = 4.3;
 const RUN = 6.9;
 const at = { x: 0, y: 0 };
@@ -133,7 +133,7 @@ export class Game {
     this.neighbours = new Neighbourhood(this.outdoors.group);
     this.neighbours.onSquabble = () => {
       const { squabble } = this.village.save;
-      if (squabble) this.ui.toast(`${byId.get(squabble.pair[0])!.name} and ${byId.get(squabble.pair[1])!.name} are squabbling over ${squabble.over}.`);
+      if (squabble) this.ui.toast(`${byId.get(squabble.pair[0])!.name} and ${byId.get(squabble.pair[1])!.name} are arguing over ${squabble.over}.`);
     };
     this.input = new Input(canvas, document.getElementById('knob')!);
     this.input.onButton = (button) => this.button(button);
@@ -179,6 +179,7 @@ export class Game {
   async enter(village: Village, playing: boolean) {
     this.clearScene();
     this.village = village;
+    this.ui.settle();
     this.drifters.clear(village.save.days > 0);
     village.onChange = (place) => this.redraw(place);
     this.stage.setQuality(village.save.settings.quality);
@@ -257,7 +258,7 @@ export class Game {
     if (from) list.pop();
     if (result === 'failed' && !this.warned) {
       this.warned = true;
-      this.ui.toast('This browser isn\'t keeping your island. Open Settings and save it to a file before you leave.');
+      this.ui.toast('This browser isn\'t saving your island. Open Settings and save it to a file before you leave.');
     }
   }
 
@@ -604,7 +605,7 @@ export class Game {
         else if (!item.watered) offer(x, z, 1.3, 'Water the sprout', () => this.water(item), 0.3);
       } else if (known?.use === 'craft') offer(x, z, 1.4, 'Craft something', () => this.ui.open('craft'));
       else if (known?.use === 'jukebox') offer(x, z, 1.4, 'Use the jukebox', () => this.ui.open('songs'));
-      else if (known?.use === 'mirror' && (place === 'house' || place === 'island')) offer(x, z, 1.4, 'Change who you are', () => this.ui.open('mirror'));
+      else if (known?.use === 'mirror' && (place === 'house' || place === 'island')) offer(x, z, 1.4, 'Play as someone else', () => this.ui.open('mirror'));
       else if (known?.seat) {
         for (const seat of seatsOf(item)) {
           if (this.neighbours.list.some((n) => n.sitting === seat.key)) continue;
@@ -776,7 +777,7 @@ export class Game {
   private startFishing(where: 'sea' | 'river') {
     const { player } = this;
     if (this.worn.some((spot) => spot.catches >= 4 && this.time < spot.until && Math.hypot(spot.x - player.x, spot.z - player.z) < 7)) {
-      this.ui.toast('The fish here have wised up. Try further along the water.');
+      this.ui.toast('The fish here have moved on. Try further along the water.');
       return;
     }
     this.path = [];
@@ -969,7 +970,7 @@ export class Game {
       const canHelp = !request?.accepted && !village.save.today.asked.includes(id);
       const ready = request?.accepted && request.kind === 'bring' && village.count(request.item) >= request.count;
       const options: [string, string][] = [];
-      if (squabble?.pair.includes(id)) options.push(['patch', 'Help patch things up']);
+      if (squabble?.pair.includes(id)) options.push(['patch', 'Help them make up']);
       if (ready) options.push(['finish', `Hand over ${several(request.item, request.count)}`]);
       if (canHelp || (request && !request.accepted)) options.push(['ask', 'Need any help?']);
       options.push(['chat', 'Chat']);
@@ -1200,7 +1201,7 @@ export class Game {
     this.freePlayer();
     this.refreshSky();
     if (paid) this.ui.toast('The crowd left 1,000 gems');
-    if (!honoured) this.ui.toast('Concert trophy', 'trophy');
+    if (!honoured) this.ui.toast('You won a concert trophy', 'trophy');
     this.save();
     this.ui.open('poster');
   }
@@ -1399,7 +1400,7 @@ export class Game {
     const { id } = dream.dreamer;
     if (village.dreamt(id)) void this.ui.dreamCard(dream.dreamer, DREAMS[id].title, village.save.dreams.length);
     this.audio.play('catch');
-    this.ui.toast('A star piece came back with you', 'stardrop');
+    this.ui.toast('You brought back a star piece', 'stardrop');
     this.deed('dream');
     this.save();
   }
@@ -1780,7 +1781,7 @@ export class Game {
     const { item, from, x, z, turn } = decor;
     const loose = village.underneath(place, item, x, z, turn);
     const price = this.paintPrice();
-    if (price > village.save.gems) { this.audio.play('error'); this.ui.toast(`A coat of paint costs ${price} gems.`); return; }
+    if (price > village.save.gems) { this.audio.play('error'); this.ui.toast(`You need ${price} gems to paint this.`); return; }
     const color = decor.color ?? shapeOf(item).color;
     if (from || village.count(item)) village.save.gems -= price;
     if (from) {

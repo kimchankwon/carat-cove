@@ -51,7 +51,7 @@ export class Ui {
   screen: 'title' | 'select' | 'run' = 'title';
 
   constructor(private save: Save, private audio: Audio, private stage: Stage) {
-    this.root.addEventListener('pointerover', (event) => { if ((event.target as HTMLElement).closest('button')) this.audio.ui('move'); });
+    this.root.addEventListener('pointerover', (event) => { const button = (event.target as HTMLElement).closest('button'); if (button && !button.contains(event.relatedTarget as Node | null)) this.audio.ui('move'); });
     this.root.addEventListener('pointerdown', () => this.audio.unlock());
     window.addEventListener('keydown', (event) => this.key(event));
   }

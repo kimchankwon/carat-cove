@@ -190,12 +190,11 @@ void main() {
   vec3 viewDir = normalize(cameraPosition - vWorld);
   if (dot(n, viewDir) < 0.0) n = -n;
   float lambert = dot(n, normalize(vec3(-0.45, 0.65, 0.6))) * 0.5 + 0.5;
-  float band = smoothstep(0.25, 0.85, lambert);
-  vec3 shade = mix(uShade, vec3(1.0), 0.45);
-  vec3 color = art.rgb * mix(shade, uLit * 1.06, band);
+  float band = smoothstep(0.1, 0.8, lambert);
+  vec3 shade = mix(uShade, vec3(1.0), 0.78);
+  vec3 color = art.rgb * mix(shade, mix(uLit, vec3(1.0), 0.6) * 1.03, band);
   color += art.rgb * pointLights(vWorld) * 0.22;
-  float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.6);
-  color += (uRim * 0.3 + uAura * 0.8) * rim;
+  color += uAura * 0.05;
   color = mix(color, uFlashColor, uFlash);
   if (uDissolve > 0.0) color += vec3(1.0, 0.7, 0.9) * smoothstep(0.16, 0.0, grain - uDissolve * 1.1) * 2.0;
   gl_FragColor = vec4(applyFog(color, vDepth), 1.0);
@@ -226,39 +225,6 @@ export class PlushMaterial extends THREE.ShaderMaterial {
     };
     super({ uniforms: { ...shared, ...own }, vertexShader: plushVertex, fragmentShader: plushFragment, side: THREE.DoubleSide });
     this.own = own;
-  }
-}
-
-const outlineVertex = `
-varying vec2 vUv;
-uniform float uTime;
-uniform float uBend;
-void main() {
-  vUv = uv;
-  vec3 p = position;
-  p.x += uBend * p.y * p.y * 0.22;
-  p.z += sin(uTime * 3.0 + p.y * 2.0) * 0.012;
-  vec3 world = (modelMatrix * vec4(p, 1.0)).xyz;
-  vec3 outward = normalize(mat3(modelMatrix) * normal);
-  vec3 toCamera = normalize(cameraPosition - world);
-  float facing = clamp(dot(outward, toCamera), -1.0, 1.0);
-  world += outward * mix(0.05, 0.025, abs(facing));
-  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-}`;
-
-const outlineFragment = `
-uniform float uDissolve;
-uniform float uFlash;
-uniform vec3 uFlashColor;
-varying vec2 vUv;
-void main() {
-  if (uDissolve > 0.02) discard;
-  gl_FragColor = vec4(mix(vec3(0.11, 0.07, 0.17), uFlashColor, uFlash * 0.5), 1.0);
-}`;
-
-export class OutlineMaterial extends THREE.ShaderMaterial {
-  constructor(body: PlushMaterial) {
-    super({ uniforms: { ...shared, ...body.own }, vertexShader: outlineVertex, fragmentShader: outlineFragment, side: THREE.BackSide });
   }
 }
 

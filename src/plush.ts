@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GhostMaterial, OutlineMaterial, PlushMaterial } from './shading';
+import { GhostMaterial, PlushMaterial } from './shading';
 
 export const POSES = ['idle', 'walk1', 'walk2', 'jump', 'happy', 'sad'] as const;
 export type Pose = (typeof POSES)[number];
@@ -58,7 +58,7 @@ function inflate(data: Uint8ClampedArray, stride: number, offsetX: number, offse
   let depth: Float32Array = new Float32Array(field.length);
   for (let i = 0; i < field.length; i++) {
     const t = Math.min(field[i], 13) / 13;
-    depth[i] = Math.sqrt(1 - (1 - t) ** 2) * 0.4;
+    depth[i] = Math.sqrt(1 - (1 - t) ** 2) * 0.16;
   }
   for (let pass = 0; pass < 3; pass++) {
     const next = new Float32Array(depth.length);
@@ -110,7 +110,7 @@ async function loadImage(name: string) {
 }
 
 async function build(id: string): Promise<PlushArt> {
-  const [image, skin] = await Promise.all([loadImage(id), loadImage(`${id}-skin`)]);
+  const image = await loadImage(id);
   const canvas = document.createElement('canvas');
   canvas.width = CELL * 3;
   canvas.height = CELL * 2;
@@ -121,7 +121,7 @@ async function build(id: string): Promise<PlushArt> {
   POSES.forEach((pose, index) => {
     geometries[pose] = inflate(data, canvas.width, (index % 3) * CELL, Math.floor(index / 3) * CELL);
   });
-  const texture = new THREE.Texture(skin);
+  const texture = new THREE.Texture(image);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.anisotropy = 4;
@@ -151,26 +151,23 @@ export class PlushFigure {
   readonly root = new THREE.Group();
   readonly body: THREE.Mesh<THREE.BufferGeometry, PlushMaterial>;
   readonly material: PlushMaterial;
-  private readonly outline: THREE.Mesh<THREE.BufferGeometry, OutlineMaterial>;
   pose: Pose = 'idle';
 
   constructor(readonly art: PlushArt) {
     this.material = new PlushMaterial(art.texture);
     this.body = new THREE.Mesh(art.geometries.idle, this.material);
-    this.outline = new THREE.Mesh(art.geometries.idle, new OutlineMaterial(this.material));
-    this.root.add(this.body, this.outline);
+    this.root.add(this.body);
   }
 
   setPose(pose: Pose) {
     if (this.pose === pose) return;
     this.pose = pose;
-    this.body.geometry = this.outline.geometry = this.art.geometries[pose];
+    this.body.geometry = this.art.geometries[pose];
   }
 
   dispose() {
     this.root.removeFromParent();
     this.material.dispose();
-    this.outline.material.dispose();
   }
 }
 

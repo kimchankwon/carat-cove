@@ -178,7 +178,7 @@ body.touch .slot[data-r=ultimate] { right: calc(28px + env(safe-area-inset-right
   .select { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; gap: 10px; }
   .info { grid-column: 1; grid-row: 3; padding: 15px 18px; border-radius: 20px; }
   .info h3 { font-size: 27px; margin: 5px 0 0; } .info .style, .bars { display: none; } .move { padding: 5px 0; } .move strong { font-size: 17px; } .info .btn { margin-top: 8px; }
-  .roster { grid-row: 4; gap: 5px; } .roster button { width: 44px; border-radius: 13px; padding: 2px; }
+  .select { padding-bottom: calc(66px + env(safe-area-inset-bottom)); } .roster { grid-row: 4; gap: 5px; } .roster button { width: 44px; border-radius: 13px; padding: 2px; }
   .route { top: calc(100px + env(safe-area-inset-top)); left: 20px; translate: none; gap: 4px; } .route i { width: 7px; height: 7px; } .route i.boss { width: 10px; height: 10px; }
   .bossbar { top: 124px; width: calc(100% - 40px); }
   .cards { gap: 10px; flex-direction: column; width: 100%; max-width: 400px; } .card { width: 100%; min-height: 0; padding: 13px 16px; display: grid; grid-template-columns: 46px 1fr; gap: 2px 13px; } .card .gem { width: 44px; height: 44px; grid-row: 1 / 4; align-self: center; } .card h3 { font-size: 21px; margin: 0; } .card p { font-size: 14.5px; }

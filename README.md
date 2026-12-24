@@ -34,7 +34,7 @@ npm run dev
 
 Vite, TypeScript and three.js. There is no game engine.
 
-- `src/plush.ts` gives each supplied character picture a cushioned plush shape, with an outline that follows the camera
+- `src/plush.ts` gives each supplied character picture a soft cushioned shape that faces the camera
 - `src/fx.ts` holds the instanced particles, shards, decals and damage numbers
 - `src/stage.ts` is the renderer, bloom, camera and automatic quality control
 - `src/kits.ts` has the 13 skills and 13 ultimates

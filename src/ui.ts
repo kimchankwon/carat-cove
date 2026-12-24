@@ -217,22 +217,23 @@ export class Ui {
     });
   }
 
-  private shout(title: string, line = '') {
+  private shout(title: string, line = '', long = false) {
     this.hud?.querySelector('.shout')?.remove();
     if (!this.hud) return;
-    const node = this.make(`<div class="shout"><h2>${title}</h2>${line ? `<p>${line}</p>` : ''}</div>`, this.hud);
+    const kind = title ? (long ? ' long' : '') : ' boss';
+    const node = this.make(`<div class="shout${kind}">${title ? `<h2>${title}</h2>` : ''}${line ? `<p>${line}</p>` : ''}</div>`, this.hud);
     node.addEventListener('animationend', () => node.remove());
   }
 
   stageStart(game: Game) {
     this.hud?.querySelectorAll('.route i').forEach((node, i) => { node.classList.toggle('done', i + 1 < game.stageNumber); node.classList.toggle('here', i + 1 === game.stageNumber); });
     const biome = copy.biomes[biomeOf(game.stageNumber)];
-    if (game.stageNumber === 1) this.shout(biome.name, game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills');
+    if (game.stageNumber === 1) this.shout(biome.name, game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills', true);
     else if (game.stageNumber === 7 || game.stageNumber === 13) this.shout(biome.name, biome.line);
     else if (!BOSS_STAGES[game.stageNumber]) this.shout(`Stage ${game.stageNumber}`, game.reward === 'shop' ? 'Take a breath' : `Reward: ${REWARDS[game.reward].name}`);
   }
 
-  bossIntro(id: MonsterId) { this.shout(copy.monsters[id].name, copy.monsters[id].title); }
+  bossIntro(id: MonsterId) { this.shout('', copy.monsters[id].title); }
   cleared() { this.shout(pick(copy.clear)); }
 
   ultimate(game: Game) {
@@ -245,6 +246,7 @@ export class Ui {
   private openModal(html: string) {
     this.closeModal();
     this.touch.hidden = true;
+    document.body.classList.add('covered');
     this.modal = this.make(`<div class="layer modal">${html}</div>`);
     return this.modal;
   }
@@ -252,6 +254,7 @@ export class Ui {
   private closeModal() {
     this.modal?.remove();
     this.modal = null;
+    document.body.classList.remove('covered');
     if (this.screen === 'run') this.touch.hidden = !document.body.classList.contains('touch');
   }
 

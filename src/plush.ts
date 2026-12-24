@@ -201,7 +201,7 @@ export class GhostTrail {
     for (const ghost of this.ghosts) {
       if (!ghost.mesh.visible) continue;
       ghost.life -= dt;
-      ghost.mesh.material.own.uAlpha.value = Math.max(0, ghost.life / ghost.span) * 0.7;
+      ghost.mesh.material.own.uAlpha.value = Math.max(0, ghost.life / ghost.span) * 0.42;
       if (ghost.life <= 0) ghost.mesh.visible = false;
     }
   }

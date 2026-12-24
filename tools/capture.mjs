@@ -15,7 +15,7 @@ async function open(options, clock = false) {
   page.on('pageerror', (error) => errors.push(error.message));
   if (clock) await page.clock.install();
   await page.goto(url);
-  await page.waitForSelector('[data-go]', { timeout: 40000 });
+  await page.waitForSelector('[data-go]', { timeout: 12000 });
   await page.waitForTimeout(900);
   return page;
 }
@@ -78,6 +78,7 @@ async function strips(hero, list) {
     await setup(page, stage, `
       const p = game.player; game.input.pilot = null; p.hp = p.maxHp; p.x = 0; p.z = 2; p.aim = 0; p.skillTimer = 0; p.gauge = 0;
       window.hushfall.game.foes.slice(4).forEach((foe) => { foe.x = 8; });
+      document.querySelector('.shout')?.remove();
       ${code}`);
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 20));
     for (let i = 0; i < count; i++) {

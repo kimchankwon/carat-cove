@@ -181,7 +181,7 @@ export class Player {
       this.vx = Math.cos(this.dashAngle) * pace;
       this.vz = Math.sin(this.dashAngle) * pace;
       this.ghostTimer -= dt;
-      if (this.ghostTimer <= 0) { this.ghostTimer = 0.024; this.ghosts.stamp(this.figure, rgb(this.hero.color), 0.3); }
+      if (this.ghostTimer <= 0) { this.ghostTimer = 0.024; this.ghosts.stamp(this.figure, rgb(this.hero.color), 0.16); }
       game.fx.burst({ x: this.x, y: 0.8, z: this.z, count: 2, color: [this.hero.color, this.hero.accent], speed: 2, size: 0.3, life: 0.45, shape: Shape.gem, jitter: 0.4 });
       if (stats.dashShock) game.strikeArea(this.x, this.z, 1.7, 14 * stats.dashShock, { source: 'proc', color: 0xffe14d, once: `dash${game.dashSerial}`, force: 4 });
       if (this.dashing <= 0) this.endDash();
@@ -375,12 +375,12 @@ export class Player {
     const dashStretch = this.dashing > 0 ? 0.2 : 0;
     figure.root.position.set(this.x + Math.cos(this.aim) * swing * 0.28, this.y + hop + cheerHop, this.z + Math.sin(this.aim) * swing * 0.28);
     const spinTurn = this.spin > 0 ? this.stepTimer * 26 : 0;
-    figure.root.rotation.set(-0.5 + clamp(this.vz * 0.02, -0.2, 0.2), spinTurn || 0, this.lean - (this.dashing > 0 ? Math.cos(this.dashAngle) * 0.42 : 0) - swing * this.side * 0.16);
+    figure.root.rotation.set(-0.5 + clamp(this.vz * 0.02, -0.2, 0.2), spinTurn || 0, this.lean - (this.dashing > 0 ? Math.cos(this.dashAngle) * 0.42 : 0) - swing * this.side * 0.16 + this.hurtFlash * 0.35 * this.side);
     figure.root.scale.set(size * this.side * (1 - this.stretch * 0.6 + dashStretch * 0.6), size * (1 + this.stretch - dashStretch * 0.6), size);
-    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 6);
-    const blink = this.invulnerable > 0.1 && this.alive && this.hurtFlash <= 0 && this.airborne <= 0 ? (Math.sin(this.stepTimer * 46) > 0.2 ? 0.45 : 0) : 0;
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 10);
+    const blink = this.invulnerable > 0.1 && this.alive && this.hurtFlash <= 0 && this.airborne <= 0 ? (Math.sin(this.stepTimer * 30) > 0.2 ? 0.25 : 0) : 0;
     const { own } = figure.material;
-    own.uFlash.value = Math.max(this.hurtFlash * 0.9, blink);
+    own.uFlash.value = Math.max(this.hurtFlash * 0.55, blink);
     if (this.hurtFlash > 0) own.uFlashColor.value.set(1.5, 0.35, 0.45);
     else own.uFlashColor.value.set(1.2, 1.2, 1.25);
     own.uBend.value = this.bend * this.side;

@@ -40,6 +40,7 @@ const lineup: PlushFigure[] = [];
 const lineupSize: number[] = HEROES.map(() => 1);
 let screen: 'title' | 'select' = 'title';
 let chosen = 0;
+let slide = (HEROES.length - 1) / 2;
 let starting = false;
 
 input.onAny = () => audio.unlock();
@@ -59,6 +60,7 @@ async function begin(index: number) {
   audio.unlock();
   audio.ui('win');
   await game.startRunWith(index, () => {
+    shared.uFogRange.value.set(24, 60);
     lineup.forEach((figure) => { figure.root.visible = false; });
     ui.beginRun(game);
     input.enabled = true;
@@ -81,15 +83,19 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && ui.
 
 function animateLineup(dt: number, time: number) {
   const middle = (HEROES.length - 1) / 2;
+  slide = damp(slide, screen === 'select' ? chosen : middle, 8, dt);
   const portrait = stage.camera.aspect < 1;
+  const wide = screen === 'title';
   lineup.forEach((figure, index) => {
     const picked = screen === 'select' && index === chosen;
-    const offset = index - middle;
+    const offset = index - slide;
     const spot = figure.root;
     const phase = time * 3 + index * 0.55;
     const hop = Math.abs(Math.sin(phase)) * (picked ? 0.35 : 0.09);
-    const targetZ = picked ? 2.7 : -Math.cos(offset * 0.22) * 1.5 + (index % 2) * 0.7;
-    spot.position.x = offset * 1.78;
+    const targetZ = wide && portrait ? (index % 2 ? 1.6 : -1) : picked ? 2.7 : -Math.cos(offset * 0.22) * 1.5 + (index % 2) * 0.7;
+    const paired = wide && portrait;
+    spot.position.x = paired ? (Math.floor(index / 2) - 3) * 1.72 + (index % 2 ? 0.43 : -0.43) : offset * 1.78;
+    spot.visible = wide || Math.abs(offset) < 6;
     spot.position.z = damp(spot.position.z, targetZ, 9, dt);
     spot.position.y = hop;
     const squeeze = Math.cos(phase * 2) * 0.03;
@@ -103,12 +109,12 @@ function animateLineup(dt: number, time: number) {
     game.world.shadow(spot.position.x, spot.position.z, 0.95, hop * 2);
     if (picked) game.fx.holdLight(spot.position.x, 1, spot.position.z + 0.6, 4, HEROES[index].color, 0.7);
   });
-  const wide = screen === 'title';
-  const spanX = 26 / Math.max(0.5, stage.camera.aspect);
-  stage.focus.x = damp(stage.focus.x, wide ? 0 : (chosen - middle) * 1.78 + (portrait ? 0 : 2.5), 5, dt);
+  const spanX = (portrait ? 11.2 : 26) / Math.max(0.5, stage.camera.aspect);
+  stage.focus.x = damp(stage.focus.x, wide || portrait ? 0 : 2.5, 5, dt);
   stage.focus.y = damp(stage.focus.y, wide ? 1.7 : portrait ? 0.1 : 1.25, 5, dt);
   stage.focus.z = damp(stage.focus.z, wide ? 0 : 1.4, 5, dt);
   stage.distance = damp(stage.distance, wide ? Math.min(44, 5 + spanX * 1.45) : 12, 4, dt);
+  shared.uFogRange.value.set(stage.distance + 6, stage.distance + 42);
   stage.pitch = damp(stage.pitch, wide ? 0.2 : 0.24, 4, dt);
   stage.zoom = damp(stage.zoom, portrait ? 0.76 : 1, 4, dt);
   game.fx.update(dt);

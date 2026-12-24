@@ -425,6 +425,7 @@ export class Fx {
         this.place[s + 3] = p[b + 8] * (smoke ? 1.6 - t * 0.8 : Math.min(1, t * 2.2));
         this.shape[s + 1] = p[b + 10];
         this.shape[s + 2] = 1;
+        if (smoke) this.place[s + 1] = Math.max(p[b + 1], this.place[s + 3] * 0.42);
         this.color[s + 3] = Math.min(1, t * 2) * p[b + 17];
       }
     }

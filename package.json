@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "sprites": "python3 tools/clean_sprites.py",
-    "playtest": "node tools/playtest.mjs"
+    "playtest": "node tools/playtest.mjs",
+    "capture": "tsc --noEmit && node tools/capture.mjs"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",

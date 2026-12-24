@@ -129,7 +129,7 @@ footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 #title .faces{grid-template-columns:repeat(7,1fr)}
 .go{background:var(--deep);color:#fff;border-radius:99px;padding:13px 34px;font:400 22px 'Jua','Nunito Variable',sans-serif}.go.quiet{background:#fbe7e8;color:var(--ink)}
 .go:hover{filter:brightness(1.06)}
-@media (max-width:559px),(max-width:760px) and (min-height:481px){
+@media (max-width:559px),(max-width:760px) and (min-height:480.01px){
  #tools{top:calc(58px + env(safe-area-inset-top));left:12px;right:12px;overflow-x:auto;justify-content:space-between}#tools{gap:0}#tools button{padding:9px clamp(3px,1.2vw,10px);font-size:clamp(11.5px,3.2vw,13.5px)}
  #purse{left:12px;right:12px;justify-content:space-between}
  #toast{top:calc(214px + env(safe-area-inset-top))}

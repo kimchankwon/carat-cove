@@ -4,6 +4,7 @@ export const LIGHTS = 8;
 export const shared = {
   uTime: { value: 0 },
   uFocus: { value: new THREE.Vector3() },
+  uPlayer: { value: new THREE.Vector3() },
   uRoll: { value: 0.0042 },
   uSun: { value: new THREE.Vector3(-0.4, 0.8, 0.4) },
   uLit: { value: new THREE.Vector3(1, 1, 1) },
@@ -56,11 +57,11 @@ float noise2(vec2 p) {
 }`;
 
 const veilChunk = `
-uniform vec3 uFocus;
+uniform vec3 uPlayer;
 uniform float uVeil;
 void veil(vec3 world) {
-  if (uVeil < 0.5 || world.z < uFocus.z + 0.35 || world.y < 0.5) return;
-  vec3 aim = uFocus + vec3(0.0, 1.0, 0.0);
+  if (uVeil < 0.5 || world.z < uPlayer.z + 0.35 || world.y < 0.5) return;
+  vec3 aim = uPlayer + vec3(0.0, 1.0, 0.0);
   vec3 ray = cameraPosition - aim;
   float t = dot(world - aim, ray) / dot(ray, ray);
   float gap = distance(world, aim + ray * t);

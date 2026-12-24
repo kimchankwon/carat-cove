@@ -120,12 +120,14 @@ export function layIsland(residents: string[], colors: Record<string, number>): 
     }
   };
   const grass = (x: number, z: number) => sandAmount(x, z) < 0.05 && Math.hypot(x - px, z - pz) > 11;
+  const yards = placed.filter(({ kind }) => ['house', 'shop', 'home'].includes(kind)).map(({ kind, x, z }) => ({ x: x - 2, z: z + 4, w: { house: 10, shop: 11 }[kind] ?? 9 }));
+  const open = (x: number, z: number) => grass(x, z) && !yards.some((yard) => x >= yard.x && x < yard.x + yard.w && z >= yard.z && z < yard.z + 8);
   const wood = (x: number, z: number) => noise(x * 0.055 + 3, z * 0.055 + 1) + smooth(46, 12, z) * 0.35 + smooth(100, 124, x) * 0.2;
-  scatter('rock', 260, (x, z) => grass(x, z) && noise(x * 0.2, z * 0.2) > 0.72, 2, 2);
-  (['tree-cherry', 'tree-peach', 'tree-tangerine'] as const).forEach((kind, i) => scatter(kind, 420, (x, z) => grass(x, z) && noise(x * 0.08 + i * 20, z * 0.08) > 0.7 && wood(x, z) < 0.7, 1));
-  scatter('pine', 2600, (x, z) => grass(x, z) && wood(x, z) > 0.78, 1);
-  scatter('tree', 2600, (x, z) => grass(x, z) && wood(x, z) > 0.6 && wood(x, z) < 0.86, 1);
-  scatter('bush', 700, (x, z) => grass(x, z) && noise(x * 0.12 + 50, z * 0.12) > 0.68, 0);
+  scatter('rock', 260, (x, z) => open(x, z) && noise(x * 0.2, z * 0.2) > 0.72, 2, 2);
+  (['tree-cherry', 'tree-peach', 'tree-tangerine'] as const).forEach((kind, i) => scatter(kind, 420, (x, z) => open(x, z) && noise(x * 0.08 + i * 20, z * 0.08) > 0.7 && wood(x, z) < 0.7, 1));
+  scatter('pine', 2600, (x, z) => open(x, z) && wood(x, z) > 0.78, 1);
+  scatter('tree', 2600, (x, z) => open(x, z) && wood(x, z) > 0.6 && wood(x, z) < 0.86, 1);
+  scatter('bush', 700, (x, z) => open(x, z) && noise(x * 0.12 + 50, z * 0.12) > 0.68, 0);
   const flowers = ['tulip', 'cosmos', 'sunflower', 'lavender'];
   flowers.forEach((kind, i) => scatter(kind, 1000, (x, z) => grass(x, z) && noise(x * 0.14 + i * 31, z * 0.14 + 7) > 0.76, 0));
   scatter('weed', 500, (x, z) => grass(x, z), 0);

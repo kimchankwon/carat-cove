@@ -37,6 +37,8 @@ export class Neighbour {
     return home ? doorOf(home) : { x: PLAZA.x, z: PLAZA.z + 4 };
   }
 
+  called = false;
+
   arrive(village: Village) {
     this.stop = village.stop(this.character.id);
     const door = this.door(village);
@@ -91,6 +93,11 @@ export class Neighbour {
     this.speed = 0;
     if (this.held) {
       this.settle(dt, village.mood(this.character.id));
+      return;
+    }
+    if (this.called && this.free) {
+      if (player) this.sideways = player.x - this.x;
+      this.settle(dt, null);
       return;
     }
     if (player && this.free && !this.path.length && now - this.greeted > 90 && Math.hypot(player.x - this.x, player.z - this.z) < 4) {

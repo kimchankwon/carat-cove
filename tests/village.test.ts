@@ -328,3 +328,15 @@ test('furniture goes over wild finds, which land in Pockets, but not over crops'
   village.put('island', 'radish-seed', x, z, 0);
   assert.equal(village.canPlace('island', 'bench', x, z, 0), 'Something is already there.');
 });
+
+test('nothing tall grows in front of a door on a new island', () => {
+  for (const { id } of MINITEEN) {
+    const village = fresh(id);
+    const island = village.placed('island');
+    for (const building of island.filter((item) => ['house', 'shop', 'home'].includes(item.kind))) {
+      const door = doorOf(building);
+      const inTheWay = island.filter((item) => (item.kind.startsWith('tree') || item.kind === 'pine') && Math.abs(item.x + 0.5 - door.x) < 4 && item.z > door.z && item.z < door.z + 6);
+      assert.deepEqual(inTheWay, [], `${building.kind} for ${id}`);
+    }
+  }
+});

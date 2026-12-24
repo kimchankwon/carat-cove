@@ -273,6 +273,7 @@ export class Game {
     shared.uTime.value = this.time;
     const { player, stage, village } = this;
     this.input.update();
+    shared.uPlayer.value.set(player.x, 0, player.z);
     shared.uVeil.value = ['title', 'concert'].includes(this.mode) || this.place !== 'island' ? 0 : 1;
     const free = !this.ui.panel && !this.ui.talking && !this.ui.emoting && !this.busy;
     this.input.choosing = this.mode === 'title' || !free;
@@ -282,6 +283,7 @@ export class Game {
       stage.follow(PLAZA.x + Math.sin(drift) * 13, PLAZA.z + 5 + Math.cos(drift * 0.8) * 8, dt, false);
     } else {
       this.movePlayer(dt, free);
+      if (this.called && !this.then) this.call(null);
       const inside = this.place !== 'island';
       if (this.show) stage.follow(this.show.middle, this.show.stage.z + 4.6, dt, false);
       else stage.follow(inside ? 6 : player.x, (inside ? clamp(player.z, 3.4, 4.6) : player.z) + (this.mode === 'decorate' ? stage.depth * this.barShare / 2 : 0), dt, this.mode === 'decorate');
@@ -311,6 +313,7 @@ export class Game {
       this.slowIn = 1;
       this.refreshSky();
       stage.setLamps(this.lampCache);
+      if (this.mode === 'decorate') this.measureBar();
       if (this.mode !== 'title') this.checkProgress();
     }
     this.saveIn -= dt;
@@ -1393,6 +1396,7 @@ export class Game {
   }
 
   private barShare = 0;
+  private called: Neighbour | null = null;
 
   private drawDecor() {
     const bar = document.getElementById('decorbar')!;
@@ -1407,7 +1411,11 @@ export class Game {
     const controls = decor.item ? `${paints}<button data-act="rotate">Turn</button>${decor.from ? '<button data-act="stow">Pocket it</button>' : ''}<button data-act="drop">Cancel</button><button class="main" data-act="confirm">Place${this.paintPrice() ? `, ${PAINT_PRICE} gems` : ''}</button>` : `<button data-act="grab">Move what's nearby</button>${brushes}<button class="main" data-act="decorate">Done</button>`;
     const note = decor.item ? decor.why || `${this.nameOf(decor.item)}: tap a spot, then place it` : decor.brush !== null ? 'Tap or drag on the ground to paint' : 'Tap anything to move it';
     bar.innerHTML = `<div class="row"><p class="note">${safe(note)}</p>${controls}</div><div class="items">${list.map((item) => `<button data-act="hold" data-value="${item.id}" title="${item.name}" aria-pressed="${decor.item === item.id && !decor.from}"><img src="${this.icon(item)}" alt="${item.name}"><b>${village.save.pockets[item.id]}</b></button>`).join('')}</div>`;
-    this.barShare = bar.hidden ? 0 : 1 - bar.getBoundingClientRect().top / window.innerHeight;
+    this.measureBar();
+  }
+
+  private measureBar() {
+    this.barShare = 1 - document.getElementById('decorbar')!.getBoundingClientRect().top / window.innerHeight;
   }
 
   private tap(clientX: number, clientY: number) {
@@ -1436,7 +1444,9 @@ export class Game {
       if (n.inside) continue;
       this.stage.toScreen(n.x, 1.1, n.z, at);
       if (Math.hypot(at.x - clientX, (at.y - clientY) * 0.8) > window.innerHeight * 0.055) continue;
-      this.walkTo(n.x, n.z + 1, () => { if (!n.inside && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 3) void this.talkTo(n.character.id, n); });
+      const greet = () => { if (!n.inside && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 4.5) void this.talkTo(n.character.id, n); };
+      this.walkTo(n.x, n.z + 1, greet);
+      if (this.then === greet) this.call(n);
       return;
     }
     const item = village.itemAt(place, Math.floor(ground.x), Math.floor(ground.z), true);
@@ -1450,6 +1460,12 @@ export class Game {
       this.player.dz = dz / length;
       this.findTarget()?.run();
     } : null);
+  }
+
+  private call(neighbour: Neighbour | null) {
+    if (this.called) this.called.called = false;
+    this.called = neighbour;
+    if (neighbour) neighbour.called = true;
   }
 
   private walkTo(x: number, z: number, then: (() => void) | null) {
@@ -1469,6 +1485,7 @@ export class Game {
     if (!goal) return;
     const path = findPath(grid, w, d, player.x, player.z, goal.x, goal.z);
     if (!path) return;
+    this.call(null);
     this.path = path;
     this.then = then;
   }

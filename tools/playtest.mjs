@@ -251,6 +251,23 @@ const checks = {
     assert.equal(await state(page, (g) => g.village.save.gems), 777);
     return errors;
   },
+  async calling() {
+    const { page, errors } = await open({ url });
+    await state(page, (g) => {
+      const n = g.neighbours.list.find((one) => !one.inside);
+      n.halt();
+      Object.assign(n, { x: 58.5, z: 61.5, path: Array.from({ length: 24 }, (_, i) => ({ x: 58.5 + (i % 2), z: 61.5 })), greeted: g.time });
+      Object.assign(g.player, { x: 64.5, z: 63.5 });
+    });
+    await page.waitForTimeout(700);
+    const at = await state(page, (g) => { const n = g.neighbours.list.find((one) => one.path.length > 4); window.friend = n; const spot = g.stage.toScreen(n.x, 1.1, n.z, {}); g.tap(spot.x, spot.y); return [n.called, n.x]; });
+    assert.equal(at[0], true, 'they noticed');
+    await page.waitForSelector('#talk:not([hidden])');
+    assert.equal(await page.evaluate(() => window.friend.x), at[1], 'they waited');
+    await answer(page, 'Bye');
+    await until(page, () => !window.friend.called && !window.friend.held);
+    return errors;
+  },
   async touch() {
     const { page, errors, context } = await open({ url, width: 390, height: 844, scale: 2, touch: true });
     const before = await state(page, (g) => ({ x: g.player.x, z: g.player.z }));

@@ -11,9 +11,16 @@ const answer = async (page, text) => {
   await page.locator('#talk .answers button', { hasText: text }).click();
 };
 
+let opened = [];
+const open = async (options) => {
+  const session = await start(browser, options);
+  opened.push(session.context);
+  return session;
+};
+
 const checks = {
   async walking() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     const before = await state(page, (g) => ({ x: g.player.x, z: g.player.z }));
     await page.keyboard.down('KeyS');
     await page.waitForTimeout(700);
@@ -26,7 +33,7 @@ const checks = {
     return errors;
   },
   async gathering() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     const tree = await state(page, (g) => { const t = g.village.placed('island').find((i) => i.kind === 'tree-peach' && !g.village.blocked('island', i.x + 0.5, i.z + 1.5)); return { x: t.x, z: t.z }; });
     await stand(page, tree.x + 0.5, tree.z + 1.6, 0, -1);
     await page.waitForSelector('#prompt:has-text("Shake the peach tree")');
@@ -40,7 +47,7 @@ const checks = {
     return errors;
   },
   async fishing() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     await state(page, (g) => { for (let z = 96; z < 111; z++) if (g.village.blocked('island', 62.5, z + 1)) { Object.assign(g.player, { x: 62.5, z: z + 0.4, dx: 0, dz: 1 }); break; } });
     await page.waitForSelector('#prompt:has-text("Fish here")');
     await page.keyboard.press('KeyE');
@@ -52,7 +59,7 @@ const checks = {
     return errors;
   },
   async planting() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     await state(page, (g) => { for (let z = 60; z < 90; z++) for (let x = 40; x < 80; x++) if ([0, 1, 2].every((d) => !g.village.itemAt('island', x + d, z) && !g.village.save.paths[`${x + d},${z}`] && !g.village.blocked('island', x + d, z))) { Object.assign(g.player, { x: x + 0.5, z: z + 0.5, dx: 1, dz: 0 }); return; } });
     await page.keyboard.press('KeyI');
     await page.click('.slot[data-value=radish-seed]');
@@ -65,7 +72,7 @@ const checks = {
     return errors;
   },
   async shopping() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     await state(page, (g) => { const shop = g.village.placed('island').find((i) => i.kind === 'shop'); Object.assign(g.player, { x: shop.x + 3.5, z: shop.z + 4.8, dx: 0, dz: -1 }); });
     await page.waitForSelector('#prompt:has-text("Open the shop")');
     await page.keyboard.press('KeyE');
@@ -83,7 +90,7 @@ const checks = {
     return errors;
   },
   async friendship() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     await state(page, (g) => { const n = g.neighbours.list.find((one) => !one.inside); n.halt(); n.think = 60; Object.assign(g.player, { x: n.x, z: n.z + 1, dx: 0, dz: -1 }); });
     await page.waitForSelector('#prompt:has-text("Talk to")');
     await page.keyboard.press('KeyE');
@@ -104,7 +111,7 @@ const checks = {
     return errors;
   },
   async decorating() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     await state(page, (g) => { g.village.gain('bench', 1); Object.assign(g.player, { x: 62.5, z: 62 }); });
     await page.keyboard.press('KeyI');
     await page.click('.slot[data-value=bench]');
@@ -127,7 +134,7 @@ const checks = {
     return errors;
   },
   async homes() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     await state(page, (g) => void g.enterRoom('house'));
     await until(page, (g) => g.place === 'house' && !g.busy);
     await stand(page, 9.5, 2.6, 0, -1);
@@ -148,7 +155,7 @@ const checks = {
     return errors;
   },
   async growing() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     await state(page, (g) => { g.village.save.requestsDone = 4; });
     await until(page, (g) => g.village.count('homekit') === 1);
     await page.evaluate(() => { const { game } = window.cove; game.act('pocket', 'homekit'); for (let z = 60; z < 90; z++) for (let x = 40; x < 90; x++) if (!game.village.canPlace('island', 'homekit', x, z, 0)) { game.decor.x = x; game.decor.z = z; game.confirmPlace(); return; } });
@@ -165,7 +172,7 @@ const checks = {
     return errors;
   },
   async songs() {
-    const { page, errors } = await start(browser, { url });
+    const { page, errors } = await open({ url });
     const rate = 8000;
     const wave = Buffer.alloc(44 + rate * 4);
     wave.write('RIFF', 0); wave.writeUInt32LE(36 + rate * 4, 4); wave.write('WAVEfmt ', 8); wave.writeUInt32LE(16, 16); wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22); wave.writeUInt32LE(rate, 24); wave.writeUInt32LE(rate * 2, 28); wave.writeUInt16LE(2, 32); wave.writeUInt16LE(16, 34); wave.write('data', 36); wave.writeUInt32LE(rate * 4, 40);
@@ -178,7 +185,7 @@ const checks = {
     return errors;
   },
   async saves() {
-    const { page, errors } = await start(browser, { url, player: 'nonver' });
+    const { page, errors } = await open({ url, player: 'nonver' });
     await state(page, (g) => { g.village.save.gems = 777; g.ui.open('settings'); });
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=export]')]);
     const file = await download.path();
@@ -192,7 +199,7 @@ const checks = {
     return errors;
   },
   async touch() {
-    const { page, errors, context } = await start(browser, { url, width: 390, height: 844, scale: 2, touch: true });
+    const { page, errors, context } = await open({ url, width: 390, height: 844, scale: 2, touch: true });
     const before = await state(page, (g) => ({ x: g.player.x, z: g.player.z }));
     const client = await context.newCDPSession(page);
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 90, y: 640 }] });
@@ -211,7 +218,8 @@ const checks = {
 const wanted = arg('only', '').split(',').filter(Boolean);
 const names = Object.keys(checks).filter((name) => !wanted.length || wanted.includes(name));
 let failed = 0;
-while (names.length) await Promise.all(names.splice(0, 6).map(async (name) => {
+while (names.length) {
+  await Promise.all(names.splice(0, 6).map(async (name) => {
   try {
     const errors = await checks[name]();
     assert.deepEqual(errors, []);
@@ -220,6 +228,9 @@ while (names.length) await Promise.all(names.splice(0, 6).map(async (name) => {
     failed++;
     console.log(`FAIL  ${name}: ${error.message.split('\n').slice(0, 4).join(' | ')}`);
   }
-}));
+  }));
+  await Promise.all(opened.map((context) => context.close()));
+  opened = [];
+}
 await browser.close();
 process.exitCode = failed ? 1 : 0;

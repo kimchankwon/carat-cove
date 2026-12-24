@@ -363,6 +363,23 @@ const checks = {
     assert.ok(await state(page, (g) => Object.keys(g.village.save.paths).length) > before + 3, 'dragging paints');
     return errors;
   },
+  async arriving() {
+    const { page, errors } = await open({ url });
+    await state(page, (g) => { const house = g.village.placed('island').find((i) => i.kind === 'house'); g.player.x = house.x + 2; g.player.z = house.z + 11; g.stage.follow(g.player.x, g.player.z, 0, false); });
+    const start = await state(page, (g) => { const house = g.village.placed('island').find((i) => i.kind === 'house'); const at = g.stage.toScreen(house.x + 2, 0, house.z + 2, {}); g.tap(at.x, at.y); return { steps: g.path.length, then: Boolean(g.then) }; });
+    assert.ok(start.steps > 0 && start.then, 'the walk home has begun');
+    await page.keyboard.press('KeyB');
+    await state(page, (g) => { g.village.gain('bench'); g.hold('bench'); });
+    await page.waitForTimeout(4000);
+    assert.deepEqual(await state(page, (g) => [g.place, g.mode, g.path.length]), ['island', 'decorate', 0]);
+    const box = await page.locator('#decorbar').boundingBox();
+    const middle = { x: box.x + box.width / 2, y: box.y + 20 };
+    await page.mouse.move(middle.x, box.y - 120);
+    const aimed = await state(page, (g) => [g.decor.x, g.decor.z]);
+    await page.mouse.move(middle.x, middle.y, { steps: 1 });
+    assert.deepEqual(await state(page, (g) => [g.decor.x, g.decor.z]), aimed);
+    return errors;
+  },
 };
 
 const wanted = arg('only', '').split(',').filter(Boolean);

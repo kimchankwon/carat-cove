@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MINITEEN, routineAt } from '../src/characters.ts';
 import { Clock, HOUR, homeHemisphere, seasonOf } from '../src/clock.ts';
-import { ITEMS, RECIPES } from '../src/items.ts';
+import { ITEMS, RECIPES, available, itemsOf } from '../src/items.ts';
 import { Keeper, readSave } from '../src/keep.ts';
 import { one, several } from '../src/nouns.ts';
 import { SAVE_KEY, Village, doorOf } from '../src/village.ts';
@@ -281,4 +281,50 @@ test('the season starts from where the device lives', () => {
   assert.equal(homeHemisphere('Pacific/Auckland'), 'south');
   assert.equal(homeHemisphere('Asia/Seoul'), 'north');
   assert.equal(homeHemisphere('America/New_York'), 'north');
+});
+
+test('neighbours fall out at most once a day', () => {
+  const village = fresh();
+  const [a, b] = village.save.residents;
+  village.befriend(a, b, 60);
+  const fallOuts = () => {
+    let count = 0;
+    for (let i = 0; i < 2000; i++) if (village.meet(a, b)) { count++; village.patchUp(); }
+    return count;
+  };
+  assert.equal(fallOuts(), 1);
+  village.save.today = readSave(JSON.stringify(village.save)).today;
+  assert.equal(fallOuts(), 0);
+  village.save.today.day = 'yesterday';
+  village.startDay();
+  assert.equal(fallOuts(), 1);
+});
+
+test('every daylight hour of every season has a common bug', () => {
+  for (const season of ['spring', 'summer', 'autumn', 'winter'] as const) for (let hour = 0; hour < 24; hour++) {
+    assert.ok(itemsOf('bug').some((item) => item.rarity! >= 5 && available(item, hour, season)), `${season} at ${hour}`);
+  }
+});
+
+test('a save from before the trophy flag does not earn a second trophy', () => {
+  const { trophy, ...old } = fresh().save;
+  assert.equal(trophy, false);
+  assert.equal(readSave(JSON.stringify({ ...old, concerts: 2 })).trophy, true);
+  assert.equal(readSave(JSON.stringify(old)).trophy, false);
+});
+
+test('furniture goes over wild finds, which land in Pockets, but not over crops', () => {
+  const village = fresh();
+  const [x, z] = homeSite(village);
+  const before = village.count('weed');
+  village.placed('island').filter((item) => item.x >= x && item.x < x + 2 && item.z === z).forEach((item) => village.remove('island', item));
+  village.put('island', 'weed', x, z, 0);
+  assert.equal(village.canPlace('island', 'bench', x, z, 0), null);
+  const loose = village.underneath('island', 'bench', x, z, 0);
+  assert.equal(loose.length, 1);
+  village.pocketAll('island', loose);
+  assert.equal(village.count('weed'), before + 1);
+  assert.equal(village.itemAt('island', x, z), null);
+  village.put('island', 'radish-seed', x, z, 0);
+  assert.equal(village.canPlace('island', 'bench', x, z, 0), 'Something is already there.');
 });

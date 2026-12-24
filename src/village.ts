@@ -55,7 +55,7 @@ export interface Save {
   moods: Record<string, Mood>;
   squabble: { pair: [string, string]; over: string } | null;
   requests: Record<string, Request>;
-  today: { day: string; talked: string[]; gifted: string[]; asked: string[]; stock: string[]; finds: string[]; did?: Partial<Record<Deed, number>>; paid?: number[]; showtime?: boolean };
+  today: { day: string; talked: string[]; gifted: string[]; asked: string[]; stock: string[]; finds: string[]; did?: Partial<Record<Deed, number>>; paid?: number[]; showtime?: boolean; squabbled?: boolean };
   collection: Record<string, number>;
   requestsDone: number;
   concerts: number;
@@ -75,6 +75,7 @@ const WILD = { weed: 110, flower: 120 };
 export const SQUABBLES = ['who ate the last tangerine', 'whose turn it is to water the flowers', 'the correct way to fold a blanket', 'a very close race to the bridge', 'who snores louder', 'whether soup is a drink'];
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+const isLoose = ({ kind }: Placed) => kind === 'weed' || ['forage', 'flower'].includes(ITEMS[kind]?.kind);
 export const footprint = (kind: string, turn: number): [number, number] => {
   const [w, d] = shapeOf(kind).size;
   return turn % 2 ? [d, w] : [w, d];
@@ -228,11 +229,27 @@ export class Village {
       if (cx < 0 || cz < 0 || cx >= pw || cz >= pd) return 'That is out of bounds.';
       if (place === 'island' && !buildable(cx, cz)) return 'That needs dry ground.';
       const other = this.itemAt(place, cx, cz, true);
-      if (other && !shape.flat) return 'Something is already there.';
+      if (other && !shape.flat && !isLoose(other)) return 'Something is already there.';
     }
     if (place !== 'island' && ['homekit', 'home', 'house', 'shop', 'stage', 'fountain', 'swing'].includes(kind)) return 'That belongs outdoors.';
     if (shape.solid && !this.staysReachable(place, x, z, w, d, ['homekit', 'home', 'house', 'shop'].includes(kind))) return 'That would block the way to a door.';
     return null;
+  }
+
+  underneath(place: string, kind: string, x: number, z: number, turn: number) {
+    if (shapeOf(kind).flat) return [];
+    const [w, d] = footprint(kind, turn);
+    return this.placed(place).filter((item) => {
+      const [iw, id] = footprint(item.kind, item.turn);
+      return isLoose(item) && item.x < x + w && x < item.x + iw && item.z < z + d && z < item.z + id;
+    });
+  }
+
+  pocketAll(place: string, loose: Placed[]) {
+    if (!loose.length) return;
+    loose.forEach(({ kind }) => this.gain(kind));
+    this.save.places[place] = this.placed(place).filter((item) => !loose.includes(item));
+    this.changed(place);
   }
 
   private staysReachable(place: string, x: number, z: number, w: number, d: number, building: boolean) {
@@ -405,6 +422,7 @@ export class Village {
 
   moveIn(id: string, x: number, z: number) {
     if (this.save.residents.includes(id) || id === this.save.player || this.canPlace('island', 'homekit', x, z, 0) || !this.spend('homekit')) return false;
+    this.pocketAll('island', this.underneath('island', 'homekit', x, z, 0));
     this.save.residents.push(id);
     this.put('island', 'home', x, z, 0, { owner: id, color: byId.get(id)!.color });
     this.furnish(id);
@@ -651,8 +669,9 @@ export class Village {
 
   meet(a: string, b: string) {
     this.befriend(a, b, 1);
-    if (this.save.squabble || this.friendship(a, b) < 12 || Math.random() > 0.05) return false;
+    if (this.save.squabble || this.save.today.squabbled || this.friendship(a, b) < 12 || Math.random() > 0.05) return false;
     this.save.squabble = { pair: [a, b], over: pick(SQUABBLES) };
+    this.save.today.squabbled = true;
     return true;
   }
 

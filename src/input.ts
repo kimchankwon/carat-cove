@@ -60,7 +60,7 @@ export class Input {
         this.knob.hidden = length < 0.18;
         this.knob.style.transform = `translate(${this.stick.ox}px, ${this.stick.oy}px)`;
         (this.knob.firstElementChild as HTMLElement).style.transform = `translate(${dx * scale * 34}px, ${dy * scale * 34}px)`;
-      } else if (event.pointerType === 'mouse' || this.down?.id === event.pointerId) this.onHover(event.clientX, event.clientY, this.down?.id === event.pointerId);
+      } else if ((event.pointerType === 'mouse' && event.target === canvas) || this.down?.id === event.pointerId) this.onHover(event.clientX, event.clientY, this.down?.id === event.pointerId);
     });
     const release = (event: PointerEvent) => {
       const { down } = this;

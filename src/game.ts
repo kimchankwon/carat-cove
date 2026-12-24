@@ -302,7 +302,7 @@ export class Game {
     if (this.lookIn <= 0) {
       this.lookIn = 0.1;
       this.target = this.mode === 'play' && free ? this.findTarget() : null;
-      this.ui.prompt(this.mode === 'fishing' ? (this.cast!.now ? 'Pull!' : 'Wait for the float to dive') : this.target?.label ?? '', this.input.device === 'pad' ? 'A' : 'E');
+      this.ui.prompt(this.mode === 'fishing' ? (this.cast!.now ? 'Pull!' : 'Wait for the float to dive') : this.target?.label ?? '', this.input.device === 'pad' ? 'A' : 'E', this.mode === 'fishing' && !this.cast!.now);
       if (this.jukebox.playing) this.showLyric(this.jukebox.currentLine());
       else this.showLyric('');
     }
@@ -492,7 +492,7 @@ export class Game {
       offer(6, ROOM.depth - 0.5, 1.4, 'Go outside', () => void this.leaveRoom());
     } else {
       for (const n of this.neighbours.list) if (!n.inside) offer(n.x, n.z, 2.2, `Talk to ${n.character.name}`, () => void this.talkTo(n.character.id, n), 1.4);
-      for (const bug of this.bugs) offer(bug.x, bug.z, 1.9, `Catch the ${bug.item.name.toLowerCase()}`, () => this.catchBug(bug), 1.2);
+      for (const bug of this.bugs) if (!bug.fleeing) offer(bug.x, bug.z, 1.9, `Catch the ${bug.item.name.toLowerCase()}`, () => this.catchBug(bug), 1.2);
     }
     for (const item of village.placed(place)) {
       if (Math.abs(item.x - px) > 10 || Math.abs(item.z - pz) > 7) continue;
@@ -835,7 +835,7 @@ export class Game {
   }
 
   private async enterRoom(place: string) {
-    if (this.busy) return;
+    if (this.busy || this.mode !== 'play') return;
     this.busy = true;
     this.stand();
     this.audio.play('door');
@@ -896,6 +896,8 @@ export class Game {
     const middle = stagePlace.x + w / 2;
     const crowd = new Crowd(middle, stagePlace.z + 5, (x, z) => !village.blocked('island', x, z));
     this.outdoors.group.add(crowd.group);
+    this.path = [];
+    this.then = null;
     this.mode = 'concert';
     this.show = { began: this.time, stage: stagePlace, middle, crowd, bowed: false, skipped: false };
     document.getElementById('skip')!.hidden = false;
@@ -1141,6 +1143,8 @@ export class Game {
     this.ui.close();
     this.ui.emotes(false);
     this.stand();
+    this.path = [];
+    this.then = null;
     this.mode = 'decorate';
     this.decor = { item: null, from: null, turn: 0, x: Math.floor(this.player.x + this.player.dx * 2), z: Math.floor(this.player.z + this.player.dz * 2), brush: null, ok: false, why: '', color: null };
     this.terrain.ground.uniforms.uGrid.value = 1;
@@ -1308,14 +1312,17 @@ export class Game {
     if (!decor.ok) { this.audio.play('error'); this.ui.toast(decor.why); return; }
     if (decor.item === 'homekit') { this.ui.open('movein'); return; }
     const { item, from, x, z, turn } = decor;
+    const loose = village.underneath(place, item, x, z, turn);
     const price = this.paintPrice();
     if (price > village.save.gems) { this.audio.play('error'); this.ui.toast(`A coat of paint costs ${price} gems.`); return; }
     const color = decor.color ?? shapeOf(item).color;
     if (from || village.count(item)) village.save.gems -= price;
     if (from) {
+      this.pocketLoose(loose);
       Object.assign(from, { x, z, turn, ...(color === undefined ? {} : { color }) });
       this.dropHeld();
     } else if (village.spend(item)) {
+      this.pocketLoose(loose);
       village.put(place, item, x, z, turn, color === undefined ? {} : { color });
       this.deed('decorate');
       if (!village.count(item)) this.dropHeld();
@@ -1325,6 +1332,17 @@ export class Game {
     this.drawDecor();
     if (place === 'island') this.neighbours.list.forEach((n) => { if (!n.inside && village.blocked('island', n.x, n.z)) Object.assign(n, n.door(village)); });
     this.moveGhost();
+  }
+
+  private pocketLoose(loose: Placed[]) {
+    this.village.pocketAll(this.place, loose);
+    this.tellPocketed(loose);
+  }
+
+  private tellPocketed(loose: Placed[]) {
+    const counts = new Map<string, number>();
+    for (const { kind } of loose) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    if (counts.size) this.ui.toast(`Into your Pockets: ${[...counts].map(([kind, count]) => several(kind, count)).join(', ')}`, loose[0].kind);
   }
 
   private freePlayer() {
@@ -1360,8 +1378,10 @@ export class Game {
 
   private finishMoveIn(id: string) {
     const { x, z } = this.decor;
+    const loose = this.village.underneath('island', 'homekit', x, z, 0);
     this.ui.close();
     if (!this.village.moveIn(id, x, z)) { this.audio.play('error'); this.ui.toast('That spot\'s taken now. Pick another one.'); return; }
+    this.tellPocketed(loose);
     this.dropHeld();
     this.freePlayer();
     void this.neighbours.sync(this.village).then(() => {

@@ -16,6 +16,7 @@ const FINDS: Record<string, string> = {
   'butterfly': 'Took its time, let me catch up, and pretended it was my idea.',
   'serenity': 'Hard to stay in a rush when something this calm drifts past.',
   'ladybird': 'Seven tiny spots and zero patience for sitting still.',
+  'lacewing': 'A flimsy green speck that treats frost as a mild inconvenience.',
   'dragonfly': 'Darted about at top speed, then hovered just long enough.',
   'tiger-beetle': 'Quick on its feet, which is a polite way of saying it nearly outran me.',
   'moth': 'Went straight for the lamp. I understand completely.',

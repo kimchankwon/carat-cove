@@ -89,11 +89,12 @@ export class Ui {
     by('stars').title = next ? `${next - stars} more village stars until another neighbour can move in` : 'Everyone can move in';
   }
 
-  prompt(text: string, key = 'E') {
+  prompt(text: string, key = 'E', waiting = false) {
     if (text + key === this.promptText) return;
     this.promptText = text + key;
-    const element = by('prompt');
+    const element = by('prompt') as HTMLButtonElement;
     element.hidden = !text;
+    element.disabled = waiting;
     element.innerHTML = `<kbd>${key}</kbd><span>${safe(text)}</span>`;
   }
 

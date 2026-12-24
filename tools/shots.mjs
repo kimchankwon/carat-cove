@@ -40,6 +40,11 @@ const scenes = {
   phonetitle: { query: 'hour=12', size: [390, 844] },
   phonetalk: { query: 'hour=12', play: 'bboogyuli', at: [62, 64], size: [390, 844], run: (game) => { void game.talkTo('tamtam', game.neighbours.list.find((n) => n.character.id === 'tamtam')); } },
   phonepockets: { query: 'hour=12', play: 'bboogyuli', size: [390, 844], run: (game) => game.ui.open('pockets') },
+  widetitle: { query: 'hour=12', size: [844, 340] },
+  wide: { query: 'hour=12', play: 'bboogyuli', at: [62, 64], size: [844, 340] },
+  widetalk: { query: 'hour=12', play: 'bboogyuli', at: [62, 64], size: [844, 340], run: (game) => { void game.talkTo('tamtam', game.neighbours.list.find((n) => n.character.id === 'tamtam')); } },
+  widejournal: { query: 'hour=12', play: 'bboogyuli', size: [844, 340], run: (game) => game.ui.open('journal') },
+  widedecorate: { query: 'hour=12', play: 'bboogyuli', at: [54, 62], size: [844, 340], run: (game) => { game.village.gain('swing', 2); game.act('pocket', 'swing'); } },
   phonedecorate: { query: 'hour=12', play: 'bboogyuli', at: [54, 62], size: [390, 844], run: (game) => { game.village.gain('swing', 2); game.act('pocket', 'swing'); } },
 };
 

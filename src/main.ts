@@ -10,7 +10,7 @@ import { Village } from './village.ts';
 const query = new URLSearchParams(location.search);
 const title = document.getElementById('title')!;
 const meter = { frame: 0, work: 0 };
-const card = (words: string, buttons: string) => { title.innerHTML = `<h1>Carat<br>Cove</h1><div class="start note"><p>${words}</p><div>${buttons}</div></div>`; };
+const card = (words: string, buttons: string) => { title.innerHTML = `<h1>Carat <br>Cove</h1><div class="start note"><p>${words}</p><div>${buttons}</div></div>`; };
 
 function open() {
   try {
@@ -40,7 +40,7 @@ async function begin(village: Village) {
 }
 
 function chooser() {
-  title.innerHTML = `<h1>Carat<br>Cove</h1><div class="start"><h2>Who are you?</h2>${game.ui.faces(MINITEEN.map((m) => m.id), 'pickplayer')}</div>`;
+  title.innerHTML = `<h1>Carat <br>Cove</h1><div class="start"><h2>Who are you?</h2>${game.ui.faces(MINITEEN.map((m) => m.id), 'pickplayer')}</div>`;
   portraits();
 }
 
@@ -112,7 +112,7 @@ const found = keeper.load();
 const saved = found && 'save' in found ? found : null;
 const backdrop = saved ? new Village(saved.save, game.clock) : Village.create('tamtam', game.clock);
 if (saved) {
-  title.innerHTML = `<h1>Carat<br>Cove</h1><div class="start small"><button class="go" data-act="continue">Continue as ${byId.get(saved.save.player)!.name}</button></div>`;
+  title.innerHTML = `<h1>Carat <br>Cove</h1><div class="start small"><button class="go" data-act="continue">Continue as ${byId.get(saved.save.player)!.name}</button></div>`;
   if (saved.rescued) game.ui.toast('Your last save was damaged, so this is the one before it.');
 } else if (found) card('Your saved island is damaged and won\'t open. Keep a copy of the file before you start a new one.', '<button class="go" data-act="keepbroken">Keep a copy</button><button class="go quiet" data-act="startover">Start a new island</button>');
 else chooser();

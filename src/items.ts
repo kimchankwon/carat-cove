@@ -49,9 +49,10 @@ const bug = (id: string, name: string, sell: number, color: number, rarity: numb
 bug('butterfly', 'White butterfly', 14, 0xffffff, 10, [6, 19], ['spring', 'summer', 'autumn']);
 bug('serenity', 'Serenity butterfly', 95, 0x92a8d1, 2, [6, 19], ['spring', 'summer']);
 bug('ladybird', 'Ladybird', 18, 0xff4d4d, 7, [7, 18], ['spring', 'summer', 'autumn']);
+bug('lacewing', 'Winter lacewing', 16, 0xbfe3c8, 9, [7, 18], ['winter']);
 bug('dragonfly', 'Red dragonfly', 26, 0xe2583e, 6, [8, 19], ['summer', 'autumn']);
 bug('tiger-beetle', 'Tiger beetle', 75, 0xf2a93b, 2);
-bug('moth', 'Lamp moth', 16, 0xcab8a0, 9, [19, 5]);
+bug('moth', 'Lamp moth', 16, 0xcab8a0, 9, [19, 6]);
 bug('firefly', 'Firefly', 34, 0xd8ff7a, 7, [19, 4], ['summer', 'spring']);
 bug('cricket', 'Evening cricket', 22, 0x7a5a3c, 7, [17, 8], ['autumn', 'winter']);
 

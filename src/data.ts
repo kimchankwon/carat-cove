@@ -81,8 +81,14 @@ export const baseStats = (): Stats => ({
 });
 
 export interface Card {
-  id: string; name: string; text: string; element: ElementId | null; rarity: 0 | 1 | 2; max: number; apply(stats: Stats): void;
+  id: string; name: string; text: string; element: ElementId | null; rarity: 0 | 1 | 2; max: number; apply(stats: Stats): void; upgrade?(owned: number): string;
 }
+
+const harder = (owned: number) => `${Math.round(100 / owned)}% more damage`;
+const raised = (step: number, owned: number) => `${step * (owned + 1)}%, up from ${step * owned}%`;
+const sooner = (cards: number) => Math.round((1 - 0.86 ** cards) * 100);
+
+export const cardText = (card: Card, owned: number) => (owned && card.upgrade ? card.upgrade(owned) : card.text);
 
 export const ELEMENTS: Record<ElementId, { name: string; color: number; resonance: string }> = {
   spark: { name: 'Spark', color: 0xffe14d, resonance: 'Every critical hit calls down lightning.' },
@@ -94,33 +100,33 @@ export const ELEMENTS: Record<ElementId, { name: string; color: number; resonanc
 export const PETAL = { color: 0x35e07c, glow: 0xd8ffc2 };
 
 export const CARDS: Card[] = [
-  { id: 'tempo', name: 'Quick Tempo', text: 'Attack 14% faster.', element: 'spark', rarity: 0, max: 4, apply: (s) => { s.haste += 0.14; } },
-  { id: 'overload', name: 'Overload', text: '+10% critical chance.', element: 'spark', rarity: 0, max: 4, apply: (s) => { s.crit += 0.1; } },
-  { id: 'livewire', name: 'Live Wire', text: 'Hits have a 22% chance to arc to two more foes.', element: 'spark', rarity: 1, max: 3, apply: (s) => { s.chain += 0.22; } },
-  { id: 'staticstep', name: 'Crackle Step', text: 'Dashing shocks everything you pass.', element: 'spark', rarity: 1, max: 3, apply: (s) => { s.dashShock += 1; } },
-  { id: 'thunder', name: 'Storm Count', text: 'Every eighth hit drops a lightning bolt.', element: 'spark', rarity: 2, max: 2, apply: (s) => { s.thunder += 1; } },
-  { id: 'coldopen', name: 'Cold Open', text: 'Hits have a 25% chance to chill, slowing foes.', element: 'frost', rarity: 0, max: 3, apply: (s) => { s.chill += 0.25; } },
-  { id: 'blackice', name: 'Black Ice', text: 'Move 9% faster.', element: 'frost', rarity: 0, max: 3, apply: (s) => { s.speed += 0.09; } },
-  { id: 'icebreaker', name: 'Ice Breaker', text: '+30% damage to chilled foes. Adds a little chill.', element: 'frost', rarity: 1, max: 3, apply: (s) => { s.brittle += 0.3; s.chill += 0.08; } },
-  { id: 'nova', name: 'Frost Bow', text: 'Every dash ends in a ring of frost.', element: 'frost', rarity: 1, max: 3, apply: (s) => { s.dashNova += 1; } },
-  { id: 'globe', name: 'Snow Globe', text: 'Block one hit. Refills after 11 seconds.', element: 'frost', rarity: 2, max: 2, apply: (s) => { s.shield += 1; } },
-  { id: 'sap', name: 'Sweet Sap', text: '+22 maximum health, and heal that much.', element: 'bloom', rarity: 0, max: 5, apply: (s) => { s.maxHp += 22; } },
-  { id: 'thornpetals', name: 'Thorn Petals', text: 'Hits leave thorns that keep hurting.', element: 'bloom', rarity: 0, max: 4, apply: (s) => { s.thorns += 1; } },
-  { id: 'secondwind', name: 'Second Wind', text: 'Heal 2 for each foe you clear.', element: 'bloom', rarity: 1, max: 3, apply: (s) => { s.killHeal += 2; } },
-  { id: 'gardenring', name: 'Garden Ring', text: 'Two petals circle you and cut.', element: 'bloom', rarity: 1, max: 3, apply: (s) => { s.petals += 2; } },
-  { id: 'overgrowth', name: 'Overgrowth', text: 'Cleared foes burst into six seeking petals.', element: 'bloom', rarity: 2, max: 2, apply: (s) => { s.overgrowth += 1; } },
-  { id: 'lowend', name: 'Low End', text: '+15% damage.', element: 'bass', rarity: 0, max: 5, apply: (s) => { s.damage += 0.15; } },
-  { id: 'thickline', name: 'Thick Skin', text: 'Take 9% less damage.', element: 'bass', rarity: 0, max: 4, apply: (s) => { s.armor += 0.09; } },
-  { id: 'shockwave', name: 'Big Finish', text: 'Your last combo hit sends out a shockwave.', element: 'bass', rarity: 1, max: 3, apply: (s) => { s.quake += 1; } },
-  { id: 'heavydrop', name: 'Heavy Drop', text: 'Skills hit 25% harder and 12% wider.', element: 'bass', rarity: 1, max: 3, apply: (s) => { s.skillPower += 0.25; s.area += 0.12; } },
-  { id: 'aftershock', name: 'Aftershock', text: 'Cleared foes explode.', element: 'bass', rarity: 2, max: 2, apply: (s) => { s.aftershock += 1; } },
-  { id: 'fasthands', name: 'Fast Hands', text: 'Skill returns 14% sooner.', element: null, rarity: 0, max: 3, apply: (s) => { s.cooldown *= 0.86; } },
-  { id: 'crowd', name: 'Loud Crowd', text: 'Ultimate fills 25% faster.', element: null, rarity: 0, max: 3, apply: (s) => { s.ultGain += 0.25; } },
-  { id: 'charm', name: 'Lucky Charm', text: '40% more crystals and better cards.', element: null, rarity: 0, max: 2, apply: (s) => { s.fortune += 0.4; } },
-  { id: 'extrastep', name: 'Extra Step', text: '+1 dash.', element: null, rarity: 1, max: 2, apply: (s) => { s.dashes += 1; } },
-  { id: 'giant', name: 'Tall Order', text: '+25% damage to bosses and elites.', element: null, rarity: 1, max: 2, apply: (s) => { s.bossDamage += 0.25; } },
-  { id: 'risky', name: 'Thin Ice', text: '+35% damage, but 20 less maximum health.', element: null, rarity: 1, max: 2, apply: (s) => { s.damage += 0.35; s.maxHp -= 20; } },
-  { id: 'harmony', name: 'Harmony', text: 'Every attack is doubled by a softer copy.', element: null, rarity: 2, max: 2, apply: (s) => { s.echo += 1; } },
+  { id: 'tempo', name: 'Quick Tempo', text: 'Attack 14% faster.', element: 'spark', rarity: 0, max: 4, apply: (s) => { s.haste += 0.14; }, upgrade: (n) => `Attack speed bonus rises to ${raised(14, n)}.` },
+  { id: 'overload', name: 'Overload', text: '+10% critical chance.', element: 'spark', rarity: 0, max: 4, apply: (s) => { s.crit += 0.1; }, upgrade: (n) => `Critical chance bonus rises to ${raised(10, n)}.` },
+  { id: 'livewire', name: 'Live Wire', text: 'Hits have a 22% chance to arc to two more foes.', element: 'spark', rarity: 1, max: 3, apply: (s) => { s.chain += 0.22; }, upgrade: (n) => `Chance to arc rises to ${raised(22, n)}.` },
+  { id: 'staticstep', name: 'Crackle Step', text: 'Dashing shocks everything you pass.', element: 'spark', rarity: 1, max: 3, apply: (s) => { s.dashShock += 1; }, upgrade: (n) => `Dash shocks deal ${harder(n)}.` },
+  { id: 'thunder', name: 'Storm Count', text: 'Every eighth hit drops a lightning bolt.', element: 'spark', rarity: 2, max: 2, apply: (s) => { s.thunder += 1; }, upgrade: (n) => `Your eighth-hit bolts deal ${harder(n)}.` },
+  { id: 'coldopen', name: 'Cold Open', text: 'Hits have a 25% chance to chill, slowing foes.', element: 'frost', rarity: 0, max: 3, apply: (s) => { s.chill += 0.25; }, upgrade: (n) => `This card's chill chance rises to ${raised(25, n)}.` },
+  { id: 'blackice', name: 'Black Ice', text: 'Move 9% faster.', element: 'frost', rarity: 0, max: 3, apply: (s) => { s.speed += 0.09; }, upgrade: (n) => `Move speed bonus rises to ${raised(9, n)}.` },
+  { id: 'icebreaker', name: 'Ice Breaker', text: '+30% damage to chilled foes. Adds a little chill.', element: 'frost', rarity: 1, max: 3, apply: (s) => { s.brittle += 0.3; s.chill += 0.08; }, upgrade: (n) => `Bonus damage to chilled foes rises to ${raised(30, n)}. Adds a little more chill.` },
+  { id: 'nova', name: 'Frost Bow', text: 'Every dash ends in a ring of frost.', element: 'frost', rarity: 1, max: 3, apply: (s) => { s.dashNova += 1; }, upgrade: (n) => `Your frost rings deal ${harder(n)}.` },
+  { id: 'globe', name: 'Snow Globe', text: 'Block one hit. Refills after 11 seconds.', element: 'frost', rarity: 2, max: 2, apply: (s) => { s.shield += 1; }, upgrade: (n) => `Block ${n + 1} hits, up from ${n}. One refills every 11 seconds.` },
+  { id: 'sap', name: 'Sweet Sap', text: '+22 maximum health, and heal that much.', element: 'bloom', rarity: 0, max: 5, apply: (s) => { s.maxHp += 22; }, upgrade: (n) => `+22 more maximum health, ${22 * (n + 1)} in total. Heals 22 too.` },
+  { id: 'thornpetals', name: 'Thorn Petals', text: 'Hits leave thorns that keep hurting.', element: 'bloom', rarity: 0, max: 4, apply: (s) => { s.thorns += 1; }, upgrade: (n) => `Your thorns deal ${harder(n)}.` },
+  { id: 'secondwind', name: 'Second Wind', text: 'Heal 2 for each foe you clear.', element: 'bloom', rarity: 1, max: 3, apply: (s) => { s.killHeal += 2; }, upgrade: (n) => `Heal ${2 * (n + 1)} for each foe you clear, up from ${2 * n}.` },
+  { id: 'gardenring', name: 'Garden Ring', text: 'Two petals circle you and cut.', element: 'bloom', rarity: 1, max: 3, apply: (s) => { s.petals += 2; }, upgrade: (n) => `${2 * (n + 1)} petals circle you, up from ${2 * n}.` },
+  { id: 'overgrowth', name: 'Overgrowth', text: 'Cleared foes burst into six seeking petals.', element: 'bloom', rarity: 2, max: 2, apply: (s) => { s.overgrowth += 1; }, upgrade: (n) => `Cleared foes burst into ${6 * (n + 1)} petals, up from ${6 * n}. That is ${harder(n)}.` },
+  { id: 'lowend', name: 'Low End', text: '+15% damage.', element: 'bass', rarity: 0, max: 5, apply: (s) => { s.damage += 0.15; }, upgrade: (n) => `This card's damage bonus rises to ${raised(15, n)}.` },
+  { id: 'thickline', name: 'Thick Skin', text: 'Take 9% less damage.', element: 'bass', rarity: 0, max: 4, apply: (s) => { s.armor += 0.09; }, upgrade: (n) => `Damage blocked rises to ${raised(9, n)}.` },
+  { id: 'shockwave', name: 'Big Finish', text: 'Your last combo hit sends out a shockwave.', element: 'bass', rarity: 1, max: 3, apply: (s) => { s.quake += 1; }, upgrade: (n) => `Your last-hit shockwave deals ${harder(n)}.` },
+  { id: 'heavydrop', name: 'Heavy Drop', text: 'Skills hit 25% harder and 12% wider.', element: 'bass', rarity: 1, max: 3, apply: (s) => { s.skillPower += 0.25; s.area += 0.12; }, upgrade: (n) => `Skill damage bonus rises to ${raised(25, n)}. Skills also hit 12% wider.` },
+  { id: 'aftershock', name: 'Aftershock', text: 'Cleared foes explode.', element: 'bass', rarity: 2, max: 2, apply: (s) => { s.aftershock += 1; }, upgrade: (n) => `Your cleared-foe explosions deal ${harder(n)}.` },
+  { id: 'fasthands', name: 'Fast Hands', text: 'Skill returns 14% sooner.', element: null, rarity: 0, max: 3, apply: (s) => { s.cooldown *= 0.86; }, upgrade: (n) => `Skill returns ${sooner(n + 1)}% sooner, up from ${sooner(n)}%.` },
+  { id: 'crowd', name: 'Loud Crowd', text: 'Ultimate fills 25% faster.', element: null, rarity: 0, max: 3, apply: (s) => { s.ultGain += 0.25; }, upgrade: (n) => `Ultimate fill bonus rises to ${raised(25, n)}.` },
+  { id: 'charm', name: 'Lucky Charm', text: '40% more crystals and better cards.', element: null, rarity: 0, max: 2, apply: (s) => { s.fortune += 0.4; }, upgrade: (n) => `Crystal bonus rises to ${raised(40, n)}. Even better cards.` },
+  { id: 'extrastep', name: 'Extra Step', text: '+1 dash.', element: null, rarity: 1, max: 2, apply: (s) => { s.dashes += 1; }, upgrade: (n) => `Hold ${n + 3} dashes, up from ${n + 2}.` },
+  { id: 'giant', name: 'Tall Order', text: '+25% damage to bosses and elites.', element: null, rarity: 1, max: 2, apply: (s) => { s.bossDamage += 0.25; }, upgrade: (n) => `Bonus damage to bosses and elites rises to ${raised(25, n)}.` },
+  { id: 'risky', name: 'Thin Ice', text: '+35% damage, but 20 less maximum health.', element: null, rarity: 1, max: 2, apply: (s) => { s.damage += 0.35; s.maxHp -= 20; }, upgrade: (n) => `This card's damage bonus rises to ${raised(35, n)}. Costs 20 more maximum health.` },
+  { id: 'harmony', name: 'Harmony', text: 'Every attack is doubled by a softer copy.', element: null, rarity: 2, max: 2, apply: (s) => { s.echo += 1; }, upgrade: (n) => `The softer copy of each attack deals ${harder(n)}.` },
   { id: 'encore', name: 'Second Curtain', text: 'Come back once with half your health.', element: null, rarity: 2, max: 1, apply: (s) => { s.revive += 1; } },
 ];
 

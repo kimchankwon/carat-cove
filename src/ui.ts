@@ -1,5 +1,5 @@
 import copy from './copy.json';
-import { biomeOf, BOSS_STAGES, CARDS, ELEMENTS, HEROES, LAST_STAGE, REWARDS, UNIT_STYLE, type Card, type ElementId, type Hero } from './data';
+import { biomeOf, BOSS_STAGES, CARDS, cardText, ELEMENTS, HEROES, LAST_STAGE, REWARDS, UNIT_STYLE, type Card, type ElementId, type Hero } from './data';
 import type { Game } from './game';
 import type { MonsterId } from './monsterTypes';
 import { clamp, pick } from './math';
@@ -266,7 +266,7 @@ export class Ui {
     const owned = game.cards.get(card.id) ?? 0;
     const count = card.element ? game.elementCount(card.element) : 0;
     const progress = card.element ? (count >= 3 ? `${ELEMENTS[card.element].name}` : `${ELEMENTS[card.element].name} ${Math.min(3, count + 1)}/3`) : 'Any';
-    return `<button class="card r${card.rarity}" data-card="${card.id}" style="--c:${color}">${elementIcon(card.element)}<h3>${card.name}${owned ? ` +${owned}` : ''}</h3><p>${card.text}</p><footer><span class="rar${card.rarity}">${RARITY[card.rarity]}${price && card.element ? ` · ${progress}` : ''}</span><span ${price ? 'class="price"' : ''}>${price ? `${ICON.gem}${price}` : progress}</span></footer></button>`;
+    return `<button class="card r${card.rarity}" data-card="${card.id}" style="--c:${color}">${elementIcon(card.element)}<h3>${card.name}${owned ? ` +${owned}` : ''}</h3><p>${cardText(card, owned)}</p><footer><span class="rar${card.rarity}">${RARITY[card.rarity]}${price && card.element ? ` · ${progress}` : ''}</span><span ${price ? 'class="price"' : ''}>${price ? `${ICON.gem}${price}` : progress}</span></footer></button>`;
   }
 
   private resonanceHint(cards: Card[], game: Game) {

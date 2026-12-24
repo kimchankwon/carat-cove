@@ -297,7 +297,7 @@ export class Player {
       const muzzleX = this.x + Math.cos(aim) * 0.9;
       const muzzleZ = this.z + Math.sin(aim) * 0.9;
       game.shoot({ x: muzzleX, z: muzzleZ, angle: aim, speed: last ? 17 : 19, damage: last ? 24 : 12.5, radius: last ? 0.6 : 0.34, life: 0.75, pierce: last ? 4 : 0, homing: last ? 1 : 3.4, color: last ? hero.accent : hero.color, glow: hero.color, shape: Shape.note, source: 'basic', force: last ? 9 : 4, heavy: last ? 1.1 : 0.5 });
-      if (stats.quake && last) for (const offset of [-0.25, 0.25]) game.shoot({ x: muzzleX, z: muzzleZ, angle: aim + offset, speed: 17, damage: 12, radius: 0.4, life: 0.7, pierce: 1, homing: 2, color: hero.color, glow: hero.color, shape: Shape.note, source: 'proc', force: 4 });
+      if (stats.quake && last) for (const offset of [-0.25, 0.25]) game.shoot({ x: muzzleX, z: muzzleZ, angle: aim + offset, speed: 17, damage: 12 * stats.quake, radius: 0.4, life: 0.7, pierce: 1, homing: 2, color: hero.color, glow: hero.color, shape: Shape.note, source: 'proc', force: 4 });
       fx.burst({ x: muzzleX, y: 1, z: muzzleZ, count: 6, color: [hero.color, 0xffffff], speed: 6, size: 0.24, life: 0.25, shape: Shape.star, angle: aim, spread: 1 });
       this.vx -= Math.cos(aim) * (last ? 3 : 1.2);
       this.vz -= Math.sin(aim) * (last ? 3 : 1.2);

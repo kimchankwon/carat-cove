@@ -476,7 +476,7 @@ export class Game {
     const crystals = Math.round(spec.crystals * this.stats.fortune * (foe.elite ? 4 : 1));
     for (let i = 0; i < crystals; i++) this.dropPickup(x, y, z, false);
     if (Math.random() < (large ? 0.35 : 0.045)) this.dropPickup(x, y, z, true);
-    if (this.stats.overgrowth) for (let i = 0; i < 6 * this.stats.overgrowth; i++) this.shoot({ x, z, angle: (i / 6) * TAU, speed: 10, damage: 9, radius: 0.35, life: 1.3, pierce: 0, homing: 6, color: PETAL.color, glow: PETAL.glow, shape: Shape.petal, source: 'proc', force: 2 });
+    if (this.stats.overgrowth) for (let i = 0; i < 6 * this.stats.overgrowth; i++) this.shoot({ x, z, angle: (i / (6 * this.stats.overgrowth)) * TAU, speed: 10, damage: 9, radius: 0.35, life: 1.3, pierce: 0, homing: 6, color: PETAL.color, glow: PETAL.glow, shape: Shape.petal, source: 'proc', force: 2 });
     if (this.stats.aftershock) this.after(0.1, () => {
       this.fx.shockwave(x, z, 3, 0xa98bff, 0.4);
       this.audio.element('bass');

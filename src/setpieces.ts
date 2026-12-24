@@ -203,9 +203,12 @@ export class SetPieces {
 
   private gap = 13;
 
+  private cues = 0;
+
   reset(boss: boolean, dungeon: boolean) {
     this.timer = dungeon ? 12 : boss ? 9 : 5.5;
     this.gap = dungeon ? 22 : 13;
+    this.cues = 0;
   }
 
   update(dt: number) {
@@ -214,7 +217,7 @@ export class SetPieces {
     const pulse = game.audio.bar / 4;
     const beat = pulse < 0.42 ? pulse * 1.5 : pulse;
     this.timer = this.gap + rand(0, 3);
-    game.announce(eraOf(game.stageNumber).cue, true);
+    if (this.cues++ < 2) game.announce(eraOf(game.stageNumber).cue, true);
     (SOLO[game.stageNumber - 1] ?? maestro)(game, beat);
   }
 }

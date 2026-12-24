@@ -214,7 +214,7 @@ export class Delve {
         game.audio.ui('pick');
         for (let i = 0; i < 4; i++) game.dropCrystal(x, z);
       } else this.bet = game.time;
-      if (this.remix) for (const other of this.lives) if (other !== live && other.rest <= 0 && Math.hypot(other.x - x, other.z - z) < 5.4) game.after(0.26, () => { if (this.id === 'greenhouse' && other.rest <= 0) this.hit(other, angle); });
+      if (this.remix) for (const other of this.lives) if (other !== live && other.rest <= 0 && Math.hypot(other.x - x, other.z - z) < 6.6) game.after(0.26, () => { if (this.id === 'greenhouse' && other.rest <= 0) this.hit(other, angle); });
     } else if (live.kind === 'amp') {
       live.rest = 3.2;
       this.blast(live, angle);

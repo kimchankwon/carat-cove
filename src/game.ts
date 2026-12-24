@@ -765,8 +765,8 @@ export class Game {
   }
 
   private claimPrize() {
-    const { player, dungeon, stats, rules } = this;
-    if (dungeon === 'camp') player.heal(player.maxHp * 0.25 * rules.heal);
+    const { player, dungeon, stats } = this;
+    if (dungeon === 'camp') player.heal(player.maxHp * 0.25);
     else if (dungeon === 'mine') for (let i = 0; i < Math.round(18 * stats.fortune); i++) this.dropPickup(player.x + rand(-2, 2), 4, player.z - 2, false);
     else if (dungeon === 'circuit') { player.gauge = 100; this.audio.chant(); this.fx.shockwave(player.x, player.z, 3, 0xffe14d); }
     else if (dungeon === 'greenhouse') { stats.maxHp += 10; player.heal(10); }

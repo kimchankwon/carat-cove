@@ -1,6 +1,5 @@
 {
-  "tagline": "Seventeen releases. Thirteen MINITEEN. One light stick that won't come on.",
-  "intro": "The Hush snuck into Carat Land and turned the stage props against us. Clouds are sulking, tapes won't stop tangling, and the light sticks went dark. Pick a plush, get loud, and light them back up.",
+  "tagline": "The Hush put out every light stick in Carat Land. Pick a MINITEEN and get loud.",
   "monsters": {
     "hushling": {
       "name": "Sulky Cloud",
@@ -43,20 +42,6 @@
       "title": "The one light stick that never came on"
     }
   },
-  "biomes": {
-    "garden": {
-      "name": "Rose Quartz Garden",
-      "line": "Glass petals wait for one bright note to open."
-    },
-    "night": {
-      "name": "Serenity Lagoon",
-      "line": "The water is still here. Even the ripples went quiet."
-    },
-    "stage": {
-      "name": "Diamond Stage",
-      "line": "Empty seats and cold spotlights wait for the chorus."
-    }
-  },
   "defeat": [
     "Rough round. Shake it off and run it back.",
     "The Hush won this round, not the whole show.",
@@ -69,7 +54,7 @@
     "Okay, we're cutting that part from the final edit. Try again.",
     "Tough break. Let's call that one a dress rehearsal.",
     "The monitors saw nothing. Pretend that never happened and queue back up.",
-    "Solid effort, questionable dodging. Run it back.",
+    "Solid effort, questionable dodging. Go again.",
     "Even the best episodes need a second take. Back to stage one."
   ],
   "victory": [
@@ -105,8 +90,7 @@
     "Sponsor break. Grab a card before the cameras roll again.",
     "Snacks are on the house, cards are strictly crystals.",
     "Don't hoard those crystals. You can't take them to the afterparty.",
-    "Everything's half off. Kidding, full price, pay up.",
-    "Pick something good. The next room's not playing nice."
+    "Everything's half off. Kidding, full price, pay up."
   ],
   "tips": [
     "Dash through incoming attacks to dodge them and slip behind big monsters.",
@@ -123,7 +107,7 @@
     "Wait until your ultimate gauge is full, then use it to clear crowded rooms.",
     "Stand by a light stick to switch it on. Inside its ring you deal 25% more damage and your ultimate charges twice as fast.",
     "Watch the crowd's light sticks. When every seat's lit, your ultimate's ready.",
-    "Used light sticks need time to recharge. Save them for a boss charge."
+    "A used light stick takes 14 seconds to recharge. Keep one ready for the boss."
   ],
   "captions": {
     "spree": [

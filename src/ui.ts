@@ -325,7 +325,7 @@ export class Ui {
       const pushed = fromMiddle * Math.max(0, room - this.stage.toScreen(portal.x + GATE_GAP, 5.1, portal.z).x * window.innerWidth + point.x * window.innerWidth);
       const half = narrow ? 62 : 92;
       const x = clamp(point.x * window.innerWidth + pushed, half, window.innerWidth - half);
-      const y = Math.max((1 - point.y) * window.innerHeight, narrow ? 226 : 74);
+      const y = Math.max((1 - point.y) * window.innerHeight, narrow ? 242 : 74);
       this.tags[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     });
   }
@@ -375,7 +375,7 @@ export class Ui {
     const place = game.dungeon && this.describe(game.dungeon, stageNumber, game.delve.remix);
     const number = `EP.${String(stageNumber).padStart(2, '0')}`;
     this.episode(place ? `${number} · ${album}${game.delve.remix ? ' · Remix' : ''}` : number, place ? place.name : album, stageNumber, place ? place.rule : line);
-    const teach = stageNumber === 1 ? [game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills'] : place && game.dungeon !== 'market' ? [place.rule] : [];
+    const teach = stageNumber === 1 ? [game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move. Hold click to attack. Space to dash, E for your skill, R for your ultimate.'] : place && game.dungeon !== 'market' ? [place.rule] : [];
     if (stageNumber === 2) teach.push('Stand by the light stick to switch it on. You hit harder inside its ring.');
     if (!this.hud) return;
     teach.forEach((text, i) => {
@@ -413,7 +413,7 @@ export class Ui {
     const color = card.element ? hex(ELEMENTS[card.element].color) : '#cbbdf0';
     const owned = game.cards.get(card.id) ?? 0;
     const count = card.element ? game.elementCount(card.element) : 0;
-    const progress = card.element ? (count >= 3 ? `${ELEMENTS[card.element].name}` : `${ELEMENTS[card.element].name} ${Math.min(3, count + 1)}/3`) : 'Any';
+    const progress = card.element ? (count >= 3 ? `${ELEMENTS[card.element].name}` : `${ELEMENTS[card.element].name} ${Math.min(3, count + 1)}/3`) : 'No element';
     return `<button class="card r${card.rarity}" data-card="${card.id}" style="--c:${color}">${elementIcon(card.element)}<h3>${card.name}${owned ? ` +${owned}` : ''}</h3><p>${cardText(card, owned)}</p><footer><span class="rar${card.rarity}">${RARITY[card.rarity]}${price && card.element ? ` · ${progress}` : ''}</span><span ${price ? 'class="price"' : ''}>${price ? `${ICON.gem}${price}` : progress}</span></footer></button>`;
   }
 

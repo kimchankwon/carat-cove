@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GhostTrail, PlushFigure, type PlushArt } from './plush';
 import { PETAL, type Hero, type Stats } from './data';
 import { Shape } from './fx';
+import type { Foe } from './foe';
 import type { Game } from './game';
 import { clamp, damp, easeOut, rgb, TAU } from './math';
 import { runSkill, runUltimate } from './kits';
@@ -33,6 +34,7 @@ export class Player {
   giant = 0;
   spin = 0;
   sinking = 0;
+  private target: Foe | null = null;
   airborne = 0;
   shieldReady: number;
   shieldTimer = 0;
@@ -177,7 +179,7 @@ export class Player {
 
     if (this.alive && game.controllable) {
       this.takeAim();
-      if (input.take('dash') && this.dashes > 0 && this.dashing <= 0 && this.airborne <= 0) this.dash();
+      if (this.dashes > 0 && this.dashing <= 0 && this.airborne <= 0 && input.take('dash')) this.dash();
       if (this.dashing <= 0 && this.busy <= 0) {
         if (this.skillTimer <= 0 && input.take('skill')) {
           this.skillTimer = this.skillCooldown;
@@ -189,7 +191,7 @@ export class Player {
           this.gauge = 0;
           game.castUltimate();
           runUltimate(game, this);
-        } else if ((input.held.attack || input.take('attack')) && this.attackTimer <= 0) this.attack();
+        } else if (this.attackTimer <= 0 && (input.held.attack || input.take('attack'))) this.attack();
       }
     }
 
@@ -200,7 +202,7 @@ export class Player {
       this.vx = Math.cos(this.dashAngle) * pace;
       this.vz = Math.sin(this.dashAngle) * pace;
       this.ghostTimer -= dt;
-      game.fx.burst({ x: this.x, y: 0.8, z: this.z, count: 2, color: [this.hero.color, this.hero.accent], speed: 2, size: 0.3, life: 0.45, shape: Shape.gem, jitter: 0.4 });
+      for (let n = dt * 220; Math.random() < n; n--) game.fx.burst({ x: this.x, y: 0.8, z: this.z, count: 1, color: [this.hero.color, this.hero.accent], speed: 2, size: 0.3, life: 0.45, shape: Shape.gem, jitter: 0.4 });
       if (stats.dashShock) game.strikeArea(this.x, this.z, 1.7, 14 * stats.dashShock, { source: 'proc', color: 0xffe14d, once: `dash${game.dashSerial}`, force: 4 });
       game.delve.dashed(this.x, this.z, this.dashAngle);
       if (this.dashing <= 0) this.endDash();
@@ -236,7 +238,10 @@ export class Player {
       this.aim = Math.atan2(point.z - this.z, point.x - this.x);
       return;
     }
-    const foe = game.nearestFoe(this.x, this.z, 12);
+    const nearest = game.nearestFoe(this.x, this.z, 12);
+    const gap = (other: Foe) => Math.hypot(other.x - this.x, other.z - this.z) - other.radius;
+    if (!nearest || !this.target?.alive || !game.foes.includes(this.target) || gap(this.target) > 12 || gap(nearest) < gap(this.target) - 0.6) this.target = nearest;
+    const foe = this.target;
     if (foe) this.aim = Math.atan2(foe.z - this.z, foe.x - this.x);
     else if (input.moveX || input.moveZ) this.aim = Math.atan2(input.moveZ, input.moveX);
   }

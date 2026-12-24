@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { upload } from './gpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DUNGEON_IDS, DUNGEONS, FLINGS, gateColor, gateShape, PAD_REACH, PODIUM_REACH, PODIUMS, propShape, RAILS, SYNC_SPOTS, UNIT_REACH, UNIT_SPOTS, wallShape, type DungeonId, type GateId } from './dungeons';
 import { clamp, damp, pick, rand, rgb, TAU } from './math';
@@ -79,6 +80,7 @@ export class World {
   private leaving: Portal[] = [];
   sticks: LightStick[] = [];
   private cheerUniforms = { uCheer: { value: 1 }, uCheerColor: { value: new THREE.Vector3(1, 1, 1) } };
+  private crowdPaint = new THREE.ShaderMaterial({ uniforms: { ...shared, ...this.cheerUniforms }, vertexShader: crowdVertex, fragmentShader: crowdFragment });
   private floor: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private set: THREE.Mesh | null = null;
   private crowd: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null = null;
@@ -104,9 +106,12 @@ export class World {
       fragmentShader: `varying vec2 vUv; void main(){ float a = smoothstep(1.0, 0.4, length(vUv)) * 0.46; if (a < 0.01) discard; gl_FragColor = vec4(0.1, 0.05, 0.24, a); }`,
     }), 220);
     this.shadowMesh.frustumCulled = false;
+    this.shadowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.shadowMesh.renderOrder = 1;
     scene.add(this.shadowMesh);
   }
+
+  restart() { this.shadowCount = 0; }
 
   shadow(x: number, z: number, radius: number, lift = 0) {
     if (this.shadowCount >= 220) return;
@@ -228,7 +233,6 @@ export class World {
   private buildCrowd(colors: number[], count: number) {
     if (this.crowd) {
       this.crowd.geometry.dispose();
-      this.crowd.material.dispose();
       this.crowd.removeFromParent();
     }
     const stem = new THREE.CylinderGeometry(0.1, 0.07, 0.3, 6, 1, true).translate(0, 0.4, 0).toNonIndexed();
@@ -254,7 +258,7 @@ export class World {
     geometry.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seats, 4));
     geometry.setAttribute('aHue', new THREE.InstancedBufferAttribute(hues, 3));
     geometry.instanceCount = count;
-    this.crowd = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: { ...shared, ...this.cheerUniforms }, vertexShader: crowdVertex, fragmentShader: crowdFragment }));
+    this.crowd = new THREE.Mesh(geometry, this.crowdPaint);
     this.crowd.frustumCulled = false;
     this.scene.add(this.crowd);
   }
@@ -381,8 +385,7 @@ export class World {
       this.fx.burst({ x: rand(-this.halfX - 4, this.halfX + 4), y: falls ? rand(4, 7) : rand(0.2, 2), z: rand(-this.halfZ - 4, this.halfZ + 3), count: 1, color: pick(motes), speed: 0.7, up: falls ? -0.8 : 0.5, size: 0.24, life: 5, drag: 0, shape: Shape[mote], alpha: 0.8 });
     }
     for (const rock of this.rocks) this.shadow(rock.x, rock.z + 0.15, rock.r * 1.75);
-    this.shadowMesh.count = this.shadowCount;
-    this.shadowMesh.instanceMatrix.needsUpdate = true;
+    upload(this.shadowMesh, this.shadowCount);
     this.shadowCount = 0;
   }
 }

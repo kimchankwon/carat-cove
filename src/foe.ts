@@ -157,12 +157,12 @@ export class Foe {
       this.vx = this.vz = 0;
       this.enter('recover', 1.2);
     }
-    this.place();
+    this.place(dt);
   }
 
-  private place() {
+  private place(dt = 0.016) {
     const { root } = this.body;
-    if (!this.boss) this.girth = damp(this.girth, this.game.delve.size, 8, 0.016);
+    if (!this.boss) this.girth = damp(this.girth, this.game.delve.size, 8, dt);
     const shake = this.frozen > 0 && this.frozen < 0.4 ? Math.sin(this.clock * 90) * 0.06 : 0;
     const push = this.hitPunch * 0.32;
     root.position.set(this.x + Math.cos(this.punchAngle) * push + shake, Math.sin(this.jolt * Math.PI) * 0.6, this.z + Math.sin(this.punchAngle) * push);
@@ -170,7 +170,7 @@ export class Foe {
     const fade = this.alive || this.boss ? 0 : this.phaseTime / this.phaseSpan;
     const s = this.scale * this.girth * (fade < 0.35 ? 1 + 0.38 * Math.sin((fade / 0.35) * Math.PI) : 1 - ((fade - 0.35) / 0.65) * 0.7);
     root.scale.set(s * (1 + this.hitPunch * 0.18), s * (1 - this.hitPunch * 0.2), s * (1 + this.hitPunch * 0.18));
-    this.body.animate({ phase: this.phase, progress: clamp(this.phaseTime / this.phaseSpan, 0, 1), time: this.clock, speed: Math.hypot(this.vx, this.vz) }, 0.016);
+    this.body.animate({ phase: this.phase, progress: clamp(this.phaseTime / this.phaseSpan, 0, 1), time: this.clock, speed: Math.hypot(this.vx, this.vz) }, dt);
     const ready = this.alive && this.phase === 'windup' ? clamp(this.phaseTime / this.phaseSpan, 0, 1) : 0;
     if (ready) this.game.fx.glow(this.x, this.height * 0.7, this.z, (1.4 + ready) * this.scale, this.spec.colors[1], 0.3 + 0.7 * ready, Shape.star, this.clock * 3);
     const pop = ready && this.phaseSpan - this.phaseTime < 0.08 ? 0.6 : 0;
@@ -327,7 +327,7 @@ export class Foe {
         break;
       case 'charge':
         if (this.once()) { this.vx = Math.cos(this.attackAngle) * 17; this.vz = Math.sin(this.attackAngle) * 17; game.audio.dash(); }
-        game.fx.burst({ x: this.x, y: 0.3, z: this.z, count: 2, color: this.spec.colors, speed: 2.5, up: 1.5, size: 0.4, life: 0.4, shape: Shape.smoke });
+        for (let n = dt * 220; Math.random() < n; n--) game.fx.burst({ x: this.x, y: 0.3, z: this.z, count: 1, color: this.spec.colors, speed: 2.5, up: 1.5, size: 0.4, life: 0.4, shape: Shape.smoke });
         if (touching) player.hurt(this.damage, this.attackAngle);
         break;
       case 'ring': {

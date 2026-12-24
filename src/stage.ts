@@ -84,6 +84,7 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(36, 1, 0.5, 140);
+  readonly steady = new THREE.PerspectiveCamera(36, 1, 0.5, 140);
   readonly focus = new THREE.Vector3();
   quality: Quality = 'high';
   autoQuality = true;
@@ -145,6 +146,8 @@ export class Stage {
     this.target = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
       stencilBuffer: true,
+      resolveDepthBuffer: false,
+      resolveStencilBuffer: false,
       samples: { high: 4, medium: 2, low: 0 }[this.quality],
     });
     this.down = [];
@@ -191,6 +194,11 @@ export class Stage {
     );
     this.camera.lookAt(this.focus.x + sx * force * 0.4 + this.kick.x, this.focus.y, this.focus.z + this.kick.z);
     this.camera.rotation.z += sy * force * 0.02;
+    this.steady.projectionMatrix.copy(this.camera.projectionMatrix);
+    this.steady.projectionMatrixInverse.copy(this.camera.projectionMatrixInverse);
+    this.steady.position.set(this.focus.x, this.focus.y + Math.sin(this.pitch) * reach, this.focus.z + Math.cos(this.pitch) * reach);
+    this.steady.lookAt(this.focus);
+    this.steady.updateMatrixWorld();
     this.hurt = damp(this.hurt, 0, 3.4, dt);
     this.split = damp(this.split, 0, 7, dt);
     this.warp.radius += dt * 1.5;

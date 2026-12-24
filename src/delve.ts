@@ -397,7 +397,7 @@ export class Delve {
     if (game.phase === 'fight') this.fuel = Math.max(0.25, this.fuel - dt / (this.remix ? 11 : 26));
     const reach = FIRE_REACH * (0.55 + this.fuel * 0.45);
     game.world.pulse(reach);
-    if (this.remix && game.phase === 'fight') for (let i = 0; i < 2; i++) fx.burst({ x: rand(-game.world.halfX, game.world.halfX), y: rand(5, 8), z: rand(-game.world.halfZ, game.world.halfZ), count: 1, color: 0x9fd0ff, speed: 0.1, up: -15, size: 0.13, life: 0.5, drag: 0, shape: Shape.spark, stretch: 1 });
+    if (this.remix && game.phase === 'fight') for (let n = dt * 220; Math.random() < n; n--) fx.burst({ x: rand(-game.world.halfX, game.world.halfX), y: rand(5, 8), z: rand(-game.world.halfZ, game.world.halfZ), count: 1, color: 0x9fd0ff, speed: 0.1, up: -15, size: 0.13, life: 0.5, drag: 0, shape: Shape.spark, stretch: 1 });
     const { x, z } = fire;
     for (let i = 0; i < 5; i++) {
       const sway = Math.sin(game.time * (7 + i) + i * 2) * 0.16;

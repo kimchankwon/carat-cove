@@ -18,6 +18,7 @@ import copy from './copy.json';
 import { Guests } from './guests';
 import { SetPieces } from './setpieces';
 import { World, type Portal } from './world';
+import { upload } from './gpu';
 import { monsterArt } from './art';
 import { Outline } from './outline';
 import { DIFFICULTIES, recordKey, type Difficulty, type Rules } from './rules';
@@ -25,7 +26,7 @@ import { LIGHT_REACH, LIGHT_SPAN } from './lightstick';
 
 export interface StrikeOptions {
   source: 'basic' | 'skill' | 'ultimate' | 'proc' | 'tick';
-  color?: number; force?: number; heavy?: number; angle?: number; once?: string; chill?: number; stun?: number; thorn?: number;
+  color?: number; force?: number; heavy?: number; angle?: number; once?: string; remote?: boolean; chill?: number; stun?: number; thorn?: number;
 }
 
 interface Shot {
@@ -119,6 +120,7 @@ export class Game {
       fragmentShader: `varying vec3 vN; void main(){ float d = dot(normalize(vN), normalize(vec3(-0.35, 0.85, 0.45))) * 0.5 + 0.5; gl_FragColor = vec4(mix(vec3(0.45, 0.62, 1.0), vec3(1.0, 0.84, 0.95), d) * (0.75 + pow(d, 5.0) * 0.9), 1.0); }`,
     }), 160);
     this.gems.frustumCulled = false;
+    this.gems.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.gems.count = 0;
     stage.scene.add(this.gems);
   }
@@ -197,7 +199,7 @@ export class Game {
 
   pointerOnGround() {
     this.pointerNdc.set((this.input.pointerX / window.innerWidth) * 2 - 1, 1 - (this.input.pointerY / window.innerHeight) * 2);
-    this.ray.setFromCamera(this.pointerNdc, this.stage.camera);
+    this.ray.setFromCamera(this.pointerNdc, this.stage.steady);
     this.ray.ray.intersectPlane(this.ground, this.pointer);
     return this.pointer;
   }
@@ -454,7 +456,7 @@ export class Game {
       if (heavy > 0.7) this.fx.shatter(foe.x, y, foe.z, foe.spec.colors, 3 + power * 3, 6, 0.12, angle, 1.8);
       this.audio.hit(foe.spec.voice, power, critical);
       if (direct) {
-        this.freeze(clamp(0.012 + power * 0.03, 0, 0.085) * (source === 'basic' ? 1 : 0.6));
+        this.freeze(clamp(0.012 + power * 0.03, 0, 0.085) * (source === 'basic' ? 1 : 0.6) * (options.remote ? 0.35 : 1));
         this.stage.shake(0.06 + power * 0.09);
         this.stage.push(Math.cos(angle) * power * 0.07, Math.sin(angle) * power * 0.07);
         if (power > 1.3) this.rumble(0.35, 60);
@@ -471,7 +473,9 @@ export class Game {
     }
     if (options.chill) this.chill(foe);
     if (options.stun) foe.stun = Math.max(foe.stun, options.stun);
-    if (foe.hp <= 0) this.killFoe(foe, angle, power);
+    if (foe.hp > 0) return;
+    if (direct && !options.remote) this.freeze(0.03);
+    this.killFoe(foe, angle, power);
   }
 
   private chill(foe: Foe) {
@@ -543,7 +547,7 @@ export class Game {
     this.fx.light(x, 1, z, large ? 10 : 5, spec.colors[1], 1.4, 0.35);
     this.fx.ripple(x, z, large ? 1.1 : 0.55, spec.colors[1]);
     this.stage.shake(large ? 0.4 : 0.13);
-    this.freeze(large ? 0.1 : 0.03);
+    if (large) this.freeze(0.1);
     this.player.addGauge(2);
     if (this.stats.killHeal) this.player.heal(this.stats.killHeal * this.rules.heal);
     const crystals = Math.round(spec.crystals * this.stats.fortune * (foe.elite ? 4 : 1) * (this.rich ? 2 : 1));
@@ -887,10 +891,11 @@ export class Game {
     this.stage.drain = damp(this.stage.drain, this.phase === 'over' ? 0.8 : 0, 3, realDt);
     let left = Math.min(realDt, 0.05) * scale;
     const simulated = left;
-    while (left > 0) {
-      const step = Math.min(left, 1 / 60);
-      left -= step;
-      if (!halted) this.step(step);
+    const steps = Math.max(1, Math.ceil(left * 60 - 0.05));
+    left /= steps;
+    for (let i = 0; i < steps && !halted; i++) {
+      if (i) { this.fx.restart(); this.world.restart(); }
+      this.step(left);
     }
     this.fx.update(Math.max(simulated, Math.min(realDt, 0.05) * 0.12));
     this.world.update(simulated, this.time);
@@ -927,7 +932,7 @@ export class Game {
     shared.uLantern.value.set(this.player.x, this.player.z, this.dungeon === 'manor' ? 5.2 : 6.6);
     this.player.update(dt);
     for (const foe of [...this.foes]) foe.update(dt);
-    this.separate();
+    this.separate(dt);
     for (let i = this.foes.length - 1; i >= 0; i--) if (this.foes[i].gone) { this.foes[i].dispose(); this.foes.splice(i, 1); }
     if (this.hazards.length) {
       const ready = this.hazards.filter((hazard) => (hazard.age += dt) >= hazard.span);
@@ -997,8 +1002,10 @@ export class Game {
     world.cheer(this.phase === 'fight' ? player.gauge / 100 : 1, this.hero.color, dt);
   }
 
-  private separate() {
+  private separate(dt: number) {
     const { foes, player } = this;
+    const firm = 1 - Math.exp(-30 * dt);
+    const soft = 1 - Math.exp(-42 * dt);
     for (let i = 0; i < foes.length; i++) {
       const a = foes[i];
       if (!a.alive) continue;
@@ -1010,7 +1017,7 @@ export class Game {
         const gap = a.radius + b.radius;
         const distance = Math.hypot(dx, dz) || 0.01;
         if (distance >= gap) continue;
-        const push = (gap - distance) * 0.4;
+        const push = (gap - distance) * firm;
         const share = b.spec.weight / (a.spec.weight + b.spec.weight);
         a.x -= (dx / distance) * push * share; a.z -= (dz / distance) * push * share;
         b.x += (dx / distance) * push * (1 - share); b.z += (dz / distance) * push * (1 - share);
@@ -1020,7 +1027,7 @@ export class Game {
       const dz = player.z - a.z;
       const distance = Math.hypot(dx, dz) || 0.01;
       const gap = a.radius + 0.4;
-      if (distance < gap) { player.x += (dx / distance) * (gap - distance) * 0.5; player.z += (dz / distance) * (gap - distance) * 0.5; }
+      if (distance < gap) { player.x += (dx / distance) * (gap - distance) * soft; player.z += (dz / distance) * (gap - distance) * soft; }
     }
   }
 
@@ -1071,7 +1078,7 @@ export class Game {
       for (const foe of this.foes) {
         if (!foe.alive || shot.seen.has(foe) || Math.hypot(foe.x - shot.x, foe.z - shot.z) > foe.radius + shot.radius) continue;
         shot.seen.add(foe);
-        this.damageFoe(foe, shot.damage, { source: shot.source, color: shot.color, force: shot.force, heavy: shot.heavy, angle: shot.angle });
+        this.damageFoe(foe, shot.damage, { source: shot.source, color: shot.color, force: shot.force, heavy: shot.heavy, angle: shot.angle, remote: true });
         if (shot.pierce-- <= 0) { shot.life = 0; break; }
       }
     }
@@ -1126,8 +1133,7 @@ export class Game {
         fx.glow(item.x, item.y + bob, item.z, 0.72, 0xbfd4ff, 0.32);
       }
     }
-    this.gems.count = drawn;
-    this.gems.instanceMatrix.needsUpdate = true;
+    upload(this.gems, drawn);
   }
 
   private follow(dt: number) {

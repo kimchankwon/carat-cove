@@ -534,6 +534,11 @@ export class Fx {
     while (slot < LIGHT_COUNT) shared.uLightPos.value[slot++].w = 0;
   }
 
+  restart() {
+    this.spriteCount = 0;
+    this.frameLights.length = 0;
+  }
+
   flush() {
     this.commit(this.spriteGeometry, this.spriteCount);
     this.spriteCount = 0;

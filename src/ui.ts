@@ -492,7 +492,7 @@ export class Ui {
       <label>Music<input type="range" min="0" max="1" step="0.05" value="${save.music}" data-k="music"></label>
       <label>Screen shake<input type="range" min="0" max="1" step="0.1" value="${save.shake}" data-k="shake"></label>
       <label>Quality<select data-k="quality">${['auto', 'high', 'medium', 'low'].map((q) => `<option ${save.quality === q ? 'selected' : ''} value="${q}">${q[0].toUpperCase()}${q.slice(1)}</option>`).join('')}</select></label>
-      <label>Enemy outline<select data-k="outline">${['red', 'purple'].map((color) => `<option ${save.outline === color ? 'selected' : ''} value="${color}">${color[0].toUpperCase()}${color.slice(1)}</option>`).join('')}</select></label>
+      <label>Monster outline<select data-k="outline">${['red', 'purple'].map((color) => `<option ${save.outline === color ? 'selected' : ''} value="${color}">${color[0].toUpperCase()}${color.slice(1)}</option>`).join('')}</select></label>
       <label>Vibration<input type="checkbox" ${save.rumble ? 'checked' : ''} data-k="rumble"></label>
       <label>Show FPS<input type="checkbox" ${save.showFps ? 'checked' : ''} data-k="showFps"></label>
       <button class="btn main" data-back>Done</button></div>`);
@@ -512,8 +512,8 @@ export class Ui {
     writeSave(this.save);
     const { runLog } = game;
     const minutes = `${Math.floor(runLog.seconds / 60)}:${String(Math.floor(runLog.seconds % 60)).padStart(2, '0')}`;
-    const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Caratland is loud again' : `Stopped at stage ${game.stageNumber}`}</h2><p><b>${eraOf(game.stageNumber).album}, ${DIFFICULTIES[game.difficulty].name}.</b> ${pick(victory ? copy.victory : copy.defeat)}</p>
-      <div class="tally"><div><strong>${runLog.kills}</strong>Hush cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>
+    const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Caratland is loud again' : `Out at stage ${game.stageNumber}`}</h2><p><b>${eraOf(game.stageNumber).album}, ${DIFFICULTIES[game.difficulty].name}.</b> ${pick(victory ? copy.victory : copy.defeat)}</p>
+      <div class="tally"><div><strong>${runLog.kills}</strong>Monsters cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>
       <div class="row"><button class="btn main" data-again>Run again</button><button class="btn quiet" data-home>Change character</button></div></div>`);
     node.querySelector('[data-again]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
     node.querySelector('[data-home]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onQuit(); }, { once: true });

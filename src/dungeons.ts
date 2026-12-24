@@ -20,19 +20,19 @@ const dungeon = (name: string, rule: string, prize: string, color: number, look:
 });
 
 export const DUNGEONS: Record<DungeonId, Dungeon> = {
-  manor: dungeon('The Tag: Lights Out', 'It is dark. Grab a gold key to turn the lights on.', 'A rare card', 0xb48cff,
+  manor: dungeon('The Tag: Lights Out', 'Pitch black in here. Grab a gold key to turn the lights on.', 'A rare card', 0xb48cff,
     [0x4a3a6c, 0x6f4f94, 0xd8a24c, 0xb48cff, 0x1c1638, 0x2c2450, 0x54467c, 0x3a2e60], [12.5, 8.5], { gloom: 1, rocks: 4, elite: true, crew: { hushling: 2.4, lantern: 1.6, moth: 0.2 }, remix: 'Lights out, and a second big monster is hiding.' }),
   mine: dungeon('17 Carat Mine', 'Smash the crystals. Stay off the rails when the cart comes.', 'A pile of crystals', 0x6fd8ff,
     [0x7a5c6c, 0x9c7a84, 0x7fdcff, 0xc89a6a, 0x3a2c44, 0x5c4660, 0x8a7084, 0x64506a], [14.5, 9], { gloom: 0.22, rocks: 2, crew: { muffler: 2, feedback: 1.5 }, remix: 'The cart comes back the other way. Smash crystals between runs.' }),
   rink: dungeon('Frozen Rink', 'Everyone slides. Knock monsters into the walls.', 'Four cards to pick from', 0x8fe4ff,
     [0x5c9cd8, 0x9cd0f0, 0x2f62b8, 0xf2fbff, 0x4a80cc, 0xa8d4f4, 0xffffff, 0xb8d4f4], [14.5, 9.5], { rocks: 3, crew: { hushling: 1.8, echo: 1.6, static: 1.3 }, remix: 'Everyone slides, and the arrows fling you across the ice.' }),
-  camp: dungeon('TTT Camp', 'Stand by the fire to heal. Clear monsters to feed it.', 'A quarter of your health', 0xffa050,
+  camp: dungeon('TTT Camp', 'Stand by the fire to heal. Clear monsters to feed it.', 'Heal a quarter of your health', 0xffa050,
     [0x3f6a54, 0x5c8a5e, 0xffb45c, 0xc8925c, 0x223a5c, 0x34566c, 0x5c8088, 0x40647c], [13, 9], { gloom: 0.5, rocks: 3, crew: { moth: 2.6, hushling: 1.4 }, remix: 'Rain keeps dousing the fire. Clear monsters to save it.' }),
-  circuit: dungeon('EGO Lab', 'Glowing panels are about to shock everyone on them.', 'A full ultimate', 0xffe14d,
+  circuit: dungeon('EGO Lab', 'Step off glowing floor panels before they shock everyone.', 'A full ultimate', 0xffe14d,
     [0x1f4e54, 0x32726f, 0xffe14d, 0xf2c53c, 0x173c48, 0x34666c, 0x70a8a4, 0x4c8084], [13.5, 9], { rocks: 2, crew: { static: 2.6, feedback: 1.6 }, remix: 'The shock rolls across the room, one row at a time.' }),
   greenhouse: dungeon('Greenhouse Bets', 'Pop two seed pods in a row to win the bet.', '+10 maximum health', 0x7ce87c,
     [0x5a9a5c, 0x9ccc78, 0xff9fc8, 0xf4ffe0, 0x5fb48c, 0xbce8c0, 0xf4fff0, 0xb4e0b4], [13.5, 9.5], { rocks: 3, crowd: 1.3, crew: { moth: 1.8, echo: 1.6 }, remix: 'One seed pod sets off the next. Start a chain.' }),
-  bunker: dungeon('Soundcheck', 'Speakers throw everyone. Hit one to aim the blast at them.', '+5% damage for this run', 0xff7a9c,
+  bunker: dungeon('Soundcheck', 'Speakers knock everyone back. Hit one to blast the monsters instead.', '+5% damage for this run', 0xff7a9c,
     [0x553650, 0x7a5074, 0xf7a8b4, 0x92a8f0, 0x3a2040, 0x64406a, 0xb084ac, 0x8a6088], [13, 9.5], { rocks: 0, from: 3, crew: { muffler: 2.4, static: 1.6 }, remix: 'Hit one speaker and another one answers.' }),
   escape: dungeon('The Escape Room', 'Clear the room before the clock runs out.', 'Two cards if you make it', 0xff5a5a,
     [0x8c4a48, 0xe8c890, 0xf3bd4a, 0xf0c868, 0x4a2c3c, 0x7c4c50, 0xc08c80, 0x945c60], [11.5, 8.5], { rocks: 3, from: 3, crew: { hushling: 1.6, feedback: 1.6, muffler: 0.5 }, remix: 'A short clock. Every monster you clear adds a second.' }),
@@ -46,9 +46,9 @@ export const DUNGEONS: Record<DungeonId, Dungeon> = {
     [0x26463e, 0x3a6a5c, 0xf2c14e, 0xe8b04c, 0x1c2b38, 0x34545c, 0x7494a0, 0x4c6878], [13, 9], { gloom: 0.4, rocks: 4, from: 3, crew: { lantern: 1.8, hushling: 1.8, feedback: 1.4 }, remix: 'Two monsters are in on it. Find both.' }),
   insomnia: dungeon('Insomnia-Zero', 'Attack in short bursts. A calm heart puts monsters to sleep.', 'Block the first hit of every stage', 0x8fc8ff,
     [0x343c6c, 0x505c94, 0x8fd0ff, 0xf7cac9, 0x20244c, 0x404884, 0xa0ace0, 0x7470b4], [12.5, 8.5], { gloom: 0.3, rocks: 3, from: 3, crew: { hushling: 2, lantern: 1.6, moth: 1.4 } }),
-  sync: dungeon('Concert Sync', 'Light all six light sticks at once. Monsters put them out.', 'Ultimate fills 15% faster', 0xffa8c4,
+  sync: dungeon('Concert Sync', 'Hit all six light sticks to light them. Monsters put them out.', 'Ultimate fills 15% faster', 0xffa8c4,
     [0x2a3458, 0x42527e, 0xf7cac9, 0x91a8f0, 0x2e4680, 0x6480c0, 0xf2e6f2, 0xc8b0d4], [14.5, 9.5], { gloom: 0.3, rocks: 0, crew: { static: 1.8, feedback: 1.8, lantern: 1.3 } }),
-  debate: dungeon('Debate Night', 'Stand on a side to win it. The other half gets the gavel.', '8% faster on your feet', 0xffa04c,
+  debate: dungeon('Debate Night', 'Stand on a side to pass its rule. The other side gets the gavel.', '8% faster on your feet', 0xffa04c,
     [0x6a4438, 0x94685a, 0xffb74d, 0xf0c890, 0x3d3354, 0x6c5478, 0xd8c0d0, 0xa884a0], [13.5, 9], { rocks: 0, crew: { muffler: 1.6, echo: 1.6, static: 1.5 } }),
 };
 export const FIGHTING = DUNGEON_IDS.filter((id) => id !== 'market');

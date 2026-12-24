@@ -24,12 +24,12 @@ const MAX_ENCORES = 2;
 const LAW_SPAN = 9;
 const UNITS = [
   { sign: 'Hip-Hop: hit harder', color: 0xffc94a },
-  { sign: 'Vocal: notes help out', color: 0x7fb0ff },
+  { sign: 'Vocal: homing notes', color: 0x7fb0ff },
   { sign: 'Performance: free dashes', color: 0xff8fae },
 ];
 interface Law { text: string; might?: number; heft?: number; feet?: number; pace?: number; mercy?: number; size?: number }
 const LAWS: Law[] = [
-  { text: 'Hits hurt more', might: 1.7 },
+  { text: 'You hit harder', might: 1.7 },
   { text: 'Huge shoves', heft: 3.2, might: 1.15 },
   { text: 'Quick feet', feet: 1.35, might: 1.15 },
   { text: 'Slow monsters', pace: 0.55 },

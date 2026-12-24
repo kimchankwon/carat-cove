@@ -277,7 +277,7 @@ export class Delve {
     if (this.id !== 'mafia') return;
     if (!index) {
       const first = (Math.random() * total) | 0;
-      this.culprits = this.remix && total > 2 ? [first, (first + 1 + ((Math.random() * (total - 1)) | 0)) % total] : [first];
+      this.culprits = this.suspects.size ? [] : this.remix && total > 2 ? [first, (first + 1 + ((Math.random() * (total - 1)) | 0)) % total] : [first];
     }
     if (!this.culprits.includes(index)) return;
     foe.maxHp *= 1.3;

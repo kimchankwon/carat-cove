@@ -109,7 +109,7 @@ function animateLineup(dt: number, time: number) {
     game.world.shadow(spot.position.x, spot.position.z, 0.95, hop * 2);
     if (picked) game.fx.holdLight(spot.position.x, 1, spot.position.z + 0.6, 4, HEROES[index].color, 0.7);
   });
-  const spanX = (portrait ? 11.2 : 26) / Math.max(0.5, stage.camera.aspect);
+  const spanX = (portrait ? 12.8 : 26) / Math.max(0.5, stage.camera.aspect);
   stage.focus.x = damp(stage.focus.x, wide || portrait ? 0 : 2.5, 5, dt);
   stage.focus.y = damp(stage.focus.y, wide ? 1.7 : portrait ? 0.1 : 1.25, 5, dt);
   stage.focus.z = damp(stage.focus.z, wide ? 0 : 1.4, 5, dt);

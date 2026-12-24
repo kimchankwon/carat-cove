@@ -51,7 +51,7 @@ void main(){
   color = mix(color, vec3(dot(color, vec3(0.3, 0.55, 0.15))) * vec3(0.72, 0.74, 0.95), uDrain);
   float peak = max(color.r, max(color.g, color.b));
   float held = peak < 0.8 ? peak : 0.8 + 0.2 * (1.0 - exp(-(peak - 0.8) * 1.7));
-  color = mix(color * (held / max(peak, 0.001)), vec3(held), smoothstep(1.5, 4.5, peak) * 0.75);
+  color = mix(color * (held / max(peak, 0.001)), vec3(held), smoothstep(2.5, 7.0, peak) * 0.4);
   gl_FragColor = vec4(color, 1.0);
 }`;
 
@@ -99,7 +99,7 @@ export class Stage {
   private downPass = new ScreenPass(downFragment, { uSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 0 } });
   private upPass = new ScreenPass(upFragment, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: new THREE.Vector2() } });
   private finalPass = new ScreenPass(finalFragment, {
-    uSource: { value: null }, uBloom: { value: null }, uBloomPower: { value: 0.34 }, uSplit: { value: 0 }, uHurt: { value: 0 },
+    uSource: { value: null }, uBloom: { value: null }, uBloomPower: { value: 0.28 }, uSplit: { value: 0 }, uHurt: { value: 0 },
     uDrain: { value: 0 }, uWarp: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uAspect: { value: 1 },
   });
   private slowScore = 0;

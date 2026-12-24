@@ -103,7 +103,7 @@ export class Ui {
   select() {
     this.screen = 'select';
     this.root.innerHTML = '';
-    const node = this.make(`<div class="layer select"><header><h2>Choose your MINITEEN</h2><button class="btn quiet" data-back>Back</button></header><div class="info"></div><div class="roster">${HEROES.map((hero, i) => `<button data-hero="${i}" style="--c:${hex(hero.color)}" aria-label="${hero.name}"><canvas width="156" height="156"></canvas>${this.save.wins[hero.id] ? ICON.crown : ''}</button>`).join('')}</div></div>`);
+    const node = this.make(`<div class="layer select"><header><h2>Choose your character</h2><button class="btn quiet" data-back>Back</button></header><div class="info"></div><div class="roster">${HEROES.map((hero, i) => `<button data-hero="${i}" style="--c:${hex(hero.color)}" aria-label="${hero.name}"><canvas width="156" height="156"></canvas>${this.save.wins[hero.id] ? ICON.crown : ''}</button>`).join('')}</div></div>`);
     node.querySelector('[data-back]')!.addEventListener('click', () => this.title());
     node.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((button, index) => {
       void loadPlush(HEROES[index].id).then((art) => drawPortrait(button.querySelector('canvas')!, art));
@@ -208,10 +208,13 @@ export class Ui {
       this.tags.forEach((tag) => tag.remove());
       this.tags = game.world.portals.map((portal) => this.make(`<div class="portal-tag" style="--c:${hex(REWARDS[portal.reward].color)}">${REWARDS[portal.reward].name}</div>`, this.hud!));
     });
-    game.world.portals.forEach((portal, i) => {
+    const { portals } = game.world;
+    portals.forEach((portal, i) => {
       const point = this.stage.toScreen(portal.x, 3.5, portal.z);
       const narrow = window.innerWidth <= 760;
-      const x = clamp(point.x * window.innerWidth, 58, window.innerWidth - 58);
+      const fromMiddle = i - (portals.length - 1) / 2;
+      const pushed = fromMiddle * Math.max(0, 134 - this.stage.toScreen(portal.x + 5.2, 3.5, portal.z).x * window.innerWidth + point.x * window.innerWidth);
+      const x = clamp(point.x * window.innerWidth + pushed, 58, window.innerWidth - 58);
       const y = Math.max((1 - point.y) * window.innerHeight, narrow ? 138 : 74);
       this.tags[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     });
@@ -361,7 +364,7 @@ export class Ui {
     const minutes = `${Math.floor(runLog.seconds / 60)}:${String(Math.floor(runLog.seconds % 60)).padStart(2, '0')}`;
     const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Caratland is loud again' : `Stopped at stage ${game.stageNumber}`}</h2><p>${pick(victory ? copy.victory : copy.defeat)}</p>
       <div class="tally"><div><strong>${runLog.kills}</strong>Hush cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>
-      <div class="row"><button class="btn main" data-again>Run again</button><button class="btn quiet" data-home>Change MINITEEN</button></div></div>`);
+      <div class="row"><button class="btn main" data-again>Run again</button><button class="btn quiet" data-home>Change character</button></div></div>`);
     node.querySelector('[data-again]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
     node.querySelector('[data-home]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onQuit(); }, { once: true });
   }

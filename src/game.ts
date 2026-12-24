@@ -935,11 +935,13 @@ export class Game {
     let z = player.z;
     if (this.boss?.alive) { x = x * 0.68 + this.boss.x * 0.32; z = z * 0.68 + this.boss.z * 0.32; }
     else if (this.input.device === 'mouse' && this.controllable) { x += Math.cos(player.aim) * 0.9; z += Math.sin(player.aim) * 0.7; }
+    const lead = world.portals.length ? 3.6 : 0;
+    const nearest = world.portals.length ? 3 : 5;
     const roomX = Math.max(0, world.halfX - 7 * stage.camera.aspect * 0.8);
     stage.focus.x = damp(stage.focus.x, clamp(x, -roomX, roomX), 6, dt);
-    stage.focus.z = damp(stage.focus.z, clamp(z, -world.halfZ + 5, world.halfZ - 3.4), 6, dt);
+    stage.focus.z = damp(stage.focus.z, clamp(z - lead, -world.halfZ + nearest, world.halfZ - 3.4), 6, dt);
     stage.focus.y = damp(stage.focus.y, 0.8, 6, dt);
-    const zoom = this.phase === 'over' ? 0.62 : this.phase === 'victory' ? 0.6 : this.boss?.alive ? 1.14 : player.giant > 0 ? 1.12 : this.phase === 'cleared' ? 0.9 : 1;
+    const zoom = this.phase === 'over' ? 0.62 : this.phase === 'victory' ? 0.6 : this.boss?.alive ? 1.14 : player.giant > 0 ? 1.12 : world.portals.length ? 1.08 : this.phase === 'cleared' ? 0.9 : 1;
     stage.zoom = damp(stage.zoom, zoom, 2.6, dt);
     stage.pitch = damp(stage.pitch, this.phase === 'victory' ? 0.42 : 0.86, 3, dt);
     stage.distance = damp(stage.distance, 21, 3, dt);

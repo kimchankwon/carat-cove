@@ -104,7 +104,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .bossbar .now { background: linear-gradient(90deg, #b48bff, #ff6da6); }
 .shout { position: absolute; left: 0; right: 0; top: 14%; text-align: center; animation: shout 1.8s cubic-bezier(.2, 1.2, .3, 1) both; }
 .shout.long { animation-duration: 5s; }
-.shout.boss { top: 112px; }
+.shout.boss { top: auto; bottom: 21%; }
+.hud:has(.bossbar:not([hidden])) .route { visibility: hidden; }
 .shout.boss p { font-size: 20px; margin: 0; }
 .shout h2 { font-size: clamp(34px, 4.8vw, 64px); line-height: 1.02; color: #fff; text-shadow: 0 4px 0 var(--rose-deep), 0 12px 34px rgba(20, 8, 60, .6); }
 .shout p { font-size: clamp(15px, 2vw, 21px); font-weight: 700; margin-top: 10px; text-shadow: 0 2px 8px rgba(20, 8, 60, .9); }
@@ -186,8 +187,8 @@ body.touch .slot[data-r=ultimate] { right: calc(28px + env(safe-area-inset-right
   .info h3 { font-size: 27px; margin: 5px 0 0; } .info .style, .bars { display: none; } .move { padding: 5px 0; } .move strong { font-size: 17px; } .info .btn { margin-top: 8px; }
   .select { padding-bottom: calc(66px + env(safe-area-inset-bottom)); } .roster { grid-row: 4; gap: 5px; } .roster button { width: 44px; border-radius: 13px; padding: 2px; }
   .route { top: calc(100px + env(safe-area-inset-top)); left: 20px; translate: none; gap: 4px; } .route i { width: 7px; height: 7px; } .route i.boss { width: 10px; height: 10px; }
-  .shout.boss { top: 176px; }
-  .bossbar { top: 124px; width: calc(100% - 40px); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; } .row .btn { padding: 12px 8px; font-size: 18px; } .row .btn:nth-child(3):last-child { grid-column: 1 / -1; }
+  .bossbar { top: 124px; width: calc(100% - 40px); } .shout.boss { bottom: 44%; }
   .cards { gap: 10px; flex-direction: column; width: 100%; max-width: 400px; } .card { width: 100%; min-height: 0; padding: 13px 16px; display: grid; grid-template-columns: 46px 1fr; gap: 2px 13px; } .card .gem { width: 44px; height: 44px; grid-row: 1 / 4; align-self: center; } .card h3 { font-size: 21px; margin: 0; } .card p { font-size: 14.5px; }
   .modal { gap: 14px; justify-content: safe center; } .sheet { padding: 20px; } .sheet label { grid-template-columns: 96px 1fr; }
   .cutin canvas { width: 150px; height: 150px; left: 0; top: 60%; margin-top: -96px; } .cutin .band { height: 76px; top: 60%; margin-top: -38px; } .cutin h2 { top: 60%; margin-top: -26px; }
@@ -198,6 +199,7 @@ body.touch .slot[data-r=ultimate] { right: calc(28px + env(safe-area-inset-right
   .info { padding: 12px 16px; } .info h3 { font-size: 24px; margin: 3px 0; } .info .style, .bars { display: none; } .move { padding: 4px 0; } .move span { font-size: 13px; } .info .btn { margin-top: 6px; padding: 8px; }
   .roster { flex-wrap: nowrap; } .roster button { width: 36px; border-radius: 11px; } .select { gap: 6px; } .select header h2 { font-size: 22px; } .select header .btn { padding: 7px 18px; font-size: 16px; }
   .logo h1 { font-size: 74px; } .cards { flex-direction: row; flex-wrap: nowrap; max-width: none; } .card { display: flex; min-height: 0; width: 214px; padding: 12px 15px; } .card .gem { width: 34px; height: 34px; } .modal { gap: 10px; }
-  .bossbar { top: 44px; } .shout.boss { top: 92px; } .hud .face { width: 52px; height: 52px; }
+  .bossbar { top: 12px; width: min(38vw, 420px); } .bossbar h3 { font-size: 16px; } .hud .face { width: 52px; height: 52px; } .purse { margin-left: 14px; } .shout.boss { bottom: 11%; }
+  .select header { justify-content: flex-start; gap: 16px; } .select header, .roster { grid-column: 1; } .info { grid-row: 1 / 4; } .roster { flex-wrap: wrap; justify-content: flex-start; max-width: 320px; gap: 5px; } .roster button { width: 38px; }
 }
 @media (prefers-reduced-motion: reduce) { .logo h1 span { animation: none; } }

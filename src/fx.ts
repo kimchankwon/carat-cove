@@ -94,13 +94,15 @@ void main(){
     if (r > 1.0) discard;
     float fill = step(r, uAge);
     float pulse = 0.55 + 0.45 * sin(uTime * 26.0) * uAge;
-    a = smoothstep(0.05, 0.0, abs(r - 0.96)) * 1.1 + fill * (0.16 + 0.22 * r) * pulse + smoothstep(0.05, 0.0, abs(r - uAge)) * 0.5;
+    a = smoothstep(0.08, 0.0, abs(r - 0.95)) * 1.1 + fill * (0.28 + 0.28 * r) * pulse + smoothstep(0.05, 0.0, abs(r - uAge)) * 0.5;
+    color = mix(color, vec3(1.0), smoothstep(0.035, 0.0, abs(r - 0.95)) * 0.7);
   } else if (uMode < 3.5) {
     vec2 q = abs(vUv);
     float edge = smoothstep(0.88, 1.0, q.y);
     float fill = step(vUv.x * 0.5 + 0.5, uAge);
     float chevron = step(0.55, fract(vWorld.x * 0.0 + vUv.x * 6.0 - uTime * 2.5 - q.y * 0.6));
-    a = edge * 0.9 + fill * 0.22 + chevron * 0.12;
+    a = edge * 0.9 + fill * 0.36 + chevron * 0.16;
+    color = mix(color, vec3(1.0), smoothstep(0.95, 1.0, q.y) * 0.6);
   } else if (uMode < 4.5) {
     if (r > 1.0) discard;
     float ang = atan(vUv.y, vUv.x);
@@ -159,6 +161,7 @@ export class Fx {
   private color = new Float32Array(MAX_SPRITES * 4);
   private shape = new Float32Array(MAX_SPRITES * 4);
   private spriteCount = 0;
+  private labelLane = 0;
   private spriteGeometry: THREE.InstancedBufferGeometry;
   private particle = new Float32Array(MAX_PARTICLES * 18);
   private particleCount = 0;
@@ -387,7 +390,8 @@ export class Fx {
 
   label(text: string, x: number, y: number, z: number, color: number, size = 0.5) {
     if (this.labels.length > 60) this.labels.shift();
-    this.labels.push({ text, x: x + rand(-0.3, 0.3), y, z, vy: 4.2, vx: rand(-1.2, 1.2), life: 0.75, span: 0.75, size, color: tone(color) });
+    const lane = (this.labelLane = (this.labelLane + 1) % 5) - 2;
+    this.labels.push({ text, x: x + lane * 0.6, y: y + (lane + 2) * 0.28, z, vy: 4.2, vx: lane * 1.2, life: size > 0.7 ? 0.8 : 0.55, span: size > 0.7 ? 0.8 : 0.55, size, color: tone(color) });
   }
 
   update(dt: number) {

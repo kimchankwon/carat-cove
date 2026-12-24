@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import type { MonsterId } from './monsterTypes';
 import { forms, Sculpt } from './sculpt';
 
-export const DUNGEON_IDS = ['manor', 'mine', 'rink', 'camp', 'circuit', 'greenhouse', 'bunker', 'escape', 'market'] as const;
+export const DUNGEON_IDS = ['manor', 'mine', 'rink', 'camp', 'circuit', 'greenhouse', 'bunker', 'escape', 'market', 'encore', 'units', 'mafia', 'insomnia', 'sync', 'debate'] as const;
 export type DungeonId = (typeof DUNGEON_IDS)[number];
 export type GateId = DungeonId | 'boss';
 
 export interface Dungeon {
-  name: string; rule: string; prize: string; color: number;
+  name: string; rule: string; prize: string; color: number; remix?: string;
   base: number; tile: number; accent: number; edge: number; sky: number; haze: number; cloud: number; blush: number;
   gloom: number; room: [number, number]; from: number; rocks: number; crowd: number; elite: boolean;
   crew: Partial<Record<MonsterId, number>>;
@@ -20,30 +20,43 @@ const dungeon = (name: string, rule: string, prize: string, color: number, look:
 });
 
 export const DUNGEONS: Record<DungeonId, Dungeon> = {
-  manor: dungeon('Lights Out Manor', 'You only see what is close. Watch for the outlines.', 'A rare card', 0xb48cff,
-    [0x4a3a6c, 0x6f4f94, 0xd8a24c, 0xb48cff, 0x1c1638, 0x2c2450, 0x54467c, 0x3a2e60], [12.5, 8.5], { gloom: 1, rocks: 4, elite: true, crew: { hushling: 2.4, lantern: 1.6, moth: 0.2 } }),
-  mine: dungeon('Diamond Mine', 'Smash the crystals. Stay off the rails when the cart comes.', 'A pile of crystals', 0x6fd8ff,
-    [0x6a5264, 0x8a6a74, 0x7fdcff, 0xc89a6a, 0x3a2c44, 0x5c4660, 0x8a7084, 0x64506a], [14.5, 9], { gloom: 0.32, rocks: 2, crew: { muffler: 2, feedback: 1.5 } }),
+  manor: dungeon('The Tag: Lights Out', 'It is dark. Grab a gold key to turn the lights on.', 'A rare card', 0xb48cff,
+    [0x4a3a6c, 0x6f4f94, 0xd8a24c, 0xb48cff, 0x1c1638, 0x2c2450, 0x54467c, 0x3a2e60], [12.5, 8.5], { gloom: 1, rocks: 4, elite: true, crew: { hushling: 2.4, lantern: 1.6, moth: 0.2 }, remix: 'Lights out, and a second big monster is hiding.' }),
+  mine: dungeon('17 Carat Mine', 'Smash the crystals. Stay off the rails when the cart comes.', 'A pile of crystals', 0x6fd8ff,
+    [0x6a5264, 0x8a6a74, 0x7fdcff, 0xc89a6a, 0x3a2c44, 0x5c4660, 0x8a7084, 0x64506a], [14.5, 9], { gloom: 0.32, rocks: 2, crew: { muffler: 2, feedback: 1.5 }, remix: 'The cart comes back the other way. Smash crystals between runs.' }),
   rink: dungeon('Frozen Rink', 'Everyone slides. Knock monsters into the walls.', 'Four cards to pick from', 0x8fe4ff,
-    [0xa8d8f4, 0xe8f8ff, 0x5f9ce4, 0xffffff, 0x5a94d8, 0xc0e4fa, 0xffffff, 0xc4dcf8], [14.5, 9.5], { rocks: 3, crew: { hushling: 1.8, echo: 1.6, static: 1.3 } }),
-  camp: dungeon('Midnight Camp', 'Stand by the fire to heal. Clear monsters to feed it.', 'A quarter of your health', 0xffa050,
-    [0x3f6a54, 0x5c8a5e, 0xffb45c, 0xc8925c, 0x223a5c, 0x34566c, 0x5c8088, 0x40647c], [13, 9], { gloom: 0.5, rocks: 0, crew: { moth: 2.6, hushling: 1.4 } }),
-  circuit: dungeon('Blown Fuse', 'Glowing panels are about to shock everyone on them.', 'A full ultimate', 0xffe14d,
-    [0x3c4660, 0x55617e, 0xffe14d, 0xf2c53c, 0x2a3450, 0x4a5878, 0x7c8aa8, 0x5a6888], [13.5, 9], { rocks: 2, crew: { static: 2.6, feedback: 1.6 } }),
-  greenhouse: dungeon('Wild Greenhouse', 'Hit the seed pods to blow up a bigger crowd.', '+10 maximum health', 0x7ce87c,
-    [0x5a9a5c, 0x9ccc78, 0xff9fc8, 0xf4ffe0, 0x5fb48c, 0xbce8c0, 0xf4fff0, 0xb4e0b4], [13.5, 9.5], { rocks: 3, crowd: 1.3, crew: { moth: 1.8, echo: 1.6 } }),
-  bunker: dungeon('Bass Bunker', 'Speakers throw everyone. Hit one to aim the blast at them.', '+5% damage for this run', 0xff7a9c,
-    [0x4c3c5c, 0x6c5480, 0xff6f94, 0xff7a9c, 0x2c2440, 0x54406c, 0x846c98, 0x60507c], [13, 9.5], { rocks: 0, from: 3, crew: { muffler: 2.4, static: 1.6 } }),
+    [0x5c9cd8, 0x9cd0f0, 0x2f62b8, 0xf2fbff, 0x4a80cc, 0xa8d4f4, 0xffffff, 0xb8d4f4], [14.5, 9.5], { rocks: 3, crew: { hushling: 1.8, echo: 1.6, static: 1.3 }, remix: 'Everyone slides, and the arrows fling you across the ice.' }),
+  camp: dungeon('TTT Camp', 'Stand by the fire to heal. Clear monsters to feed it.', 'A quarter of your health', 0xffa050,
+    [0x3f6a54, 0x5c8a5e, 0xffb45c, 0xc8925c, 0x223a5c, 0x34566c, 0x5c8088, 0x40647c], [13, 9], { gloom: 0.5, rocks: 3, crew: { moth: 2.6, hushling: 1.4 }, remix: 'Rain keeps dousing the fire. Clear monsters to save it.' }),
+  circuit: dungeon('EGO Lab', 'Glowing panels are about to shock everyone on them.', 'A full ultimate', 0xffe14d,
+    [0x3c4660, 0x55617e, 0xffe14d, 0xf2c53c, 0x2a3450, 0x4a5878, 0x7c8aa8, 0x5a6888], [13.5, 9], { rocks: 2, crew: { static: 2.6, feedback: 1.6 }, remix: 'The shock rolls across the room, one row at a time.' }),
+  greenhouse: dungeon('Greenhouse Bets', 'Pop two seed pods in a row to win the bet.', '+10 maximum health', 0x7ce87c,
+    [0x5a9a5c, 0x9ccc78, 0xff9fc8, 0xf4ffe0, 0x5fb48c, 0xbce8c0, 0xf4fff0, 0xb4e0b4], [13.5, 9.5], { rocks: 3, crowd: 1.3, crew: { moth: 1.8, echo: 1.6 }, remix: 'One seed pod sets off the next. Start a chain.' }),
+  bunker: dungeon('Soundcheck', 'Speakers throw everyone. Hit one to aim the blast at them.', '+5% damage for this run', 0xff7a9c,
+    [0x3e4270, 0x5a6296, 0xf7a8b4, 0x92a8f0, 0x2a2c54, 0x4e5488, 0x8c90c0, 0x6c6ca4], [13, 9.5], { rocks: 0, from: 3, crew: { muffler: 2.4, static: 1.6 }, remix: 'Hit one speaker and another one answers.' }),
   escape: dungeon('The Escape Room', 'Clear the room before the clock runs out.', 'Two cards if you make it', 0xff5a5a,
-    [0x8c4a48, 0xe8c890, 0xf3bd4a, 0xf0c868, 0x4a2c3c, 0x7c4c50, 0xc08c80, 0x945c60], [11.5, 8.5], { rocks: 3, from: 3, crew: { hushling: 1.6, feedback: 1.6, muffler: 0.5 } }),
-  market: dungeon('Night Market', 'No monsters. Spend your crystals.', 'Cards and healing for sale', 0xffb45a,
+    [0x8c4a48, 0xe8c890, 0xf3bd4a, 0xf0c868, 0x4a2c3c, 0x7c4c50, 0xc08c80, 0x945c60], [11.5, 8.5], { rocks: 3, from: 3, crew: { hushling: 1.6, feedback: 1.6, muffler: 0.5 }, remix: 'A short clock. Every monster you clear adds a second.' }),
+  market: dungeon('Carat Zone', 'No monsters. Spend your crystals.', 'Cards and healing for sale', 0xffb45a,
     [0x8c5c70, 0xc88c84, 0xffc860, 0xffb45a, 0x3c2c5c, 0x6c4c74, 0xb07c98, 0x845c84], [11.5, 7.5], { gloom: 0.25, rocks: 4 }),
+  encore: dungeon('Endless Encore', 'Stand on the star for an encore, or leave while you can.', 'One more card per encore', 0xffd447,
+    [0x342c62, 0x54428c, 0xffd447, 0xff9fbc, 0x3a4688, 0x7a70c0, 0xffebf2, 0xd8a8c8], [14, 9.5], { rocks: 2, crowd: 0.8, from: 4, crew: { echo: 1.8, moth: 1.6, feedback: 1.4 } }),
+  units: dungeon('Unit Reverse', 'Fight in the lit circle to borrow that unit\'s strength.', 'One of your cards gets stronger', 0x8fb4ff,
+    [0x3c4a72, 0x566a9c, 0xf7cac9, 0x91a8d0, 0x5e90d8, 0xa8ccf4, 0xffffff, 0xe4c4dc], [14, 9.5], { rocks: 0, from: 3, crew: { muffler: 1.6, static: 1.6, echo: 1.5 }, remix: 'The lit circle moves twice as often. Keep up.' }),
+  mafia: dungeon('Don\'t Lie', 'One monster keeps flashing gold. Clear it and the rest give up.', 'Double crystals for two rooms', 0x5cd8a4,
+    [0x26463e, 0x3a6a5c, 0xf2c14e, 0xe8b04c, 0x1c2b38, 0x34545c, 0x7494a0, 0x4c6878], [13, 9], { gloom: 0.4, rocks: 4, from: 3, crew: { lantern: 1.8, hushling: 1.8, feedback: 1.4 }, remix: 'Two monsters are in on it. Find both.' }),
+  insomnia: dungeon('Insomnia-Zero', 'Attack in short bursts. A calm heart puts monsters to sleep.', 'Block the first hit of every stage', 0x8fc8ff,
+    [0x343c6c, 0x505c94, 0x8fd0ff, 0xf7cac9, 0x20244c, 0x404884, 0xa0ace0, 0x7470b4], [12.5, 8.5], { gloom: 0.3, rocks: 3, from: 3, crew: { hushling: 2, lantern: 1.6, moth: 1.4 } }),
+  sync: dungeon('Concert Sync', 'Light all six light sticks at once. Monsters put them out.', 'Ultimate fills 15% faster', 0xffa8c4,
+    [0x2a3458, 0x42527e, 0xf7cac9, 0x91a8f0, 0x2e4680, 0x6480c0, 0xf2e6f2, 0xc8b0d4], [14.5, 9.5], { gloom: 0.3, rocks: 0, crew: { static: 1.8, feedback: 1.8, lantern: 1.3 } }),
+  debate: dungeon('Debate Night', 'Stand on a side to win it. The other half gets the gavel.', '8% faster on your feet', 0xffa04c,
+    [0x6a4438, 0x94685a, 0xffb74d, 0xf0c890, 0x3d3354, 0x6c5478, 0xd8c0d0, 0xa884a0], [13.5, 9], { rocks: 0, crew: { muffler: 1.6, echo: 1.6, static: 1.5 } }),
 };
 export const FIGHTING = DUNGEON_IDS.filter((id) => id !== 'market');
 export const gateColor = (gate: GateId) => (gate === 'boss' ? 0xff3b6b : DUNGEONS[gate].color);
 
 type Draw = (s: Sculpt) => void;
 type Spot = [number, number, number];
+const TURN = Math.PI * 2;
 const box = (s: Sculpt, color: number, at: Spot, scale: Spot, turn: Spot = [0, 0, 0], topColor = color, glow = 0) => s.add(forms.cube, { color, topColor, at, scale, turn, glow });
 const ball = (s: Sculpt, color: number, at: Spot, scale: number | Spot, topColor = color, glow = 0) => s.add(forms.ball, { color, topColor, at, scale, glow });
 const pole = (s: Sculpt, color: number, at: Spot, radius: number, tall: number, turn: Spot = [0, 0, 0], topColor = color, glow = 0) => s.add(forms.tube, { color, topColor, at, scale: [radius, tall, radius], turn, glow });
@@ -74,6 +87,37 @@ const dial = (s: Sculpt, at: Spot, size: number) => {
   s.add(forms.tube, { color: 0xfffaf0, at: [at[0], at[1], at[2] + 0.06], scale: [size * 0.84, 0.24, size * 0.84], turn: [Math.PI / 2, 0, 0], glow: 0.3 });
   box(s, 0x2a2233, [at[0], at[1] + size * 0.26, at[2] + 0.2], [size * 0.1, size * 0.56, 0.05]);
   box(s, 0xe03c44, [at[0] + size * 0.2, at[1], at[2] + 0.21], [size * 0.46, size * 0.09, 0.05]);
+};
+
+const lamp = (s: Sculpt, at: Spot, size: number, color: number, tilt = 0) => {
+  s.add(new THREE.CylinderGeometry(0.34, 0.6, 1, 12), { color: 0x2c3150, topColor: 0x6c78a8, at, scale: size, turn: [0.5, 0, tilt] });
+  ball(s, color, [at[0] + Math.sin(tilt) * size * 0.5, at[1] - size * 0.44, at[2] + size * 0.12], [size * 0.5, size * 0.2, size * 0.5], 0xffffff, 0.95);
+};
+const bong = (s: Sculpt, x: number, z: number, size: number, dome: number, lit: number, body = 0xf8f4fb) => {
+  pole(s, body, [x, size * 0.75, z], size * 0.2, size * 1.5, [0, 0, 0], 0xffffff);
+  pole(s, 0xf7a8b4, [x, size * 0.5, z], size * 0.215, size * 0.14);
+  s.add(new THREE.CylinderGeometry(0.44, 0.2, 0.34, 14), { color: 0xe4e0f0, topColor: 0xffffff, at: [x, size * 1.66, z], scale: size });
+  s.add(new THREE.IcosahedronGeometry(0.62, 1), { color: dome, topColor: lit ? 0xffffff : 0xc8cce0, at: [x, size * 2.2, z], scale: size, glow: lit });
+  s.add(forms.gem, { color: 0xffffff, topColor: dome, at: [x, size * 2.98, z], scale: [size * 0.16, size * 0.22, size * 0.16], glow: lit });
+};
+const pillow = (s: Sculpt, at: Spot, size: number, color: number, tilt = 0) => {
+  s.add(forms.ball, { color, topColor: 0xffffff, at, scale: [size, size * 0.42, size * 0.7], turn: [0, 0, tilt] });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) ball(s, color, [at[0] + x * size * 0.72 * Math.cos(tilt), at[1] + x * size * 0.72 * Math.sin(tilt), at[2] + z * size * 0.44], size * 0.24, 0xffffff);
+};
+const playingCard = (s: Sculpt, at: Spot, size: number, tilt: number, suit: number) => {
+  box(s, 0xfffaf0, at, [size, size * 1.5, 0.12], [0, 0, tilt], 0xffffff);
+  s.add(forms.gem, { color: suit, at: [at[0], at[1], at[2] + 0.08], scale: [size * 0.24, size * 0.36, 0.08], turn: [0, 0, tilt], glow: 0.35 });
+};
+const gavel = (s: Sculpt, at: Spot, size: number, tilt: number) => {
+  pole(s, 0xb87840, at, size * 0.09, size * 1.7, [0, 0, tilt], 0xf0b878);
+  const x = at[0] - Math.sin(tilt) * size * 0.85;
+  const y = at[1] + Math.cos(tilt) * size * 0.85;
+  pole(s, 0x8a4c2c, [x, y, at[2]], size * 0.3, size * 0.95, [0, 0, tilt + Math.PI / 2], 0xd08850);
+  for (const side of [-1, 1]) pole(s, 0xf3bd4a, [x + Math.cos(tilt) * side * size * 0.36, y + Math.sin(tilt) * side * size * 0.36, at[2]], size * 0.33, size * 0.13, [0, 0, tilt + Math.PI / 2], 0xfff0b0);
+};
+const curtain = (s: Sculpt, x: number, tall: number, wide: number, z = 0) => {
+  const folds = Math.round(wide / 0.32);
+  for (let i = 0; i < folds; i++) pole(s, i % 2 ? 0xb02c50 : 0xd84468, [x + (i - (folds - 1) / 2) * 0.32, tall / 2, z + (i % 2) * 0.08], 0.2, tall, [0, 0, 0], i % 2 ? 0xe0587c : 0xff8fa8);
 };
 
 const GATES: Record<GateId, Draw> = {
@@ -144,6 +188,38 @@ const GATES: Record<GateId, Draw> = {
     for (let i = 0; i < 8; i++) ball(s, i % 2 ? 0xfff4e4 : 0xe85c70, [-1.75 + i * 0.5, 2.82, 1.14], [0.25, 0.2, 0.06], undefined, 0.12);
     lampion(s, [0, 4.05, 0.3], 0.46, 0xffb050);
   },
+  encore: (s) => {
+    for (const side of [-1, 1]) curtain(s, side * 1.8, 3.4, 1.1);
+    box(s, 0x54428c, [0, 3.5, 0.1], [5, 0.7, 0.7], [0, 0, 0], 0x8c74d0);
+    for (let i = 0; i < 9; i++) ball(s, 0xffe08a, [(i - 4) * 0.56, 3.5, 0.5], 0.14, 0xffffff, 1);
+    for (let i = 0; i < 5; i++) s.add(forms.gem, { color: 0xffd447, topColor: 0xfff4c0, at: [Math.sin((i / 5) * TURN) * 0.36, 4.5 + Math.cos((i / 5) * TURN) * 0.36, 0.2], scale: [0.2, 0.44, 0.16], turn: [0, 0, -(i / 5) * TURN], glow: 0.7 });
+    for (const side of [-1, 1]) cone(s, 0xffd447, [side * 2.1, 4.2, 0.1], 0.3, 0.8, 0xfff0b0, [0, 0, side * -0.5], 0.3);
+  },
+  units: (s) => {
+    for (const [side, color] of [[-1, 0xffc94a], [1, 0xff8fae]]) { pole(s, 0x3c4a72, [side * 1.65, 1.75, 0], 0.3, 3.5, [0, 0, 0], 0x7c90c4); for (let i = 0; i < 3; i++) pole(s, color, [side * 1.65, 0.6 + i * 1.1, 0], 0.36, 0.26, [0, 0, 0], 0xffffff, 0.4); }
+    box(s, 0x3c4a72, [0, 3.45, 0], [4.2, 0.4, 0.6], [0, 0, 0], 0x7c90c4);
+    lamp(s, [-1.65, 4.25, 0], 1, 0xffc94a, 0.35); lamp(s, [0, 4.45, 0], 1.15, 0x7fb0ff); lamp(s, [1.65, 4.25, 0], 1, 0xff8fae, -0.35);
+  },
+  mafia: (s) => {
+    for (const side of [-1, 1]) { box(s, 0x245c48, [side * 1.65, 1.1, 0], [0.95, 2.2, 0.8], [0, 0, 0], 0x4cb088); box(s, 0xf2c14e, [side * 1.65, 1.1, 0.42], [0.98, 0.16, 0.06], [0, 0, 0], 0xfff0b0, 0.3); box(s, 0xf2c14e, [side * 1.65, 1.35, 0.44], [0.24, 0.3, 0.08], [0, 0, 0], 0xfff0b0, 0.3); playingCard(s, [side * 1.55, 3, 0.1], 0.92, side * -0.32, side > 0 ? 0xe05263 : 0x2c3a52); }
+    pole(s, 0x1c2430, [0, 3.72, 0.1], 1.02, 0.12, [0.16, 0, 0], 0x4c5c74);
+    pole(s, 0x1c2430, [0, 4.1, 0.05], 0.62, 0.72, [0.1, 0, 0], 0x4c5c74);
+    pole(s, 0xf2c14e, [0, 3.88, 0.08], 0.65, 0.16, [0.1, 0, 0], 0xfff0b0, 0.3);
+  },
+  insomnia: (s) => {
+    for (const side of [-1, 1]) for (let i = 0; i < 6; i++) pillow(s, [side * (1.7 + (i % 2) * 0.12), 0.32 + i * 0.55, 0], 0.82, [0x8fb4f0, 0xf7a8c0, 0xb4a4f0][i % 3], side * (i % 2 ? 0.08 : -0.08));
+    s.add(new THREE.TorusGeometry(1, 0.3, 8, 20, Math.PI * 1.25), { color: 0xffd873, topColor: 0xfff6c8, at: [0, 4.1, 0], turn: [0, 0, 2.1], scale: [1, 1, 0.8], glow: 0.65 });
+    for (const [x, y, size] of [[0.3, 4.3, 0.2], [0.8, 4.75, 0.14], [-0.2, 3.75, 0.13]]) ball(s, 0xffffff, [x, y, 0.2], size, 0xdcecff, 0.9);
+  },
+  sync: (s) => {
+    bong(s, -1.75, 0, 1.35, 0xff8fb0, 0.85); bong(s, 1.75, 0, 1.35, 0x7fa4ff, 0.85, 0x2a2c40);
+    for (let i = 0; i < 9; i++) { const a = 0.32 + (i / 8) * (Math.PI - 0.64); ball(s, i < 4 ? 0x9fbcff : i > 4 ? 0xffb0c8 : 0xffffff, [Math.cos(a) * 1.5, 3.1 + Math.sin(a) * 1.5, 0.1], 0.17, 0xffffff, 0.95); }
+  },
+  debate: (s) => {
+    for (const [side, color, top] of [[-1, 0xf0705c, 0xffb4a0], [1, 0x35b0a8, 0x94e8dc]]) { box(s, 0x7c4830, [side * 1.65, 0.7, 0], [1, 1.4, 0.8], [0, 0, 0], 0xc08058); box(s, color, [side * 1.65, 2.2, 0], [0.7, 1.8, 0.6], [0, 0, 0], top); ball(s, color, [side * 1.65, 3.55, 0], 0.48, 0xffffff, 0.6); }
+    box(s, 0x7c4830, [0, 3.1, 0], [2.8, 0.5, 0.7], [0, 0, 0], 0xc08058);
+    gavel(s, [0.24, 4.05, 0.3], 1.05, 0.7); gavel(s, [-0.24, 4.05, 0.12], 1.05, -0.7);
+  },
   boss: (s) => {
     for (const side of [-1, 1]) { box(s, 0x2a1830, [side * 1.75, 1.8, 0], [1, 3.6, 1], [0, 0, 0], 0x6c2c54); for (let i = 0; i < 3; i++) s.add(forms.gem, { color: 0xff3b6b, topColor: 0xffb0c4, at: [side * 1.75, 0.9 + i * 0.95, 0.52], scale: [0.2, 0.32, 0.14], glow: 0.9 }); s.add(forms.spike, { color: 0x4a2040, topColor: 0xff7a9c, at: [side * 1.75, 4.25, 0], scale: [0.55, 1.4, 0.55] }); }
     box(s, 0x2a1830, [0, 3.35, 0], [2.7, 0.7, 0.9], [0, 0, 0], 0x6c2c54);
@@ -171,7 +247,11 @@ const PROPS: Record<DungeonId, Draw> = {
     cone(s, 0xff8c3c, [0, 1.6, 0.72], 0.09, 0.5, 0xffb468, [Math.PI / 2, 0, 0]);
     pole(s, 0x5f7be0, [0, 2.18, 0], 0.46, 0.1); pole(s, 0x5f7be0, [0, 2.4, 0], 0.32, 0.42, [0, 0, 0], 0x9fb4ff);
   },
-  camp: (s) => { pine(s, 0, 0, 1.1); },
+  camp: (s) => {
+    box(s, 0x3f7cc0, [0, 0.42, 0], [1.4, 0.8, 0.9], [0, 0.15, 0], 0x8cc4f4); box(s, 0xf4f0ff, [0, 0.88, 0], [1.48, 0.18, 0.98], [0, 0.15, 0], 0xffffff);
+    pole(s, 0xd8a03c, [-0.28, 1.14, 0.05], 0.36, 0.36, [0, 0, 0], 0xffe08a); ball(s, 0xff7a3c, [-0.28, 1.32, 0.05], [0.3, 0.08, 0.3], 0xffc06c, 0.3);
+    lampion(s, [0.46, 1.26, 0], 0.24, 0xffc860);
+  },
   circuit: (s) => {
     box(s, 0x46527a, [0, 0.75, 0], [1.5, 1.5, 1.1], [0, 0, 0], 0x8494bc);
     for (let i = 0; i < 3; i++) box(s, 0x232a42, [-0.3, 0.45 + i * 0.3, 0.56], [0.72, 0.13, 0.04]);
@@ -197,6 +277,21 @@ const PROPS: Record<DungeonId, Draw> = {
     for (let i = 0; i < 9; i++) ball(s, [0xff8c3c, 0xff5c6c, 0xffd45c][i % 3], [-0.6 + (i % 5) * 0.3, 1.05 + (i > 4 ? 0.16 : 0), -0.2 + (i % 3) * 0.2], 0.2, 0xfff0c0);
     pole(s, 0x8a5038, [0.75, 1.3, -0.3], 0.06, 2.6); lampion(s, [0.75, 2.5, -0.1], 0.3, 0xffa850);
   },
+  encore: (s) => {
+    box(s, 0x54428c, [0, 0.5, 0], [1.5, 1, 1.1], [0, 0.2, 0], 0x8c74d0); box(s, 0xffd447, [0, 1.02, 0], [1.56, 0.1, 1.16], [0, 0.2, 0], 0xfff0b0, 0.2);
+    s.add(forms.gem, { color: 0xffd447, at: [0.1, 0.5, 0.6], scale: [0.26, 0.36, 0.08], turn: [0, 0.2, 0], glow: 0.5 });
+    for (let i = 0; i < 7; i++) ball(s, [0xff8fae, 0x8fb4ff, 0xffe08a][i % 3], [Math.sin(i * 2.1) * 0.5, 1.12 + (i % 2) * 0.12, Math.cos(i * 1.7) * 0.34], 0.17, 0xffffff);
+  },
+  units: (s) => { box(s, 0x3c4a72, [0, 0.4, 0], [1.4, 0.8, 1], [0, 0, 0], 0x7c90c4); lamp(s, [0, 1.35, 0], 1.1, 0xfff0b0); },
+  mafia: (s) => {
+    pole(s, 0x1c3a30, [0, 0.4, 0], 0.3, 0.8, [0, 0, 0], 0x3c6c5c);
+    pole(s, 0x8a5838, [0, 0.86, 0], 1.02, 0.18, [0, 0, 0], 0xd09868); pole(s, 0x2c7c5c, [0, 0.96, 0], 0.88, 0.06, [0, 0, 0], 0x4cb088);
+    for (const [x, z, a] of [[-0.35, 0.2, 0.4], [0.3, 0.3, -0.5], [0.05, -0.35, 1.2]]) box(s, 0xfffaf0, [x, 1.01, z], [0.34, 0.03, 0.48], [0, a, 0], 0xffffff, 0.2);
+    pole(s, 0xf2c14e, [-0.2, 1.05, -0.05], 0.16, 0.14, [0, 0, 0], 0xfff0b0, 0.4);
+  },
+  insomnia: (s) => { pillow(s, [0, 0.36, 0], 1.05, 0x8fb4f0); pillow(s, [0.1, 0.98, 0], 0.9, 0xf7a8c0, 0.1); pillow(s, [-0.05, 1.54, 0], 0.76, 0xb4a4f0, -0.12); },
+  sync: (s) => { bong(s, 0, 0, 1, 0x9fb4e8, 0.3); },
+  debate: (s) => { box(s, 0x7c4830, [0, 0.65, 0], [1.2, 1.3, 0.8], [0, 0, 0], 0xc08058); box(s, 0xf3bd4a, [0, 0.8, 0.42], [0.5, 0.5, 0.05], [0, 0, 0.785], 0xfff0b0, 0.3); pole(s, 0x3c4258, [0, 1.6, 0], 0.05, 0.7); ball(s, 0x3c4258, [0, 2, 0.08], 0.17, 0x8c94ac); },
 };
 
 const WALLS: Record<DungeonId, Draw> = {
@@ -209,9 +304,15 @@ const WALLS: Record<DungeonId, Draw> = {
   bunker: (s) => { speaker(s, [-0.65, 0.75, 0], 1.25); speaker(s, [0.7, 0.75, 0], 1.25, 0x7fd0ff); speaker(s, [0, 2.1, 0], 1.2, 0xffb45c); },
   escape: (s) => { for (let i = 0; i < 4; i++) { box(s, 0x6c4450, [-0.96 + i * 0.64, 1.15, 0], [0.6, 2.3, 0.7], [0, 0, 0], 0xb47c78); box(s, 0xf3bd4a, [-0.78 + i * 0.64, 1.25, 0.37], [0.07, 0.24, 0.05], [0, 0, 0], 0xfff0b0, 0.3); } dial(s, [0, 2.75, 0.1], 0.46); },
   market: (s) => { for (const side of [-1, 1]) pole(s, 0x8a5038, [side * 1.4, 1.4, 0], 0.08, 2.8); for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.62; lampion(s, [x, 2.2 + x * x * 0.24, 0], 0.24, [0xff6f6f, 0xffa850, 0xffd45c][i % 3]); } },
+  encore: (s) => { curtain(s, 0, 2.7, 2.8); box(s, 0xffd447, [0, 2.75, 0.1], [3, 0.24, 0.5], [0, 0, 0], 0xfff0b0, 0.3); for (let i = 0; i < 5; i++) ball(s, 0xffe08a, [(i - 2) * 0.6, 2.75, 0.4], 0.12, 0xffffff, 1); },
+  units: (s) => { for (const side of [-1, 1]) pole(s, 0x7c90c4, [side * 1.3, 1.5, 0], 0.1, 3, [0, 0, 0], 0xc4d0f0); for (const y of [0.9, 2.9]) pole(s, 0x7c90c4, [0, y, 0], 0.09, 2.7, [0, 0, Math.PI / 2], 0xc4d0f0); [0xffc94a, 0x7fb0ff, 0xff8fae].forEach((color, i) => lamp(s, [(i - 1) * 0.86, 2.5, 0.2], 0.62, color)); [0xffc94a, 0x7fb0ff, 0xff8fae].forEach((color, i) => box(s, color, [(i - 1) * 0.8, 0.85, 0], [0.6, 1, 0.3], [0, 0, 0], 0xffffff)); },
+  mafia: (s) => { box(s, 0x245c48, [0, 1.25, 0], [2.6, 2.5, 0.3], [0, 0, 0], 0x3c8c70); for (let i = 0; i < 6; i++) box(s, 0x1c3a30, [0, 0.45 + i * 0.36, 0.17], [2.3, 0.08, 0.06], [0.4, 0, 0], 0x6cc0a0); playingCard(s, [-0.5, 1.4, 0.3], 0.62, 0.2, 0xe05263); playingCard(s, [0.45, 1.3, 0.3], 0.62, -0.24, 0x2c3a52); },
+  insomnia: (s) => { box(s, 0x7c5a70, [0, 0.55, 0], [2.6, 0.5, 1.3], [0, 0, 0], 0xb48ca4); box(s, 0x7c5a70, [-1.25, 1, 0], [0.2, 1.7, 1.3], [0, 0, 0], 0xb48ca4); s.add(forms.ball, { color: 0x5c78c8, topColor: 0xb4ccff, at: [0.25, 0.95, 0], scale: [1.15, 0.4, 0.66] }); pillow(s, [-0.8, 1.05, 0], 0.55, 0xf7cac9); pole(s, 0xe4d8f0, [1.6, 1, 0], 0.06, 2); cone(s, 0xffd48a, [1.6, 2.1, 0], 0.5, 0.6, 0xfff4d0, [0, 0, 0], 0.7); },
+  sync: (s) => { for (let row = 0; row < 3; row++) { box(s, 0x42527e, [0, 0.3 + row * 0.55, -row * 0.5], [3, 0.6, 0.6], [0, 0, 0], 0x7c90c4); for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.58 + (row % 2) * 0.2; pole(s, 0xffffff, [x, 0.85 + row * 0.55, -row * 0.5], 0.05, 0.5); ball(s, (i + row) % 2 ? 0xff9fbc : 0x8fb0ff, [x, 1.2 + row * 0.55, -row * 0.5], 0.19, 0xffffff, 0.9); } } },
+  debate: (s) => { box(s, 0x7c4830, [0, 0.8, 0], [2.8, 1.6, 0.5], [0, 0, 0], 0xc08058); for (const side of [-1, 1]) { box(s, side < 0 ? 0xf0705c : 0x35b0a8, [side * 0.7, 0.9, 0.27], [1.1, 1, 0.06], [0, 0, 0], side < 0 ? 0xffb4a0 : 0x94e8dc); pole(s, 0x3c4258, [side * 0.7, 1.9, 0], 0.05, 0.6); ball(s, 0x3c4258, [side * 0.7, 2.25, 0.08], 0.15, 0x8c94ac); } box(s, 0xf3bd4a, [0, 1.65, 0], [3, 0.14, 0.64], [0, 0, 0], 0xfff0b0, 0.2); },
 };
 
-export type LiveKind = 'lump' | 'pod' | 'amp' | 'cart' | 'fire';
+export type LiveKind = 'lump' | 'pod' | 'amp' | 'cart' | 'fire' | 'key' | 'dark' | 'rose' | 'blue' | 'mallet';
 const LIVE: Record<LiveKind, Draw> = {
   lump: (s) => { crystal(s, 0x4cb8f4, [0, 0, 0], 0.72); crystal(s, 0x7fd8ff, [-0.42, 0, 0.16], 0.5, [0, 0, 0.45]); crystal(s, 0xff9cc8, [0.44, 0, 0.12], 0.46, [0.1, 0, -0.5]); crystal(s, 0xbfe8ff, [0.05, 0, 0.42], 0.36, [0.5, 0, 0]); },
   pod: (s) => {
@@ -222,10 +323,20 @@ const LIVE: Record<LiveKind, Draw> = {
   },
   amp: (s) => { speaker(s, [0, 0.95, 0], 1.6); for (const side of [-1, 1]) box(s, 0xffd23c, [side * 0.8, 1.86, 0.3], [0.12, 0.12, 0.7], [0, 0, 0], 0xfff0b0, 0.5); },
   cart: (s) => {
-    s.add(new THREE.CylinderGeometry(1.12, 0.78, 0.9, 4), { color: 0x7a4a34, topColor: 0xc88c5c, at: [0, 0.95, 0], turn: [0, Math.PI / 4, 0], scale: [1.2, 1, 0.85] });
-    for (const x of [-0.6, 0.6]) for (const z of [-0.52, 0.52]) pole(s, 0x2a2c3e, [x, 0.32, z], 0.32, 0.14, [Math.PI / 2, 0, 0], 0x7484a8);
+    s.add(new THREE.CylinderGeometry(1.12, 0.78, 0.9, 4), { color: 0xf08cac, topColor: 0xffd8e4, at: [0, 0.95, 0], turn: [0, Math.PI / 4, 0], scale: [1.2, 1, 0.85] });
+    for (let i = 0; i < 6; i++) ball(s, 0xffffff, [-0.85 + i * 0.34, 0.6, 0.62], 0.2, 0xffffff);
+    for (const x of [-0.6, 0.6]) for (const z of [-0.52, 0.52]) pole(s, 0x5c78c8, [x, 0.32, z], 0.32, 0.14, [Math.PI / 2, 0, 0], 0xb4ccff);
     for (const [x, z, size, color] of [[-0.35, 0, 0.5, 0x5cc8ff], [0.3, 0.1, 0.56, 0xff9cc8], [0, -0.2, 0.62, 0xbfe8ff]]) crystal(s, color, [x, 1.1, z], size, [z, 0, -x * 0.6]);
   },
+  key: (s) => {
+    s.add(forms.ring, { color: 0xf3bd4a, topColor: 0xfff4c0, at: [0, 1.45, 0], scale: [0.34, 0.34, 0.8], glow: 0.75 });
+    box(s, 0xf3bd4a, [0, 0.75, 0], [0.15, 0.95, 0.15], [0, 0, 0], 0xfff4c0, 0.75);
+    for (const y of [0.35, 0.6]) box(s, 0xf3bd4a, [0.19, y, 0], [0.26, 0.12, 0.13], [0, 0, 0], 0xfff4c0, 0.75);
+  },
+  dark: (s) => { bong(s, 0, 0, 0.95, 0x6c7498, 0, 0x9ca4c0); },
+  rose: (s) => { bong(s, 0, 0, 0.95, 0xff8fb0, 0.95); },
+  blue: (s) => { bong(s, 0, 0, 0.95, 0x7fa4ff, 0.95); },
+  mallet: (s) => { gavel(s, [0, 0, 0], 3.4, Math.PI / 2); },
   fire: (s) => {
     for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; s.add(forms.pebble, { color: 0x7c7484, topColor: 0xc4bccc, at: [Math.cos(a) * 1.05, 0.16, Math.sin(a) * 1.05], scale: 0.27 }); }
     for (let i = 0; i < 4; i++) pole(s, 0x7a4a30, [0, 0.36, 0], 0.15, 1.7, [1.35, (i / 4) * Math.PI, 0], 0xb87c50);
@@ -256,3 +367,12 @@ export function warmDungeons() {
 export const RAILS = [-0.42, 0.34];
 export const PANEL = 3.6;
 export const panelSide = (x: number, z: number) => (((Math.floor(x / PANEL + 0.5) + Math.floor(z / PANEL + 0.5)) % 2) + 2) % 2;
+
+const ring = (count: number, x: number, z: number) => Array.from({ length: count }, (_, i) => { const a = (i / count) * TURN - Math.PI / 2; return { x: Math.cos(a) * x, z: Math.sin(a) * z }; });
+export const UNIT_SPOTS = ring(3, 5.2, 3.4);
+export const UNIT_REACH = 3;
+export const SYNC_SPOTS = ring(6, 8.4, 4.6);
+export const PODIUMS = [{ x: -4.7, z: 0 }, { x: 4.7, z: 0 }];
+export const PODIUM_REACH = 2.8;
+export const PAD_REACH = 2.1;
+export const FLINGS = [{ x: -6.6, z: -3.6, way: 1 }, { x: -6.6, z: 3.2, way: 1 }, { x: 6.6, z: -3.6, way: -1 }, { x: 6.6, z: 3.2, way: -1 }];

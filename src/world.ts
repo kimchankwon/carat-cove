@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DUNGEON_IDS, DUNGEONS, gateColor, gateShape, propShape, RAILS, wallShape, type DungeonId, type GateId } from './dungeons';
+import { DUNGEON_IDS, DUNGEONS, FLINGS, gateColor, gateShape, PAD_REACH, PODIUM_REACH, PODIUMS, propShape, RAILS, SYNC_SPOTS, UNIT_REACH, UNIT_SPOTS, wallShape, type DungeonId, type GateId } from './dungeons';
 import { clamp, damp, pick, rand, rgb, TAU } from './math';
 import { floorFragment } from './floors';
 import { FAIR_COUNT, fairground, obstacle, warmStage } from './props';
@@ -41,7 +41,7 @@ void main(){
 
 export interface Rock { x: number; z: number; r: number }
 
-export interface Portal { x: number; z: number; gate: GateId; root: THREE.Group; age: number }
+export interface Portal { x: number; z: number; gate: GateId; root: THREE.Group; age: number; remix: boolean }
 
 export const GATE_GAP = 5.8;
 const portalVertex = `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -142,6 +142,12 @@ export class World {
     if (this.dungeon === 'mine' && RAILS.some((rail) => Math.abs(z - rail * this.halfZ) < 1.1 + radius)) return false;
     if (this.dungeon === 'camp' && Math.hypot(x, z + 0.6) < 3 + radius) return false;
     if (this.dungeon === 'bunker' && Math.abs(Math.abs(x) - this.halfX * 0.52) < 1.4 + radius && [-0.5, 0.32].some((row) => Math.abs(z - row * this.halfZ) < 1.4 + radius)) return false;
+    const near = (spots: { x: number; z: number }[], reach: number) => spots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < reach + radius);
+    if (this.dungeon === 'units' && near(UNIT_SPOTS, UNIT_REACH - 0.6)) return false;
+    if (this.dungeon === 'sync' && near(SYNC_SPOTS, 1.2)) return false;
+    if (this.dungeon === 'debate' && near(PODIUMS, PODIUM_REACH)) return false;
+    if (this.dungeon === 'encore' && near([{ x: 0, z: 0 }], PAD_REACH)) return false;
+    if (this.dungeon === 'rink' && near(FLINGS, 1.2)) return false;
     return this.rocks.every((rock) => Math.hypot(rock.x - x, rock.z - z) >= rock.r + radius);
   }
 
@@ -182,7 +188,7 @@ export class World {
       const side = lights > 1 ? (this.sticks.length ? 1 : -1) : pick([-1, 1]);
       const x = side * rand(3.6, this.halfX - 2.6);
       const z = rand(-this.halfZ + 4.8, this.halfZ - 3);
-      if (!this.free(x, z, dungeon === 'mine' ? 0.6 : 2)) continue;
+      if (!this.free(x, z, dungeon === 'mine' || dungeon === 'units' || dungeon === 'debate' ? 0.6 : 2)) continue;
       const stick = new LightStick(x, z, stage);
       this.sticks.push(stick);
       this.scene.add(stick.root);
@@ -303,18 +309,18 @@ export class World {
     return root;
   }
 
-  openPortals(gates: GateId[]) {
+  openPortals(gates: GateId[], remixes = new Set<GateId>()) {
     gates.forEach((gate, index) => {
       const root = this.makeGate(gate);
       const x = (index - (gates.length - 1) / 2) * GATE_GAP;
-      const z = -this.halfZ + 2.2;
+      const z = -this.halfZ + 3.4;
       root.position.set(x, 0, z);
       root.rotation.y = -x * 0.045;
       root.scale.setScalar(0.01);
       this.scene.add(root);
-      this.portals.push({ x, z, gate, root, age: -index * 0.16 });
+      this.portals.push({ x, z, gate, root, age: -index * 0.16, remix: remixes.has(gate) });
     });
-    this.rocks = this.rocks.filter((rock) => rock.z > -this.halfZ + 5.5 || this.portals.every((portal) => Math.abs(rock.x - portal.x) > 2.4));
+    this.rocks = this.rocks.filter((rock) => rock.z > -this.halfZ + 6.7 || this.portals.every((portal) => Math.abs(rock.x - portal.x) > 2.4));
   }
 
   closePortals() {
@@ -357,6 +363,7 @@ export class World {
       const { motes, mote, falls } = this.era;
       this.fx.burst({ x: rand(-this.halfX - 4, this.halfX + 4), y: falls ? rand(4, 7) : rand(0.2, 2), z: rand(-this.halfZ - 4, this.halfZ + 3), count: 1, color: pick(motes), speed: 0.7, up: falls ? -0.8 : 0.5, size: 0.24, life: 5, drag: 0, shape: Shape[mote], alpha: 0.8 });
     }
+    for (const rock of this.rocks) this.shadow(rock.x, rock.z + 0.15, rock.r * 1.75);
     this.shadowMesh.count = this.shadowCount;
     this.shadowMesh.instanceMatrix.needsUpdate = true;
     this.shadowCount = 0;

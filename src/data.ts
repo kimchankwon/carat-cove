@@ -71,13 +71,13 @@ export interface Stats {
   damage: number; haste: number; speed: number; crit: number; critPower: number; maxHp: number; armor: number; dashes: number;
   cooldown: number; ultGain: number; area: number; echo: number; killHeal: number; regen: number; fortune: number; bossDamage: number;
   chain: number; dashShock: number; thunder: number; chill: number; brittle: number; dashNova: number; shield: number;
-  thorns: number; petals: number; overgrowth: number; quake: number; aftershock: number; skillPower: number; revive: number;
+  thorns: number; petals: number; overgrowth: number; quake: number; aftershock: number; skillPower: number; revive: number; nap: number;
 }
 
 export const baseStats = (): Stats => ({
   damage: 1, haste: 1, speed: 1, crit: 0.08, critPower: 1.8, maxHp: 0, armor: 0, dashes: 0, cooldown: 1, ultGain: 1, area: 1, echo: 0,
   killHeal: 0, regen: 0, fortune: 1, bossDamage: 1, chain: 0, dashShock: 0, thunder: 0, chill: 0, brittle: 0, dashNova: 0, shield: 0,
-  thorns: 0, petals: 0, overgrowth: 0, quake: 0, aftershock: 0, skillPower: 1, revive: 0,
+  thorns: 0, petals: 0, overgrowth: 0, quake: 0, aftershock: 0, skillPower: 1, revive: 0, nap: 0,
 });
 
 export interface Card {

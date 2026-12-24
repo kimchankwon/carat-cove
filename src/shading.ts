@@ -125,7 +125,7 @@ void main() {
   float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
   color += uRim * rim * 0.85;
   color = mix(color, vTint * (1.12 + uGlowBoost), vGlow);
-  color = gloom(color, vWorld, lights + vGlow);
+  color = max(gloom(color, vWorld, lights + vGlow), color * mix(vec3(1.0), vec3(0.36, 0.33, 0.54), uGloom));
   color += uStatus * (0.35 + rim);
   color = mix(color, uFlashColor, uFlash);
   if (uDissolve > 0.0) color += uDissolveColor * smoothstep(0.16, 0.0, grain - uDissolve * 1.1) * 2.4;

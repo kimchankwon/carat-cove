@@ -46,6 +46,8 @@ export class Ui {
   private last: Record<string, string | number> = {};
   private modal: HTMLElement | null = null;
   private tags: HTMLElement[] = [];
+  private signs: HTMLElement[] = [];
+  private signWidths: number[] = [];
   onPlay: (index: number) => void = () => undefined;
   onSelect: (index: number) => void = () => undefined;
   onScreen: (screen: 'title' | 'select') => void = () => undefined;
@@ -198,6 +200,7 @@ export class Ui {
       <button class="pause-btn" aria-label="Pause">${ICON.pause}</button>
       <div class="moves"><div><div class="slot" data-r="dash"><i class="fill"></i>${ICON.dash}<span class="pips"></span></div><kbd>Space</kbd></div><div><div class="slot big" data-r="ultimate"><i class="fill"></i>${ICON.gem}</div><kbd>R</kbd></div><div><div class="slot" data-r="skill"><i class="fill"></i>${ICON.star}</div><kbd>E</kbd></div></div>
       <div class="timer" hidden><b></b><i></i></div>
+      <div class="mission" hidden><b>Secret mission</b><p></p><span></span><i></i></div>
       <div class="gate-info" hidden><h3></h3><p></p><span></span></div>
       <div class="cheered" hidden>+25% damage, double charge</div>
       <div class="bossbar" hidden><h3></h3><div class="bar"><i class="lag"></i><i class="now"></i></div></div>
@@ -205,7 +208,7 @@ export class Ui {
     this.refs = {
       lag: hud.querySelector('.hp .lag')!, now: hud.querySelector('.hp .now')!, num: hud.querySelector('.hp .num')!, bar: hud.querySelector('.hp .bar')!,
       crystals: hud.querySelector('[data-r=crystals]')!, dash: hud.querySelector('[data-r=dash]')!, skill: hud.querySelector('[data-r=skill]')!, ultimate: hud.querySelector('[data-r=ultimate]')!,
-      pips: hud.querySelector('.pips')!, cheered: hud.querySelector('.cheered')!, boss: hud.querySelector('.bossbar')!, bossNow: hud.querySelector('.bossbar .now')!, bossLag: hud.querySelector('.bossbar .lag')!, bossName: hud.querySelector('.bossbar h3')!, timer: hud.querySelector('.timer')!, gate: hud.querySelector('.gate-info')!, face: hud.querySelector('.face canvas')!, clock: hud.querySelector('.rec span')!,
+      pips: hud.querySelector('.pips')!, cheered: hud.querySelector('.cheered')!, boss: hud.querySelector('.bossbar')!, bossNow: hud.querySelector('.bossbar .now')!, bossLag: hud.querySelector('.bossbar .lag')!, bossName: hud.querySelector('.bossbar h3')!, timer: hud.querySelector('.timer')!, mission: hud.querySelector('.mission')!, gate: hud.querySelector('.gate-info')!, face: hud.querySelector('.face canvas')!, clock: hud.querySelector('.rec span')!,
     };
     hud.querySelector('.pause-btn')!.addEventListener('click', () => this.pause(game));
     this.face(game, 'idle');
@@ -253,17 +256,43 @@ export class Ui {
     const { boss } = game;
     this.set('boss', boss?.alive ? 1 : 0, () => { refs.boss.hidden = !boss?.alive; if (boss) refs.bossName.textContent = copy.monsters[boss.id].name; });
     if (boss?.alive) this.set('bossHp', Math.round((boss.hp / boss.maxHp) * 400), () => { refs.bossNow.style.transform = refs.bossLag.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`; });
-    this.set('timer', game.delve.timed ? Math.ceil(game.delve.clock) : -1, () => {
-      const left = Math.ceil(game.delve.clock);
-      refs.timer.hidden = !game.delve.timed;
-      refs.timer.classList.toggle('hurry', left <= 10);
-      refs.timer.firstElementChild!.textContent = game.delve.late ? 'Locked in' : String(left);
+    const { readout } = game.delve;
+    this.set('timer', readout ? `${readout.text}${readout.hurry}` : '', () => {
+      refs.timer.hidden = !readout;
+      if (!readout) return;
+      refs.timer.classList.toggle('hurry', readout.hurry);
+      refs.timer.firstElementChild!.textContent = readout.text;
     });
+    const { mission } = game.guests;
+    this.set('mission', mission ? mission.text + mission.note : '', () => {
+      refs.mission.hidden = !mission;
+      if (!mission) return;
+      refs.mission.children[1].textContent = mission.text;
+      refs.mission.children[2].textContent = mission.note;
+    });
+    if (mission) this.set('missionLeft', Math.ceil(mission.left * 5), () => { (refs.mission.lastElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, mission.left / 12)})`; });
+    this.showSigns(game);
     this.showGates(game);
   }
 
-  private describe(gate: GateId, stage: number) {
-    if (gate !== 'boss') return DUNGEONS[gate];
+  private showSigns(game: Game) {
+    const { signs } = game.delve;
+    this.set('signs', signs.map((sign) => sign.text).join('|'), () => {
+      this.signs.forEach((node) => node.remove());
+      this.signs = signs.map(({ text, color }) => this.make(`<div class="sign" style="--c:${hex(color)}">${text}</div>`, this.hud!));
+      this.signWidths = this.signs.map((node) => node.offsetWidth / 2 + 8);
+    });
+    signs.forEach((sign, i) => {
+      const point = this.stage.toScreen(sign.x, sign.y, sign.z);
+      const half = this.signWidths[i];
+      const x = clamp(point.x * window.innerWidth, half, window.innerWidth - half);
+      const y = clamp((1 - point.y) * window.innerHeight, 96, window.innerHeight - 40);
+      this.signs[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    });
+  }
+
+  private describe(gate: GateId, stage: number, remix = false) {
+    if (gate !== 'boss') return remix ? { ...DUNGEONS[gate], rule: DUNGEONS[gate].remix! } : DUNGEONS[gate];
     const { name, title } = copy.monsters[BOSS_STAGES[stage]];
     return { name, rule: title, prize: 'A rare card and a big heal' };
   }
@@ -273,7 +302,7 @@ export class Ui {
     const next = game.stageNumber + 1;
     this.set('portals', portals.map((portal) => portal.gate).join(), () => {
       this.tags.forEach((tag) => tag.remove());
-      this.tags = portals.map(({ gate }) => this.make(`<div class="portal-tag" style="--c:${hex(gateColor(gate))}">${this.describe(gate, next).name}</div>`, this.hud!));
+      this.tags = portals.map(({ gate, remix }) => this.make(`<div class="portal-tag" style="--c:${hex(gateColor(gate))}">${this.describe(gate, next).name}${remix ? '<em>Remix</em>' : ''}</div>`, this.hud!));
     });
     const { player } = game;
     const closest = portals.length ? portals.reduce((best, portal) => (Math.hypot(portal.x - player.x, portal.z - player.z) < Math.hypot(best.x - player.x, best.z - player.z) ? portal : best)) : null;
@@ -281,7 +310,7 @@ export class Ui {
       const node = this.refs.gate;
       node.hidden = !closest || game.phase !== 'portals';
       if (!closest) return;
-      const { name, rule, prize } = this.describe(closest.gate, next);
+      const { name, rule, prize } = this.describe(closest.gate, next, closest.remix);
       node.style.setProperty('--c', hex(gateColor(closest.gate)));
       node.children[0].textContent = name;
       node.children[1].textContent = rule;
@@ -343,9 +372,9 @@ export class Ui {
     this.hud?.querySelectorAll('.route i').forEach((node, i) => { node.classList.toggle('done', i + 1 < game.stageNumber); node.classList.toggle('here', i + 1 === game.stageNumber); });
     const { album, line } = eraOf(game.stageNumber);
     const { stageNumber } = game;
-    const place = game.dungeon && DUNGEONS[game.dungeon];
+    const place = game.dungeon && this.describe(game.dungeon, stageNumber, game.delve.remix);
     const number = `EP.${String(stageNumber).padStart(2, '0')}`;
-    this.episode(place ? `${number} · ${album}` : number, place ? place.name : album, stageNumber, place ? place.rule : line);
+    this.episode(place ? `${number} · ${album}${game.delve.remix ? ' · Remix' : ''}` : number, place ? place.name : album, stageNumber, place ? place.rule : line);
     const teach = stageNumber === 1 ? [game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills'] : place && game.dungeon !== 'market' ? [place.rule] : [];
     if (stageNumber === 2) teach.push('Stand by the light stick to switch it on. You hit harder inside its ring.');
     if (!this.hud) return;
@@ -414,7 +443,7 @@ export class Ui {
       const line = pick(copy.shop);
       const price = (card: Card) => [22, 38, 60][card.rarity];
       const render = () => {
-        const node = this.openModal(`<h2>Night Market</h2><p class="hint">${line}</p><p class="purse balance">${ICON.gem}${game.crystals} crystals</p><div class="cards">${stock.map((card) => this.cardHtml(card, game, price(card))).join('') || '<p class="hint">Sold out.</p>'}</div>
+        const node = this.openModal(`<h2>Carat Zone</h2><p class="hint">${line}</p><p class="purse balance">${ICON.gem}${game.crystals} crystals</p><div class="cards">${stock.map((card) => this.cardHtml(card, game, price(card))).join('') || '<p class="hint">Sold out.</p>'}</div>
           <div class="row"><button class="btn" data-heal ${healed || game.crystals < 20 || game.player.hp >= game.player.maxHp ? 'disabled' : ''}>${healed ? 'Healed' : game.player.hp >= game.player.maxHp ? 'Health full' : 'Heal 40% for 20'}</button><button class="btn" data-roll ${game.crystals < reroll ? 'disabled' : ''}>New cards for ${reroll}</button><button class="btn main" data-leave>Leave</button></div>`);
         node.querySelectorAll<HTMLButtonElement>('[data-card]').forEach((button) => {
           const card = stock.find((candidate) => candidate.id === button.dataset.card)!;

@@ -15,6 +15,7 @@ import { GhostMaterial, shared } from './shading';
 import type { Stage } from './stage';
 import { warmStage } from './props';
 import copy from './copy.json';
+import { Guests } from './guests';
 import { SetPieces } from './setpieces';
 import { World } from './world';
 import { monsterArt } from './art';
@@ -64,7 +65,9 @@ export class Game {
   stageNumber = 1;
   dungeon: DungeonId | null = null;
   visited: DungeonId[] = [];
+  private rich = 0;
   readonly delve = new Delve(this);
+  readonly guests = new Guests(this);
   heroIndex = 0;
   rules: Rules = DIFFICULTIES.easy;
   difficulty: Difficulty = 'easy';
@@ -230,12 +233,14 @@ export class Game {
     this.save.runs++;
     ready();
     this.visited = [];
+    this.rich = 0;
     this.enterStage(1, null);
     await this.hooks.curtain(false);
   }
 
   dropRun() {
     this.wipe();
+    this.guests.stop();
     this.delve.leave();
     this.player?.dispose();
     this.stage.drain = 0;
@@ -263,17 +268,19 @@ export class Game {
     this.fx.clear();
   }
 
-  enterStage(stage: number, dungeon: DungeonId | null) {
+  enterStage(stage: number, dungeon: DungeonId | null, remix = false) {
     this.wipe();
     this.stageNumber = stage;
     const bossId = BOSS_STAGES[stage];
     if (bossId) dungeon = null;
     this.dungeon = dungeon;
     if (dungeon) this.visited.push(dungeon);
-    this.world.build(!!bossId, stage, bossId ? 2 : dungeon === 'market' ? 0 : 1, false, dungeon);
-    this.delve.enter(dungeon);
+    this.world.build(!!bossId, stage, bossId ? 2 : dungeon === 'market' || dungeon === 'sync' ? 0 : 1, false, dungeon);
+    this.delve.enter(dungeon, remix);
+    if (stage > 1 && dungeon !== 'market') this.rich = Math.max(0, this.rich - 1);
     this.cheered = false;
     this.pieces.reset(!!bossId, !!dungeon);
+    this.guests.reset(!!bossId || stage === 1 || dungeon === 'market' || dungeon === 'insomnia');
     const { player } = this;
     player.x = 0;
     player.z = this.world.halfZ - 2.2;
@@ -281,6 +288,7 @@ export class Game {
     player.vx = player.vz = 0;
     player.airborne = player.busy = player.giant = player.frenzy = player.spin = 0;
     player.dashes = player.maxDashes;
+    if (this.stats.nap) player.shieldReady = this.stats.shield + this.stats.nap;
     player.aim = -Math.PI / 2;
     this.stage.focus.set(0, 0.8, player.z);
     this.phase = 'fight';
@@ -302,12 +310,12 @@ export class Game {
     this.hooks.stageStart(this);
   }
 
-  private planWaves(stage: number, dungeon: DungeonId | null) {
+  private planWaves(stage: number, dungeon: DungeonId | null, scale = 1) {
     const place = dungeon && DUNGEONS[dungeon];
     const elite = !!place?.elite && stage > 2;
     const choices = MONSTER_IDS.filter((id) => !FOES[id].boss && FOES[id].from <= stage);
-    const count = stage < 3 ? 2 : stage < 9 ? 3 : 4;
-    const budget = (6.5 + stage * 1.95) * (elite ? 0.72 : 1) * (place?.crowd ?? 1) * this.rules.crowd;
+    const count = scale < 1 ? 2 : stage < 3 ? 2 : stage < 9 ? 3 : 4;
+    const budget = (6.5 + stage * 1.95) * (elite ? 0.72 : 1) * (place?.crowd ?? 1) * this.rules.crowd * scale;
     this.flipAt = Math.ceil(count / 2) - 1;
     this.waves = Array.from({ length: count }, (_, index) => {
       let left = (budget / count) * (0.85 + index * 0.2) + 1.2;
@@ -320,7 +328,7 @@ export class Game {
       return wave;
     });
     if (elite) this.after(1.2, () => this.remark('elite'));
-    if (elite) this.arrive(0.8, () => this.spawnFoe(pick(choices.filter((id) => FOES[id].cost >= (stage > 5 ? 2 : 1))), 0, -this.world.halfZ * 0.4, true));
+    for (let i = 0; elite && i < (this.delve.remix ? 2 : 1); i++) this.arrive(0.8 + i * 4, () => this.spawnFoe(pick(choices.filter((id) => FOES[id].cost >= (stage > 5 ? 2 : 1))), 0, -this.world.halfZ * 0.4, true));
   }
 
   private arrive(delay: number, spawn: () => void) {
@@ -351,7 +359,7 @@ export class Game {
         z = rand(-this.world.halfZ + 1.5, this.world.halfZ - 1.5);
         if (Math.hypot(x - this.player.x, z - this.player.z) > 5 && !this.world.blocked(x, z)) break;
       }
-      this.spawnFoe(id, x, z);
+      this.delve.joined(this.spawnFoe(id, x, z), index, wave.length);
     }));
     this.waveTimer = 1.6 + wave.length * 0.13;
   }
@@ -405,7 +413,7 @@ export class Game {
     const { source, color = 0xffffff, force = 5, heavy = 0.6, angle = 0 } = options;
     const direct = source === 'basic' || source === 'skill' || source === 'ultimate';
     const critical = source !== 'tick' && Math.random() < stats.crit;
-    let amount = base * player.power * this.rules.dealt * (this.cheered ? 1.25 : 1) * (source === 'skill' || source === 'ultimate' ? stats.skillPower : 1);
+    let amount = base * player.power * this.rules.dealt * (this.cheered ? 1.25 : 1) * this.delve.power(foe) * (source === 'skill' || source === 'ultimate' ? stats.skillPower : 1);
     if (critical) amount *= stats.critPower;
     if (foe.chill > 0 || foe.frozen > 0) amount *= 1 + stats.brittle;
     if (foe.boss || foe.elite) amount *= stats.bossDamage;
@@ -417,7 +425,7 @@ export class Game {
     const power = clamp(heavy + (critical ? 0.5 : 0), 0.2, 2);
     if (source !== 'tick') {
       foe.punch(angle, power);
-      foe.shove(angle, force);
+      foe.shove(angle, force * this.delve.heft);
       const hx = foe.x - Math.cos(angle) * foe.radius * 0.6;
       const hz = foe.z - Math.sin(angle) * foe.radius * 0.6;
       this.fx.impact(hx, y, hz, angle, color, power);
@@ -495,7 +503,8 @@ export class Game {
   private killFoe(foe: Foe, angle: number, power: number) {
     foe.die();
     this.runLog.kills++;
-    this.delve.feed();
+    this.delve.feed(foe);
+    this.guests.saw('kill');
     this.quick.kills = this.time < this.quick.until ? this.quick.kills + 1 : 1;
     this.quick.until = this.time + 0.9;
     if (this.quick.kills === 4 && this.phase === 'fight') this.remark('spree');
@@ -515,7 +524,7 @@ export class Game {
     if (large) this.freeze(0.1);
     this.player.addGauge(2);
     if (this.stats.killHeal) this.player.heal(this.stats.killHeal * this.rules.heal);
-    const crystals = Math.round(spec.crystals * this.stats.fortune * (foe.elite ? 4 : 1));
+    const crystals = Math.round(spec.crystals * this.stats.fortune * (foe.elite ? 4 : 1) * (this.rich ? 2 : 1));
     for (let i = 0; i < crystals; i++) this.dropPickup(x, y, z, false);
     if (Math.random() < (large ? 0.35 : 0.045)) this.dropPickup(x, y, z, true);
     if (this.stats.overgrowth) for (let i = 0; i < 6 * this.stats.overgrowth; i++) this.shoot({ x, z, angle: (i / (6 * this.stats.overgrowth)) * TAU, speed: 10, damage: 9, radius: 0.35, life: 1.3, pierce: 0, homing: 6, color: PETAL.color, glow: PETAL.glow, shape: Shape.petal, source: 'proc', force: 2 });
@@ -736,7 +745,17 @@ export class Game {
     else if (dungeon === 'circuit') { player.gauge = 100; this.audio.chant(); this.fx.shockwave(player.x, player.z, 3, 0xffe14d); }
     else if (dungeon === 'greenhouse') { stats.maxHp += 10; player.heal(10); }
     else if (dungeon === 'bunker') { stats.damage += 0.05; this.fx.shockwave(player.x, player.z, 3, 0xff7a9c); }
-    else return;
+    else if (dungeon === 'mafia') this.rich = 3;
+    else if (dungeon === 'insomnia') stats.nap++;
+    else if (dungeon === 'sync') stats.ultGain += 0.15;
+    else if (dungeon === 'debate') stats.speed += 0.08;
+    else if (dungeon === 'units') {
+      const ready = CARDS.filter((card) => card.upgrade && (this.cards.get(card.id) ?? 0) > 0 && this.cards.get(card.id)! < card.max);
+      if (ready.length) { const card = pick(ready); this.addCard(card); this.announce(`${card.name} got stronger`); return; }
+      for (let i = 0; i < 15; i++) this.dropPickup(player.x + rand(-2, 2), 4, player.z - 2, false);
+      this.announce('No cards to upgrade. Have 15 crystals.');
+      return;
+    } else return;
     this.announce(DUNGEONS[dungeon].prize);
   }
 
@@ -773,7 +792,7 @@ export class Game {
     const options: DungeonId[] = [];
     while (options.length < 3) options.push(weightedPick(FIGHTING.filter((id) => !options.includes(id) && appeal(id) > 0), appeal));
     if (last !== 'market' && Math.random() < (this.crystals > 35 ? 0.5 : 0.06)) options[2] = 'market';
-    this.world.openPortals(options);
+    this.world.openPortals(options, new Set(options.filter((id) => DUNGEONS[id].remix && (this.visited.includes(id) || (next > 7 && Math.random() < 0.4)))));
     this.delve.makeWay();
     this.audio.boom(0.5);
     this.stage.shake(0.25);
@@ -785,14 +804,26 @@ export class Game {
     this.arrive(0.8, () => this.spawnFoe(pick(strong), 0, -this.world.halfZ * 0.4, true));
   }
 
-  private async travel(gate: GateId) {
+  encore(count: number) {
+    this.world.closePortals();
+    this.phase = 'fight';
+    this.input.release();
+    this.audio.chant();
+    this.audio.cheer(1);
+    this.audio.intensity = 2;
+    this.announce(count > 1 ? 'One last time!' : 'Encore!', true);
+    this.planWaves(this.stageNumber, 'encore', 0.45 + count * 0.2);
+    this.waveTimer = 1;
+  }
+
+  private async travel(gate: GateId, remix: boolean) {
     this.phase = 'travel';
     const token = this.runToken;
     this.audio.dash();
     this.audio.ui('pick');
     await this.hooks.curtain(true);
     if (token !== this.runToken) return;
-    this.enterStage(this.stageNumber + 1, gate === 'boss' ? null : gate);
+    this.enterStage(this.stageNumber + 1, gate === 'boss' ? null : gate, remix);
     await this.hooks.curtain(false);
   }
 
@@ -860,6 +891,7 @@ export class Game {
     }
     this.updateLights(dt);
     this.delve.update(dt);
+    this.guests.update(dt);
     shared.uLantern.value.set(this.player.x, this.player.z, this.dungeon === 'manor' ? 5.2 : 6.6);
     this.player.update(dt);
     for (const foe of [...this.foes]) foe.update(dt);
@@ -884,7 +916,7 @@ export class Game {
       }
     } else if (this.phase === 'portals') {
       const portal = this.world.portals.find((candidate) => candidate.age > 0.6 && Math.hypot(candidate.x - this.player.x, candidate.z - this.player.z) < 1.25);
-      if (portal) void this.travel(portal.gate);
+      if (portal) void this.travel(portal.gate, portal.remix);
     }
   }
 
@@ -899,6 +931,10 @@ export class Game {
   announce(text: string, big = false) { this.hooks.caption(text, big); }
 
   dropCrystal(x: number, z: number) { this.dropPickup(x, 0.8, z, false); }
+
+  toss(x: number, y: number, z: number) {
+    for (let i = 0; i < 3; i++) this.pickups.push({ x, y, z, vx: rand(-4, 4), vy: rand(3, 6), vz: rand(5, 9), age: 0, heart: i === 0 });
+  }
 
   heartDrop(x: number, z: number) { this.dropPickup(x, 5, z, true); }
 
@@ -984,6 +1020,7 @@ export class Game {
       }
       if (shot.hostile) {
         const pulse = 1 + Math.sin(shot.age * 20) * 0.1;
+        fx.glow(shot.x, 0.9, shot.z, 1.75 * pulse, 0x2a0f2c, 0.7);
         fx.glow(shot.x, 0.9, shot.z, 1.25 * pulse, 0xff3d73, 0.95);
         fx.glow(shot.x, 0.9, shot.z, 0.62 * pulse, 0xffd8e4, 1);
         fx.glow(shot.x, 0.9, shot.z, 0.86 * pulse, 0xff3d73, 0.9, Shape.ring);

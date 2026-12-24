@@ -39,6 +39,7 @@ export class Foe {
   mark = 0;
   scale = 1;
   hitPunch = 0;
+  private girth = 1;
   private punchAngle = 0;
   private clock = rand(0, 10);
   private cooldown = rand(0.4, 1.2);
@@ -128,7 +129,7 @@ export class Foe {
     }
     const held = this.frozen > 0 || (this.stun > 0 && !this.boss);
     const pace = held && this.alive ? 0 : this.alive ? 1 - (this.chill > 0 ? (this.boss ? 0.15 : 0.4) : 0) : 1;
-    const step = dt * pace;
+    const step = dt * pace * (this.alive ? game.delve.pace : 1);
     this.clock += step;
     this.phaseTime += step;
     if (this.alive) this.think(step);
@@ -153,12 +154,13 @@ export class Foe {
 
   private place() {
     const { root } = this.body;
+    if (!this.boss) this.girth = damp(this.girth, this.game.delve.size, 8, 0.016);
     const shake = this.frozen > 0 && this.frozen < 0.4 ? Math.sin(this.clock * 90) * 0.06 : 0;
     const push = this.hitPunch * 0.32;
     root.position.set(this.x + Math.cos(this.punchAngle) * push + shake, 0, this.z + Math.sin(this.punchAngle) * push);
     root.rotation.set(Math.sin(this.punchAngle) * this.hitPunch * 0.35, Math.PI / 2 - this.facing, -Math.cos(this.punchAngle) * this.hitPunch * 0.35, 'XZY');
     const fade = this.alive || this.boss ? 0 : this.phaseTime / this.phaseSpan;
-    const s = this.scale * (fade < 0.35 ? 1 + 0.38 * Math.sin((fade / 0.35) * Math.PI) : 1 - ((fade - 0.35) / 0.65) * 0.7);
+    const s = this.scale * this.girth * (fade < 0.35 ? 1 + 0.38 * Math.sin((fade / 0.35) * Math.PI) : 1 - ((fade - 0.35) / 0.65) * 0.7);
     root.scale.set(s * (1 + this.hitPunch * 0.18), s * (1 - this.hitPunch * 0.2), s * (1 + this.hitPunch * 0.18));
     this.body.animate({ phase: this.phase, progress: clamp(this.phaseTime / this.phaseSpan, 0, 1), time: this.clock, speed: Math.hypot(this.vx, this.vz) }, 0.016);
     const frost = this.frozen > 0 ? 1 : this.chill > 0 ? 0.4 : 0;

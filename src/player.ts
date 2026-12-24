@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { GhostTrail, PlushFigure, type PlushArt } from './plush';
 import { PETAL, type Hero, type Stats } from './data';
 import { Shape } from './fx';
@@ -8,6 +9,8 @@ import { runSkill, runUltimate } from './kits';
 const DASH_TIME = 0.19;
 const DASH_SPEED = 21;
 const DASH_COOLDOWN = 1.15;
+const footing = new THREE.RingGeometry(0.86, 0.94, 40).rotateX(-Math.PI / 2);
+const footingPaint = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, depthWrite: false });
 
 export class Player {
   x = 0;
@@ -34,6 +37,7 @@ export class Player {
   busy = 0;
   readonly figure: PlushFigure;
   readonly ghosts: GhostTrail;
+  private ring = new THREE.Mesh(footing, footingPaint);
   private dashAngle = 0;
   private attackTimer = 0;
   private attackSpan = 0.3;
@@ -61,6 +65,8 @@ export class Player {
     this.figure = new PlushFigure(art);
     this.figure.root.scale.setScalar(1.05);
     game.stage.scene.add(this.figure.root);
+    this.ring.renderOrder = 4;
+    game.stage.scene.add(this.ring);
     this.ghosts = new GhostTrail(game.stage.scene, art, 10);
   }
 
@@ -96,8 +102,10 @@ export class Player {
       game.audio.element('frost');
       return;
     }
-    const taken = Math.max(1, Math.round(amount * (1 - Math.min(0.6, this.stats.armor)) * (this.giant > 0 ? 0.5 : 1)));
+    const taken = Math.max(1, Math.round(amount * game.delve.mercy * (1 - Math.min(0.6, this.stats.armor)) * (this.giant > 0 ? 0.5 : 1)));
     this.hp -= taken;
+    game.delve.stirred(16);
+    game.guests.saw('hurt');
     game.runLog.taken += taken;
     this.invulnerable = 0.75 * game.rules.mercy;
     this.hurtFlash = 1;
@@ -168,6 +176,7 @@ export class Player {
           this.skillTimer = this.skillCooldown;
           this.stretchVelocity += 6;
           game.audio.skill(game.heroIndex);
+          game.guests.saw('skill');
           runSkill(game, this);
         } else if (this.gauge >= 100 && input.take('ultimate')) {
           this.gauge = 0;
@@ -177,7 +186,7 @@ export class Player {
       }
     }
 
-    const speed = 6.6 * this.hero.speed * stats.speed * (this.giant > 0 ? 0.9 : 1) * (this.attackTimer > 0 && this.hero.style === 'heavy' ? 0.62 : this.attackTimer > 0 ? 0.8 : 1);
+    const speed = 6.6 * this.hero.speed * stats.speed * game.delve.feet * (this.giant > 0 ? 0.9 : 1) * (this.attackTimer > 0 && this.hero.style === 'heavy' ? 0.62 : this.attackTimer > 0 ? 0.8 : 1);
     if (this.dashing > 0) {
       this.dashing -= dt;
       const pace = DASH_SPEED * (0.55 + 0.45 * clamp(this.dashing / DASH_TIME, 0, 1));
@@ -236,6 +245,8 @@ export class Player {
     this.attackTimer = 0;
     this.stretchVelocity -= 5;
     game.dashSerial++;
+    game.delve.stirred(8);
+    game.guests.saw('dash');
     game.audio.dash();
     game.stage.push(Math.cos(this.dashAngle) * 0.18, Math.sin(this.dashAngle) * 0.18);
     game.fx.shockwave(this.x, this.z, 1.7, this.hero.color, 0.32);
@@ -320,6 +331,7 @@ export class Player {
       audio.element('bass');
     }
     this.attackTimer = this.attackSpan;
+    game.delve.stirred(26 * this.attackSpan);
     this.comboTimer = this.attackSpan + 0.5;
     this.combo = last ? 0 : combo + 1;
   }
@@ -405,11 +417,15 @@ export class Player {
       if (game.controllable) game.fx.glow(ax, 0.12, az, 0.42, hero.color, 0.8, Shape.gem, -this.aim - Math.PI / 2);
       game.fx.holdLight(this.x, 1, this.z, 4.2, hero.color, 0.26);
     }
+    this.ring.visible = this.alive;
+    this.ring.position.set(this.x, 0.05, this.z);
+    this.ring.scale.setScalar(size * (1 + this.stretch * 0.5));
     game.world.shadow(this.x, this.z, 0.95 * size, this.y + cheerHop);
   }
 
   dispose() {
     this.figure.dispose();
+    this.ring.removeFromParent();
     this.ghosts.dispose();
   }
 }

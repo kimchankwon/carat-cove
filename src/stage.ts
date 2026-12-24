@@ -122,6 +122,10 @@ export class Stage {
     }
   }
 
+  get depth() {
+    return (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.distance * (this.camera.aspect < 1 ? 1.22 : 1)) / Math.sin(this.pitch);
+  }
+
   follow(x: number, z: number, dt: number, decorating: boolean) {
     const rate = dt > 0 ? 7 : 1e9;
     const step = dt > 0 ? dt : 1;

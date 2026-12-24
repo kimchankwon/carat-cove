@@ -129,7 +129,7 @@ footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 #title .faces{grid-template-columns:repeat(7,1fr)}
 .go{background:var(--deep);color:#fff;border-radius:99px;padding:13px 34px;font:400 22px 'Jua','Nunito Variable',sans-serif}.go.quiet{background:#fbe7e8;color:var(--ink)}
 .go:hover{filter:brightness(1.06)}
-@media (max-width:760px){
+@media (max-width:559px),(max-width:760px) and (min-height:481px){
  #tools{top:calc(58px + env(safe-area-inset-top));left:12px;right:12px;overflow-x:auto;justify-content:space-between}#tools{gap:0}#tools button{padding:9px clamp(3px,1.2vw,10px);font-size:clamp(11.5px,3.2vw,13.5px)}
  #purse{left:12px;right:12px;justify-content:space-between}
  #toast{top:calc(214px + env(safe-area-inset-top))}
@@ -154,7 +154,12 @@ footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
  #talk{bottom:calc(10px + env(safe-area-inset-bottom))}#talk canvas{width:150px;height:150px}#talk .card{padding:22px 20px 12px 36px}#talk .words{font-size:17px;min-height:48px}#talk .answers{margin-top:8px}
  #panel{padding-top:max(8px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}#panel section{border-radius:24px}#panel header{padding:8px 14px 6px 24px}#panel h2{font-size:22px}
  #emotes{bottom:calc(76px + env(safe-area-inset-bottom))}#find{bottom:calc(76px + env(safe-area-inset-bottom));padding:8px 24px 8px 8px}#find img,#find canvas{width:72px;height:72px}
- #decorbar .items button{width:58px;height:58px}#toast{top:calc(62px + env(safe-area-inset-top))}
+ #decorbar{border-radius:20px;padding:7px 12px}#decorbar .row{gap:6px}#decorbar .row p{font-size:13px;min-width:110px}#decorbar .row button{padding:7px 11px;font-size:13px}#decorbar .row .paints button{width:26px;height:26px}#decorbar .items{margin-top:5px}#decorbar .items button{width:50px;height:50px;border-radius:12px}#toast{top:calc(62px + env(safe-area-inset-top))}
+}
+@media (max-height:480px) and (min-width:560px) and (max-width:760px){
+ #tools{gap:0}#tools button{padding:7px 8px;font-size:12.5px}#purse{gap:5px}.pill{padding:5px 9px 5px 6px;font-size:14px;gap:4px}
+ #title .faces{gap:6px}#title .faces canvas{width:64px;height:64px}#title .faces b{font-size:11px}#title .start{padding:10px 12px}
+ .recipes,.friends{grid-template-columns:1fr}
 }
 @media (pointer:coarse){kbd{display:none}#prompt{padding:16px 24px}}
 @media (prefers-reduced-motion:reduce){*,*::before{transition:none!important;animation:none!important}}

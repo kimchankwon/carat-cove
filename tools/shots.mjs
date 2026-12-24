@@ -45,6 +45,14 @@ const scenes = {
   widetalk: { query: 'hour=12', play: 'bboogyuli', at: [62, 64], size: [844, 340], run: (game) => { void game.talkTo('tamtam', game.neighbours.list.find((n) => n.character.id === 'tamtam')); } },
   widejournal: { query: 'hour=12', play: 'bboogyuli', size: [844, 340], run: (game) => game.ui.open('journal') },
   widedecorate: { query: 'hour=12', play: 'bboogyuli', at: [54, 62], size: [844, 340], run: (game) => { game.village.gain('swing', 2); game.act('pocket', 'swing'); } },
+  smalltitle: { query: 'hour=12', size: [640, 330] },
+  small: { query: 'hour=12', play: 'bboogyuli', at: [62, 64], size: [640, 330], run: (game) => game.ui.toast('Bought: Bench', 'bench') },
+  smalltalk: { query: 'hour=12', play: 'bboogyuli', at: [62, 64], size: [640, 330], run: (game) => { void game.talkTo('tamtam', game.neighbours.list.find((n) => n.character.id === 'tamtam')); } },
+  smallcatch: { query: 'hour=12', play: 'bboogyuli', at: [62, 64], size: [667, 375], run: (game) => { setTimeout(() => { game.village.gain('clownfish'); game.got([{ item: 'clownfish', amount: 1 }], 'catch'); }, 2300); } },
+  smallemote: { query: 'hour=12', play: 'bboogyuli', at: [62, 64], size: [667, 375], run: (game) => game.ui.emotes(true) },
+  phonebench: { query: 'hour=12', play: 'bboogyuli', at: [54, 62], size: [390, 844], run: (game) => { game.village.gain('bench', 2); game.act('pocket', 'bench'); } },
+  smallroom: { query: 'hour=12', play: 'bboogyuli', size: [640, 330], run: (game) => game.enterRoom('house').then(() => { game.village.gain('bench'); game.act('pocket', 'bench'); }) },
+  smalldecorate: { query: 'hour=12', play: 'bboogyuli', at: [54, 62], size: [640, 330], run: (game) => { game.village.gain('bench', 2); game.act('pocket', 'bench'); } },
   phonedecorate: { query: 'hour=12', play: 'bboogyuli', at: [54, 62], size: [390, 844], run: (game) => { game.village.gain('swing', 2); game.act('pocket', 'swing'); } },
 };
 

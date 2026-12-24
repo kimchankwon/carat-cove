@@ -284,7 +284,7 @@ export class Game {
       this.movePlayer(dt, free);
       const inside = this.place !== 'island';
       if (this.show) stage.follow(this.show.middle, this.show.stage.z + 4.6, dt, false);
-      else stage.follow(inside ? 6 : player.x, inside ? clamp(player.z, 3.4, 4.6) : player.z, dt, this.mode === 'decorate');
+      else stage.follow(inside ? 6 : player.x, (inside ? clamp(player.z, 3.4, 4.6) : player.z) + (this.mode === 'decorate' ? stage.depth * this.barShare / 2 : 0), dt, this.mode === 'decorate');
     }
     if (this.place === 'island') this.outdoors.refresh(stage.focus.x, stage.focus.z, stage.halfWidth, 36, 14);
     else this.inner.refresh(stage.focus.x, stage.focus.z, 30, 30, 30);
@@ -1392,6 +1392,8 @@ export class Game {
     });
   }
 
+  private barShare = 0;
+
   private drawDecor() {
     const bar = document.getElementById('decorbar')!;
     const { decor, village } = this;
@@ -1405,6 +1407,7 @@ export class Game {
     const controls = decor.item ? `${paints}<button data-act="rotate">Turn</button>${decor.from ? '<button data-act="stow">Pocket it</button>' : ''}<button data-act="drop">Cancel</button><button class="main" data-act="confirm">Place${this.paintPrice() ? `, ${PAINT_PRICE} gems` : ''}</button>` : `<button data-act="grab">Move what's nearby</button>${brushes}<button class="main" data-act="decorate">Done</button>`;
     const note = decor.item ? decor.why || `${this.nameOf(decor.item)}: tap a spot, then place it` : decor.brush !== null ? 'Tap or drag on the ground to paint' : 'Tap anything to move it';
     bar.innerHTML = `<div class="row"><p class="note">${safe(note)}</p>${controls}</div><div class="items">${list.map((item) => `<button data-act="hold" data-value="${item.id}" title="${item.name}" aria-pressed="${decor.item === item.id && !decor.from}"><img src="${this.icon(item)}" alt="${item.name}"><b>${village.save.pockets[item.id]}</b></button>`).join('')}</div>`;
+    this.barShare = bar.hidden ? 0 : 1 - bar.getBoundingClientRect().top / window.innerHeight;
   }
 
   private tap(clientX: number, clientY: number) {

@@ -10,7 +10,8 @@ const DASH_TIME = 0.19;
 const DASH_SPEED = 21;
 const DASH_COOLDOWN = 1.15;
 const footing = new THREE.RingGeometry(0.86, 0.94, 40).rotateX(-Math.PI / 2);
-const footingPaint = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, depthWrite: false });
+const footingEdge = new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2);
+const edgePaint = new THREE.MeshBasicMaterial({ color: 0x1c1438, transparent: true, opacity: 0.34, depthWrite: false });
 
 export class Player {
   x = 0;
@@ -38,7 +39,8 @@ export class Player {
   busy = 0;
   readonly figure: PlushFigure;
   readonly ghosts: GhostTrail;
-  private ring = new THREE.Mesh(footing, footingPaint);
+  private paint = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false });
+  private ring = new THREE.Mesh(footing, this.paint);
   private dashAngle = 0;
   private attackTimer = 0;
   private attackSpan = 0.3;
@@ -66,7 +68,11 @@ export class Player {
     this.figure = new PlushFigure(art);
     this.figure.root.scale.setScalar(1.05);
     game.stage.scene.add(this.figure.root);
+    this.paint.color.set(hero.color).lerp(new THREE.Color(0xffffff), 0.45);
     this.ring.renderOrder = 4;
+    const edge = new THREE.Mesh(footingEdge, edgePaint);
+    edge.renderOrder = 3;
+    this.ring.add(edge);
     game.stage.scene.add(this.ring);
     this.ghosts = new GhostTrail(game.stage.scene, art, 10);
   }
@@ -417,7 +423,7 @@ export class Player {
       const ax = this.x + Math.cos(this.aim) * 1.35;
       const az = this.z + Math.sin(this.aim) * 1.35;
       if (game.controllable) game.fx.glow(ax, 0.12, az, 0.42, hero.color, 0.8, Shape.gem, -this.aim - Math.PI / 2);
-      game.fx.holdLight(this.x, 1, this.z, 4.2, hero.color, 0.26);
+      game.fx.holdLight(this.x, 1, this.z, 5, hero.color, 0.34);
     }
     this.ring.visible = this.alive;
     this.ring.position.set(this.x, 0.05, this.z);
@@ -428,6 +434,7 @@ export class Player {
   dispose() {
     this.figure.dispose();
     this.ring.removeFromParent();
+    this.paint.dispose();
     this.ghosts.dispose();
   }
 }

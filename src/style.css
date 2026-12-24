@@ -273,7 +273,9 @@ body.touch .slot[data-r=ultimate] { right: calc(28px + env(safe-area-inset-right
 .tutor { position: absolute; left: 50%; translate: -50% 0; bottom: 142px; width: max-content; max-width: calc(100vw - 32px); padding: 7px 18px; border-radius: 99px; background: rgba(28, 34, 72, .78); font-weight: 700; font-size: 16px; text-align: center; pointer-events: none; animation: hint 5.5s both; }
 @keyframes hint { 0%, 100% { opacity: 0; } 8%, 92% { opacity: 1; } }
 .covered .tutor { visibility: hidden; }
-body.touch .tutor { bottom: auto; top: 37%; font-size: 14px; }
+.hud:has(.episode:not(.gone)) .tutor { visibility: hidden; animation-play-state: paused; }
+.hud:has(.episode:not(.gone)) .timer { visibility: hidden; }
+body.touch .tutor { bottom: 33.5%; font-size: 14px; }
 @media (max-height: 480px) { body.touch .tutor { top: auto; bottom: 14px; left: 42%; } }
 @media (max-width: 760px) { .portal-tag { font-size: 14px; padding: 5px 8px 4px; } .timer { top: 118px; font-size: 30px; } }
 @media (max-height: 520px) { .cards:has(.card:nth-child(4)) { width: calc(100vw - 28px); gap: 8px; } .cards:has(.card:nth-child(4)) .card { width: auto; flex: 1 1 0; min-width: 0; padding: 10px 11px; } .cards:has(.card:nth-child(4)) .card h3 { font-size: 18px; } .cards:has(.card:nth-child(4)) .card p { font-size: 13.5px; } }

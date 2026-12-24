@@ -101,7 +101,7 @@ export class World {
     this.shadowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec2 vUv; void main(){ float a = smoothstep(1.0, 0.3, length(vUv)) * 0.36; if (a < 0.01) discard; gl_FragColor = vec4(0.1, 0.05, 0.24, a); }`,
+      fragmentShader: `varying vec2 vUv; void main(){ float a = smoothstep(1.0, 0.4, length(vUv)) * 0.46; if (a < 0.01) discard; gl_FragColor = vec4(0.1, 0.05, 0.24, a); }`,
     }), 220);
     this.shadowMesh.frustumCulled = false;
     this.shadowMesh.renderOrder = 1;
@@ -111,7 +111,7 @@ export class World {
   shadow(x: number, z: number, radius: number, lift = 0) {
     if (this.shadowCount >= 220) return;
     const size = radius * Math.max(0.35, 1 - lift * 0.14);
-    this.dummy.position.set(x, 0.03, z);
+    this.dummy.position.set(x + size * 0.12, 0.03, z);
     this.dummy.scale.set(size, 1, size * 0.8);
     this.dummy.updateMatrix();
     this.shadowMesh.setMatrixAt(this.shadowCount++, this.dummy.matrix);
@@ -130,6 +130,7 @@ export class World {
     const [r, g, b] = rgb(era.haze);
     const [sr, sg, sb] = rgb(era.sky);
     shared.uFog.value.set(r, g, b);
+    shared.uTone.value.set(sr, sg, sb);
     shared.uShade.value.set(0.5 + sr * 0.14, 0.48 + sg * 0.14, 0.62 + sb * 0.16);
     shared.uLit.value.set(1.03, 1.01, 1.02);
     shared.uRim.value.set(...rgb(era.edge)).multiplyScalar(0.8);

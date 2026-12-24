@@ -61,7 +61,7 @@ const LAYERS = [
    for (int k = 0; k < 2; k++) { float y = p.y - (k == 0 ? uPulse.x : uPulse.y); float bed = fill(abs(y) - 1.05); color = mix(color, color * 0.62, bed); color = mix(color, vec3(0.52, 0.33, 0.2), fill(boxShape(vec2(mod(p.x + 0.6, 1.2) - 0.6, y), vec2(0.2, 0.86)))); color = mix(color, vec3(0.8, 0.85, 0.95), line(abs(y) - 0.52, 0.09)); }`,
   `float sheen = noise2(p * vec2(0.35, 1.1) + uTime * 0.05); color = mix(color, vec3(0.7, 0.88, 1.0), 0.2 + sheen * 0.24); float cut = 0.0; for (int k = 0; k < 4; k++) { float a = float(k) * 1.7; vec2 c = vec2(cos(a) * 7.0, sin(a) * 6.0); cut += line(length(p - c) - 3.4 - float(k) * 0.9, 0.035); } color = mix(color, vec3(1.0), clamp(cut, 0.0, 1.0) * 0.8);
    float r = length(p); color = mix(color, vec3(0.25, 0.45, 0.9), (line(r - 2.6, 0.08) + line(p.x, 0.1) + line(abs(p.x) - 7.4, 0.12)) * 0.55); float streak = smoothstep(0.985, 1.0, sin((p.x + p.y) * 0.5 - uTime * 0.7)); color += streak * 0.14; if (uPulse.x > 0.5) for (int k = 0; k < 4; k++) { vec2 c = vec2(k < 2 ? -6.6 : 6.6, mod(float(k), 2.0) < 0.5 ? -3.6 : 3.2); vec2 q = p - c; float way = k < 2 ? 1.0 : -1.0; color = mix(color, vec3(0.14, 0.3, 0.7), fill(boxShape(q, vec2(1.5, 1.0)) - 0.2) * 0.8); float chev = fract(q.x * way * 0.7 + abs(q.y) * 0.7 - uTime * 1.6); color = mix(color, vec3(1.0, 0.86, 0.35), step(0.5, chev) * fill(boxShape(q, vec2(1.35, 0.85)))); }`,
-  `float grass = noise2(p * 2.4) * 0.6 + noise2(p * 6.0) * 0.4; color = mix(color, mix(uBase * 0.82, uTile, smoothstep(0.35, 0.7, grass)), 0.72); float r = length((p - vec2(0.0, -0.6)) * vec2(0.9, 1.0)); float warm = length(p - vec2(0.0, -0.6)); color = mix(color, vec3(1.0, 0.74, 0.4), smoothstep(uPulse.x, 0.0, warm) * 0.22 + line(warm - uPulse.x, 0.09) * step(0.35, fract(atan(p.y + 0.6, p.x) * 3.82 + uTime * 0.1))); color = mix(color, vec3(0.5, 0.36, 0.26) * (0.9 + 0.2 * noise2(p * 4.0)), fill(r - 2.7 - noise2(p * 1.6) * 0.8) * 0.85); vec2 c = floor(p / 1.4); vec2 f = fract(p / 1.4) - 0.5; float bloom = step(0.86, hash21(c)); color = mix(color, vec3(1.0, 0.92, 0.7), fill((length(f) - 0.09) * 2.0) * bloom);`,
+  `float grass = noise2(p * 2.4) * 0.6 + noise2(p * 6.0) * 0.4; color = mix(color, mix(uBase * 0.82, uTile, smoothstep(0.25, 0.8, grass)), 0.45); float r = length((p - vec2(0.0, -0.6)) * vec2(0.9, 1.0)); float warm = length(p - vec2(0.0, -0.6)); color = mix(color, vec3(1.0, 0.74, 0.4), smoothstep(uPulse.x, 0.0, warm) * 0.22 + line(warm - uPulse.x, 0.09) * step(0.35, fract(atan(p.y + 0.6, p.x) * 3.82 + uTime * 0.1))); color = mix(color, vec3(0.5, 0.36, 0.26) * (0.9 + 0.2 * noise2(p * 4.0)), fill(r - 2.7 - noise2(p * 1.6) * 0.8) * 0.85); vec2 c = floor(p / 1.4); vec2 f = fract(p / 1.4) - 0.5; float bloom = step(0.86, hash21(c)); color = mix(color, vec3(1.0, 0.92, 0.7), fill((length(f) - 0.09) * 2.0) * bloom);`,
   `vec2 g = p / 3.6 + 0.5; vec2 cell = floor(g); vec2 f = (fract(g) - 0.5) * 3.6; float parity = mod(cell.x + cell.y, 2.0); float plate = boxShape(f, vec2(1.66)); color = mix(uBase * 0.72, mix(color, mix(uBase, uTile, parity * 0.6), 0.7), fill(plate)); color = mix(color, uTile * 1.3, fill(length(abs(f) - 1.42) - 0.09));
    if (uPulse.w > 0.5) parity = mod(cell.y, 3.0); float on = 1.0 - step(0.5, abs(parity - uPulse.x)); float hatch = step(0.5, fract((f.x + f.y) * 0.9 - uTime * 0.8)); color = mix(color, uAccent, on * uPulse.y * fill(plate + 0.12) * (0.24 + 0.34 * hatch * uPulse.y)); color = mix(color, uAccent, on * line(plate + 0.16, 0.14) * smoothstep(0.0, 0.12, uPulse.y)); float arc = smoothstep(0.1, 0.0, abs(noise2(f * 1.6 + floor(uTime * 24.0) * 3.1) - 0.5)); color = mix(color, vec3(1.0, 0.97, 0.75), on * uPulse.z * fill(plate) * (0.35 + 0.65 * arc));`,
   `color = mix(color, uBase * (0.86 + 0.3 * noise2(p * 1.8)), 0.5); vec2 g = p / 2.2; for (int k = 0; k < 2; k++) { vec2 q = g + float(k) * 4.3; vec2 c = floor(q); vec2 f = spin(fract(q) - 0.5, hash21(c) * 6.28); float leaf = length(vec2(f.x * 2.6, f.y * (1.0 + f.x))) - 0.36; float on = step(0.36, hash21(c + 3.0)); color = mix(color, mix(uTile, vec3(0.2, 0.5, 0.32), hash21(c + 7.0)), fill(leaf) * on * 0.75); color = mix(color, uTile * 1.2, line(f.x, 0.02) * fill(leaf) * on); } float vine = p.y - sin(p.x * 0.7) * 1.6; color = mix(color, vec3(0.2, 0.46, 0.3), line(abs(vine) - 3.2, 0.14));`,
@@ -100,7 +100,7 @@ void main(){
 ${MOTIFS.map((code, i) => `    ${i ? 'else ' : ''}if (uMotif == ${i}) { ${code} }`).join('\n')}
     if (uDungeon >= 0) color = mix(color, uBase * (0.93 + 0.14 * noise2(p * 0.6)), 0.82);
 ${LAYERS.map((code, i) => `    ${i ? 'else ' : ''}if (uDungeon == ${i}) { ${code} }`).join('\n')}
-    color *= 0.9 + 0.1 * smoothstep(0.0, -2.0, edge);
+    color *= (0.82 + 0.18 * smoothstep(0.0, -4.5, edge)) * (1.0 + 0.08 * smoothstep(9.0, 0.0, length(p)));
     color = mix(color, uEdge, smoothstep(-0.2, -0.12, edge) * 0.85);
   } else {
     vec2 q = abs(p) - uHalf + 3.0;
@@ -118,7 +118,7 @@ ${LAYERS.map((code, i) => `    ${i ? 'else ' : ''}if (uDungeon == ${i}) { ${code
     color = mix(color, ink, smoothstep(0.1, 0.05, abs(edge - lip)) * 0.8);
   }
   vec3 lights = pointLights(vec3(vWorld.x, 0.4, vWorld.z));
-  color += (color * 0.5 + 0.1) * lights;
+  color += (color * 0.85 + 0.15) * lights;
   vec3 lit = color;
   color = gloom(color, vWorld, lights);
   if (uDungeon == 4 && edge < 0.0) color = max(color, lit * uPulse.y);

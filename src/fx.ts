@@ -569,7 +569,7 @@ export class Fx {
     this.burst({ x, y, z, count: 5 + power * 7, color: [color, 0xffffff], speed: 9 + power * 7, size: 0.13 + power * 0.05, life: 0.28, shape: Shape.spark, angle, spread: 1.7, drag: 5, stretch: 1.6 });
     this.burst({ x, y, z, count: 1, color, speed: 0, size: 1.3 + power * 0.9, life: 0.14, shape: Shape.star, jitter: 0 });
     this.burst({ x, y, z, count: 1, color, speed: 0, size: 0.9 + power * 0.8, life: 0.18, shape: Shape.ring, jitter: 0 });
-    this.light(x, y, z, 3 + power * 2, color, 0.9 + power * 0.6, 0.16);
+    this.light(x, y, z, 3 + power * 2, color, Math.min(1.2, 0.9 + power * 0.6), 0.16);
     if (power > 1.2) this.stage.distort(x, y, z, 0.012 * power);
   }
 }

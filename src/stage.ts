@@ -1,4 +1,5 @@
 import { sizeOutline } from './outline';
+import { shared } from './shading';
 import * as THREE from 'three';
 import { clamp, damp, rand } from './math';
 
@@ -35,7 +36,7 @@ void main(){
 
 const finalFragment = `
 uniform sampler2D uSource; uniform sampler2D uBloom; uniform float uBloomPower; uniform float uSplit; uniform float uHurt;
-uniform float uDrain; uniform vec4 uWarp; uniform float uAspect; varying vec2 vUv;
+uniform float uDrain; uniform vec4 uWarp; uniform float uAspect; uniform vec3 uTone; uniform float uGloom; varying vec2 vUv;
 void main(){
   vec2 uv = vUv;
   vec2 away = (uv - uWarp.xy) * vec2(uAspect, 1.0);
@@ -47,7 +48,9 @@ void main(){
     : texture2D(uSource, uv).rgb;
   color += texture2D(uBloom, uv).rgb * uBloomPower;
   float edge = length((vUv - 0.5) * vec2(1.0, 0.9));
-  color *= 1.0 - smoothstep(0.5, 0.95, edge) * 0.2;
+  color *= 1.0 - smoothstep(0.42, 0.95, edge) * (0.2 + 0.12 * uGloom);
+  float dusk = (1.0 - smoothstep(0.0, 0.6, dot(color, vec3(0.3, 0.55, 0.15)))) * 0.4;
+  color *= mix(vec3(1.0), 0.82 + uTone * 0.5, dusk);
   color = mix(color, vec3(1.0, 0.16, 0.34), smoothstep(0.28, 0.72, edge) * uHurt * 0.6);
   color = mix(color, vec3(dot(color, vec3(0.3, 0.55, 0.15))) * vec3(0.72, 0.74, 0.95), uDrain);
   float peak = max(color.r, max(color.g, color.b));
@@ -101,7 +104,7 @@ export class Stage {
   private upPass = new ScreenPass(upFragment, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: new THREE.Vector2() } });
   private finalPass = new ScreenPass(finalFragment, {
     uSource: { value: null }, uBloom: { value: null }, uBloomPower: { value: 0.28 }, uSplit: { value: 0 }, uHurt: { value: 0 },
-    uDrain: { value: 0 }, uWarp: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uAspect: { value: 1 },
+    uDrain: { value: 0 }, uWarp: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uAspect: { value: 1 }, uTone: shared.uTone, uGloom: shared.uGloom,
   });
   private slowScore = 0;
   private displayInterval = 1 / 60;

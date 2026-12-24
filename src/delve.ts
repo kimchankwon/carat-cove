@@ -383,7 +383,7 @@ export class Delve {
     else if (this.id === 'manor') this.switchOn(dt, fighting);
     else if (this.id === 'rink' && this.remix) this.fling();
     else if (this.id === 'camp') this.tend(dt);
-    else if (this.id === 'mine') this.rail(dt, fighting);
+    else if (this.id === 'mine') { this.rail(dt, fighting); this.shimmer(); }
     else if (this.id === 'circuit') this.shock(dt, fighting);
     else if (this.id === 'bunker' && fighting) this.pump(dt);
     else if (this.id === 'escape' && fighting) this.countdown(dt);
@@ -404,7 +404,7 @@ export class Delve {
       const tall = (1.5 - i * 0.22) * (0.5 + this.fuel * 0.7);
       fx.glow(x + sway + (i - 2) * 0.2, 0.5 + i * 0.34 * (0.5 + this.fuel), z + 0.1, tall * 1.7, [0xff5a20, 0xff7a2a, 0xffa03c, 0xffd05c, 0xfff0a0][i], 0.85);
     }
-    fx.holdLight(x, 1.6, z, reach + 3.5, 0xffa050, 0.95 + Math.sin(game.time * 13) * 0.06);
+    fx.holdLight(x, 1.6, z, reach + 6, 0xffa050, 0.95 + Math.sin(game.time * 13) * 0.06);
     if (Math.random() < dt * 26) fx.burst({ x: x + rand(-0.6, 0.6), y: 0.7, z: z + rand(-0.4, 0.4), count: 1, color: [0xffd05c, 0xff7a2a], speed: 0.8, up: 5, size: 0.24, life: 1.1 });
     this.ticking -= dt;
     if (this.ticking <= 0) {
@@ -416,6 +416,12 @@ export class Delve {
       player.heal(2.6 * game.rules.heal * dt, true);
       if (player.hp < player.maxHp && Math.random() < dt * 7) fx.burst({ x: player.x, y: 0.5, z: player.z, count: 1, color: 0xffb468, speed: 0.6, up: 3, size: 0.3, life: 0.8, shape: Shape.heart });
     }
+  }
+
+  private shimmer() {
+    const { player, fx, time } = this.game;
+    const far = (live: Live) => Math.hypot(live.x - player.x, live.z - player.z);
+    this.lives.filter((live) => live.rest <= 0).sort((a, b) => far(a) - far(b)).slice(0, 3).forEach((live) => fx.holdLight(live.x, 0.9, live.z, 3.4, 0x7fdcff, 0.5 + Math.sin(time * 2 + live.x) * 0.08));
   }
 
   private rail(dt: number, fighting: boolean) {

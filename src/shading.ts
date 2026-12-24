@@ -15,6 +15,7 @@ export const shared = {
   uFog: { value: new THREE.Vector3(0.5, 0.5, 0.8) },
   uFogRange: { value: new THREE.Vector2(24, 60) },
   uGloom: { value: 0 },
+  uTone: { value: new THREE.Vector3(0.5, 0.5, 0.8) },
   uLantern: { value: new THREE.Vector3(0, 0, 6) },
   uLightPos: { value: vectors(LIGHT_COUNT) },
   uLightCol: { value: colors(LIGHT_COUNT) },
@@ -125,7 +126,8 @@ void main() {
   float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
   color += uRim * rim * 0.85;
   color = mix(color, vTint * (1.12 + uGlowBoost), vGlow);
-  color = max(gloom(color, vWorld, lights + vGlow), color * mix(vec3(1.0), vec3(0.36, 0.33, 0.54), uGloom));
+  color = max(gloom(color, vWorld, lights + vGlow), color * mix(vec3(1.0), vec3(0.56, 0.5, 0.7), uGloom));
+  color += uRim * rim * uGloom * 0.5;
   color += uStatus * (0.35 + rim);
   color = mix(color, uFlashColor, uFlash);
   if (uDissolve > 0.0) color += uDissolveColor * smoothstep(0.16, 0.0, grain - uDissolve * 1.1) * 2.4;
@@ -207,7 +209,7 @@ void main() {
   vec3 shade = mix(uShade, vec3(1.0), 0.78);
   vec3 color = art.rgb * mix(shade, mix(uLit, vec3(1.0), 0.6) * 1.03, band);
   color += art.rgb * pointLights(vWorld) * 0.1;
-  color += uAura * 0.05;
+  color += uAura * 0.09;
   color = mix(color, uFlashColor, uFlash);
   if (uDissolve > 0.0) color += vec3(1.0, 0.7, 0.9) * smoothstep(0.16, 0.0, grain - uDissolve * 1.1) * 2.0;
   gl_FragColor = vec4(applyFog(color, vDepth), cover);

@@ -23,25 +23,25 @@ export const DUNGEONS: Record<DungeonId, Dungeon> = {
   manor: dungeon('The Tag: Lights Out', 'It is dark. Grab a gold key to turn the lights on.', 'A rare card', 0xb48cff,
     [0x4a3a6c, 0x6f4f94, 0xd8a24c, 0xb48cff, 0x1c1638, 0x2c2450, 0x54467c, 0x3a2e60], [12.5, 8.5], { gloom: 1, rocks: 4, elite: true, crew: { hushling: 2.4, lantern: 1.6, moth: 0.2 }, remix: 'Lights out, and a second big monster is hiding.' }),
   mine: dungeon('17 Carat Mine', 'Smash the crystals. Stay off the rails when the cart comes.', 'A pile of crystals', 0x6fd8ff,
-    [0x6a5264, 0x8a6a74, 0x7fdcff, 0xc89a6a, 0x3a2c44, 0x5c4660, 0x8a7084, 0x64506a], [14.5, 9], { gloom: 0.32, rocks: 2, crew: { muffler: 2, feedback: 1.5 }, remix: 'The cart comes back the other way. Smash crystals between runs.' }),
+    [0x7a5c6c, 0x9c7a84, 0x7fdcff, 0xc89a6a, 0x3a2c44, 0x5c4660, 0x8a7084, 0x64506a], [14.5, 9], { gloom: 0.22, rocks: 2, crew: { muffler: 2, feedback: 1.5 }, remix: 'The cart comes back the other way. Smash crystals between runs.' }),
   rink: dungeon('Frozen Rink', 'Everyone slides. Knock monsters into the walls.', 'Four cards to pick from', 0x8fe4ff,
     [0x5c9cd8, 0x9cd0f0, 0x2f62b8, 0xf2fbff, 0x4a80cc, 0xa8d4f4, 0xffffff, 0xb8d4f4], [14.5, 9.5], { rocks: 3, crew: { hushling: 1.8, echo: 1.6, static: 1.3 }, remix: 'Everyone slides, and the arrows fling you across the ice.' }),
   camp: dungeon('TTT Camp', 'Stand by the fire to heal. Clear monsters to feed it.', 'A quarter of your health', 0xffa050,
     [0x3f6a54, 0x5c8a5e, 0xffb45c, 0xc8925c, 0x223a5c, 0x34566c, 0x5c8088, 0x40647c], [13, 9], { gloom: 0.5, rocks: 3, crew: { moth: 2.6, hushling: 1.4 }, remix: 'Rain keeps dousing the fire. Clear monsters to save it.' }),
   circuit: dungeon('EGO Lab', 'Glowing panels are about to shock everyone on them.', 'A full ultimate', 0xffe14d,
-    [0x3c4660, 0x55617e, 0xffe14d, 0xf2c53c, 0x2a3450, 0x4a5878, 0x7c8aa8, 0x5a6888], [13.5, 9], { rocks: 2, crew: { static: 2.6, feedback: 1.6 }, remix: 'The shock rolls across the room, one row at a time.' }),
+    [0x1f4e54, 0x32726f, 0xffe14d, 0xf2c53c, 0x173c48, 0x34666c, 0x70a8a4, 0x4c8084], [13.5, 9], { rocks: 2, crew: { static: 2.6, feedback: 1.6 }, remix: 'The shock rolls across the room, one row at a time.' }),
   greenhouse: dungeon('Greenhouse Bets', 'Pop two seed pods in a row to win the bet.', '+10 maximum health', 0x7ce87c,
     [0x5a9a5c, 0x9ccc78, 0xff9fc8, 0xf4ffe0, 0x5fb48c, 0xbce8c0, 0xf4fff0, 0xb4e0b4], [13.5, 9.5], { rocks: 3, crowd: 1.3, crew: { moth: 1.8, echo: 1.6 }, remix: 'One seed pod sets off the next. Start a chain.' }),
   bunker: dungeon('Soundcheck', 'Speakers throw everyone. Hit one to aim the blast at them.', '+5% damage for this run', 0xff7a9c,
-    [0x3e4270, 0x5a6296, 0xf7a8b4, 0x92a8f0, 0x2a2c54, 0x4e5488, 0x8c90c0, 0x6c6ca4], [13, 9.5], { rocks: 0, from: 3, crew: { muffler: 2.4, static: 1.6 }, remix: 'Hit one speaker and another one answers.' }),
+    [0x553650, 0x7a5074, 0xf7a8b4, 0x92a8f0, 0x3a2040, 0x64406a, 0xb084ac, 0x8a6088], [13, 9.5], { rocks: 0, from: 3, crew: { muffler: 2.4, static: 1.6 }, remix: 'Hit one speaker and another one answers.' }),
   escape: dungeon('The Escape Room', 'Clear the room before the clock runs out.', 'Two cards if you make it', 0xff5a5a,
     [0x8c4a48, 0xe8c890, 0xf3bd4a, 0xf0c868, 0x4a2c3c, 0x7c4c50, 0xc08c80, 0x945c60], [11.5, 8.5], { rocks: 3, from: 3, crew: { hushling: 1.6, feedback: 1.6, muffler: 0.5 }, remix: 'A short clock. Every monster you clear adds a second.' }),
   market: dungeon('Carat Zone', 'No monsters. Spend your crystals.', 'Cards and healing for sale', 0xffb45a,
     [0x8c5c70, 0xc88c84, 0xffc860, 0xffb45a, 0x3c2c5c, 0x6c4c74, 0xb07c98, 0x845c84], [11.5, 7.5], { gloom: 0.25, rocks: 4 }),
   encore: dungeon('Endless Encore', 'Stand on the star for an encore, or leave while you can.', 'One more card per encore', 0xffd447,
-    [0x342c62, 0x54428c, 0xffd447, 0xff9fbc, 0x3a4688, 0x7a70c0, 0xffebf2, 0xd8a8c8], [14, 9.5], { rocks: 2, crowd: 0.8, from: 4, crew: { echo: 1.8, moth: 1.6, feedback: 1.4 } }),
+    [0x5e3488, 0x8a4aa8, 0xffd447, 0xff9fbc, 0x4c2c80, 0x8a5cb4, 0xffe0f0, 0xe0a0cc], [14, 9.5], { rocks: 2, crowd: 0.8, from: 4, crew: { echo: 1.8, moth: 1.6, feedback: 1.4 } }),
   units: dungeon('Unit Reverse', 'Fight in the lit circle to borrow that unit\'s strength.', 'One of your cards gets stronger', 0x8fb4ff,
-    [0x3c4a72, 0x566a9c, 0xf7cac9, 0x91a8d0, 0x5e90d8, 0xa8ccf4, 0xffffff, 0xe4c4dc], [14, 9.5], { rocks: 0, from: 3, crew: { muffler: 1.6, static: 1.6, echo: 1.5 }, remix: 'The lit circle moves twice as often. Keep up.' }),
+    [0x6f88c4, 0x9ab2e4, 0xf7cac9, 0x91a8d0, 0x5e90d8, 0xa8ccf4, 0xffffff, 0xe4c4dc], [14, 9.5], { rocks: 0, from: 3, crew: { muffler: 1.6, static: 1.6, echo: 1.5 }, remix: 'The lit circle moves twice as often. Keep up.' }),
   mafia: dungeon('Don\'t Lie', 'One monster keeps flashing gold. Clear it and the rest give up.', 'Double crystals for two rooms', 0x5cd8a4,
     [0x26463e, 0x3a6a5c, 0xf2c14e, 0xe8b04c, 0x1c2b38, 0x34545c, 0x7494a0, 0x4c6878], [13, 9], { gloom: 0.4, rocks: 4, from: 3, crew: { lantern: 1.8, hushling: 1.8, feedback: 1.4 }, remix: 'Two monsters are in on it. Find both.' }),
   insomnia: dungeon('Insomnia-Zero', 'Attack in short bursts. A calm heart puts monsters to sleep.', 'Block the first hit of every stage', 0x8fc8ff,
@@ -230,9 +230,9 @@ const GATES: Record<GateId, Draw> = {
 
 const PROPS: Record<DungeonId, Draw> = {
   manor: (s) => {
-    box(s, 0xc8bce8, [0, 0.55, 0], [1.6, 1, 1.2], [0, 0.1, 0], 0xf4eeff);
-    box(s, 0xc8bce8, [0, 1.25, -0.42], [1.5, 1.2, 0.36], [-0.1, 0.1, 0], 0xffffff);
-    for (const side of [-1, 1]) { ball(s, 0xd8ccf0, [side * 0.7, 0.95, 0.1], [0.28, 0.24, 0.6], 0xffffff); ball(s, 0x2c2048, [side * 0.26, 1.5, -0.2], [0.11, 0.16, 0.06]); }
+    box(s, 0x8c80b4, [0, 0.55, 0], [1.6, 1, 1.2], [0, 0.1, 0], 0xb4a8d8);
+    box(s, 0x8c80b4, [0, 1.25, -0.42], [1.5, 1.2, 0.36], [-0.1, 0.1, 0], 0xb4a8d8);
+    for (const side of [-1, 1]) { ball(s, 0xd8ccf0, [side * 0.7, 0.95, 0.1], [0.28, 0.24, 0.6], 0xb4a8d8); ball(s, 0x2c2048, [side * 0.26, 1.5, -0.2], [0.11, 0.16, 0.06]); }
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ball(s, 0xb4a4d8, [Math.cos(a) * 0.86, 0.12, Math.sin(a) * 0.68], [0.24, 0.16, 0.24], 0xe4dcf8); }
   },
   mine: (s) => {

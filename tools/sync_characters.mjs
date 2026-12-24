@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { launch } from './browser.mjs';
@@ -29,8 +29,14 @@ const folder = mkdtempSync(`${tmpdir()}/faces-`);
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 512, height: 512 } });
 for (const name of names) {
-  writeFileSync(`${folder}/${name}.webp`, git('show', `HEAD:public/chars/${name}.webp`));
-  const art = git('show', `HEAD:art/vector/${name}.svg`).toString().replace(/<\?xml.*?\?>/, '');
+  const redrawn = new URL(`../art/${name}.svg`, import.meta.url);
+  const art = (existsSync(redrawn) ? readFileSync(redrawn) : git('show', `HEAD:art/vector/${name}.svg`)).toString().replace(/<\?xml.*?\?>/, '');
+  if (existsSync(redrawn)) {
+    await page.setViewportSize({ width: 1536, height: 1024 });
+    await page.setContent(`<style>*{margin:0}svg{display:block}</style>${art}`);
+    await page.screenshot({ path: `${folder}/${name}-sheet.png`, omitBackground: true });
+    await page.setViewportSize({ width: 512, height: 512 });
+  } else writeFileSync(`${folder}/${name}.webp`, git('show', `HEAD:public/chars/${name}.webp`));
   for (const face of ['rest', 'talk']) {
     await page.setContent(`<style>*{margin:0}svg{display:block;width:512px;height:512px}</style>${art}`);
     await page.evaluate((change) => {

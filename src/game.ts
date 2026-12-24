@@ -341,7 +341,7 @@ export class Game {
     }
     if (seat) {
       figure.yaw = [0, -Math.PI / 2, Math.PI, Math.PI / 2][seat.item.turn % 4];
-      if (seat.nap) figure.update(dt, seat.x + Math.sin(figure.yaw) * 0.3, seat.z + Math.cos(figure.yaw) * 0.3, 0, 0, 'sleep', 0.5);
+      if (seat.nap) figure.update(dt, seat.x + Math.sin(figure.yaw) * 0.04, seat.z + Math.cos(figure.yaw) * 0.04, 0, 0, 'sleep', 0.5);
       else figure.update(dt, seat.x, seat.z, 0, player.sideways, seat.away ? null : 'sit', seat.height - SIT_DROP);
       return;
     }

@@ -50,7 +50,10 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement) {
     THREE.ColorManagement.enabled = false;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+    const options = { antialias: true, stencil: true, powerPreference: 'high-performance' } as const;
+    const context = canvas.getContext('webgl2', { ...options, alpha: false }) ?? undefined;
+    this.renderer = new THREE.WebGLRenderer({ canvas, context, ...options });
+    shared.uGrain.value = context && context.getParameter(context.SAMPLES) >= 4 ? 0 : 1;
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.info.autoReset = false;
     this.resize();

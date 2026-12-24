@@ -17,6 +17,7 @@ export const shared = {
   uNight: { value: 0 },
   uShadowPower: { value: 0.24 },
   uVeil: { value: 0 },
+  uGrain: { value: 0 },
   uReach: { value: new THREE.Vector2(0.002, 0.004) },
   uLightPos: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4()) },
   uLightCol: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector3()) },
@@ -56,18 +57,33 @@ float noise2(vec2 p) {
   return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + 1.0), f.x), f.y);
 }`;
 
-const veilChunk = `
+const veilPlaceChunk = `
 uniform vec3 uPlayer;
 uniform float uVeil;
-void veil(vec3 world) {
-  if (uVeil < 0.5 || world.z < uPlayer.z + 0.35 || world.y < 0.5) return;
-  vec3 aim = uPlayer + vec3(0.0, 1.0, 0.0);
-  vec3 ray = cameraPosition - aim;
-  float t = dot(world - aim, ray) / dot(ray, ray);
-  float gap = distance(world, aim + ray * t);
-  vec2 dots = mod(floor(gl_FragCoord.xy * 0.5), 2.0);
-  float pattern = dots.x == dots.y ? 0.35 : 0.7;
-  if (smoothstep(1.7, 0.9, gap) > pattern) discard;
+varying vec3 vScreen;
+varying vec3 vVeil;
+void veilFrom(vec4 clip) {
+  vec4 view = viewMatrix * roll(vec4(uPlayer + vec3(0.0, 1.0, 0.0), 1.0));
+  vec4 origin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  vScreen = vec3(clip.xy / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), clip.w);
+  vVeil = vec3(view.xy, uVeil * smoothstep(0.0, 0.5, origin.z - uPlayer.z + (trait.y > 0.001 && trait.y < 0.02 ? 2.0 : 0.0)));
+  vScreen.xy *= -view.z;
+}`;
+
+const veilChunk = `
+uniform float uGrain;
+varying vec3 vScreen;
+varying vec3 vVeil;
+float veil(float height) {
+  float near = 1.0 - smoothstep(0.8, 2.1, distance(vScreen.xy / vScreen.z, vVeil.xy));
+  float seen = 1.0 - 0.55 * near * vVeil.z * smoothstep(0.3, 0.8, height);
+  if (seen > 0.995) return 1.0;
+  vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+  vec2 block = floor(cell * 0.5);
+  vec2 low = mod(cell, 2.0);
+  float bayer = (4.0 * mod(low.x * 2.0 + low.y * 3.0, 4.0) + mod(block.x * 2.0 + block.y * 3.0, 4.0) + 0.5) / 16.0;
+  if (uGrain > 0.5) { if (seen < bayer) discard; return 1.0; }
+  return clamp(seen + (bayer - 0.5) * 0.25, 0.0, 1.0);
 }`;
 
 const placeChunk = `
@@ -81,10 +97,12 @@ vec3 placed(vec3 p) {
 }`;
 
 export const propMaterial = new THREE.ShaderMaterial({
+  alphaToCoverage: true,
   uniforms: shared,
   vertexShader: `
 ${rollChunk}
 ${placeChunk}
+${veilPlaceChunk}
 varying vec3 vNormal2; varying vec3 vWorld; varying vec3 vTint; varying vec3 vPaint; varying vec3 vTrait; varying float vDepth; varying float vRise;
 void main() {
   vec3 world = placed(position);
@@ -101,6 +119,7 @@ void main() {
   #endif
   vDepth = -view.z;
   gl_Position = projectionMatrix * view;
+  veilFrom(gl_Position);
 }`,
   fragmentShader: `
 ${lightChunk}
@@ -108,7 +127,7 @@ ${veilChunk}
 uniform vec3 uLeaf; uniform vec3 uLeafTop; uniform float uSnow;
 varying vec3 vNormal2; varying vec3 vWorld; varying vec3 vTint; varying vec3 vPaint; varying vec3 vTrait; varying float vDepth; varying float vRise;
 void main() {
-  veil(vWorld);
+  float seen = veil(vWorld.y);
   vec3 n = normalize(vNormal2);
   vec3 tint = vTint;
   if (vTrait.x > 1.5) tint *= vPaint;
@@ -119,16 +138,18 @@ void main() {
   vec3 color = tint * mix(uShade, uLit, band);
   color += tint * lamps(vWorld);
   color = mix(color, vTint * (vTrait.x > 1.5 ? vPaint : vec3(1.0)) * 1.12, vTrait.z * mix(0.35, 1.0, uNight));
-  gl_FragColor = vec4(haze(color, vDepth), 1.0);
+  gl_FragColor = vec4(haze(color, vDepth), seen);
 }`,
 });
 
 export const outlineMaterial = new THREE.ShaderMaterial({
+  alphaToCoverage: true,
   uniforms: shared,
   side: THREE.BackSide,
   vertexShader: `
 ${rollChunk}
 ${placeChunk}
+${veilPlaceChunk}
 attribute vec3 hull;
 uniform vec2 uReach;
 varying float vDepth; varying vec3 vWorld;
@@ -142,12 +163,13 @@ void main() {
   clip.z += 0.0004 * clip.w;
   vDepth = -view.z;
   gl_Position = clip;
+  veilFrom(clip);
 }`,
   fragmentShader: `
 ${lightChunk}
 ${veilChunk}
 varying float vDepth; varying vec3 vWorld;
-void main() { veil(vWorld); gl_FragColor = vec4(haze(vec3(0.2, 0.13, 0.24) * mix(1.0, 0.6, uNight), vDepth), 1.0); }`,
+void main() { float seen = veil(vWorld.y); gl_FragColor = vec4(haze(vec3(0.2, 0.13, 0.24) * mix(1.0, 0.6, uNight), vDepth), seen); }`,
 });
 
 export const shadowMaterial = new THREE.ShaderMaterial({

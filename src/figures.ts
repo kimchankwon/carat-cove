@@ -79,7 +79,7 @@ function tucked(standing: THREE.BufferGeometry) {
   const kept: number[] = [];
   for (let i = 0; i < index.count; i += 3) {
     const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    if (corners.every((corner) => position.getY(corner) > 0.62)) kept.push(...corners);
+    if (corners.every((corner) => position.getY(corner) > 0.66)) kept.push(...corners);
   }
   geometry.setIndex(kept);
   return geometry;
@@ -168,7 +168,7 @@ export class Figure {
   }
 
   update(dt: number, x: number, z: number, speed: number, sideways: number, act: Act | null, lift = 0) {
-    this.beat += dt * (speed > 0.2 ? 3.2 + speed * 1.15 : 2.4);
+    this.beat += dt * (speed > 0.2 ? 0.9 + speed * 0.6 : 1.6);
     this.blink -= dt;
     if (this.blink < -0.13) this.blink = 1.6 + Math.random() * 4;
     if (Math.abs(sideways) > 0.2) this.facing = Math.sign(sideways);
@@ -190,7 +190,7 @@ export class Figure {
       hop = cycle < 1 ? Math.sin(cycle * Math.PI) * 0.6 : 0;
     } else if (act === 'wave') {
       pose = Math.floor(this.beat * 1.6) % 2 ? 'happy' : 'idle';
-      sway = Math.sin(this.beat * 5) * 0.05;
+      sway = Math.sin(this.beat * 4) * 0.05;
     } else if (act === 'hold') pose = 'jump';
     else if (act === 'sleep') { pose = 'sleep'; lean = -1.22; }
     else if (act) pose = act;

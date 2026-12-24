@@ -18,7 +18,9 @@ def clean(image):
 
 for name in sys.argv[2:]:
     sheet = Image.new("RGBA", (1536, 1536), (*OUTLINE, 0))
-    sheet.paste(Image.open(FOLDER / f"{name}.webp").convert("RGBA"), (0, 0))
+    redrawn = FOLDER / f"{name}-sheet.png"
+    poses = clean(Image.open(redrawn).convert("RGBA")) if redrawn.exists() else Image.open(FOLDER / f"{name}.webp").convert("RGBA")
+    sheet.paste(poses, (0, 0))
     for column, face in enumerate(["rest", "talk"]):
         sheet.paste(clean(Image.open(FOLDER / f"{name}-{face}.png").convert("RGBA")), (column * 512, 1024))
     target = OUTPUT / f"{name}.webp"

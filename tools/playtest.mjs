@@ -18,7 +18,7 @@ mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({
   channel: 'chrome',
-  headless: true,
+  headless: arg('headed', '0') !== '1',
   args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio', ...(arg('uncapped', '1') === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])],
 });
 

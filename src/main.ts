@@ -6,7 +6,7 @@ import { HEROES } from './data';
 import { Game } from './game';
 import { Input } from './input';
 import { damp } from './math';
-import { loadPlush, PlushFigure } from './plush';
+import { loadPlush, PlushFigure, turnAmount } from './plush';
 import { loadSave } from './save';
 import { rgb } from './math';
 import { shared } from './shading';
@@ -95,7 +95,7 @@ function animateLineup(dt: number, time: number) {
     const squeeze = Math.cos(phase * 2) * 0.03;
     const size = (lineupSize[index] = damp(lineupSize[index], picked ? 1.3 : 1, 9, dt));
     spot.scale.set(size * (1 + squeeze), size * (1 - squeeze), size);
-    spot.rotation.set(-0.06, Math.sin(time * 0.9 + index) * 0.24, Math.sin(phase * 0.5) * 0.05);
+    spot.rotation.set(-0.06, Math.sin(time * 0.9 + index) * 0.24 * turnAmount, Math.sin(phase * 0.5) * 0.05);
     figure.setPose(picked ? 'happy' : 'idle');
     const glow = picked ? 0.9 : 0.08;
     const [r, g, b] = rgb(HEROES[index].color);

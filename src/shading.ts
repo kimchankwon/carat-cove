@@ -177,6 +177,7 @@ uniform vec3 uFlashColor;
 uniform float uFlash;
 uniform float uDissolve;
 uniform vec3 uAura;
+uniform float uSheen;
 varying vec2 vUv;
 varying vec3 vNormal2;
 varying vec3 vWorld;
@@ -195,7 +196,7 @@ void main() {
   vec3 color = art.rgb * mix(shade, uLit * 1.06, band);
   color += art.rgb * pointLights(vWorld) * 0.22;
   float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.6);
-  color += (uRim * 0.3 + uAura * 0.8) * rim;
+  color += (uRim * 0.3 + uAura * 0.8) * rim * uSheen;
   color = mix(color, uFlashColor, uFlash);
   if (uDissolve > 0.0) color += vec3(1.0, 0.7, 0.9) * smoothstep(0.16, 0.0, grain - uDissolve * 1.1) * 2.0;
   gl_FragColor = vec4(applyFog(color, vDepth), 1.0);
@@ -223,6 +224,7 @@ export class PlushMaterial extends THREE.ShaderMaterial {
       uFlash: { value: 0 },
       uDissolve: { value: 0 },
       uAura: { value: new THREE.Vector3() },
+      uSheen: { value: 1 },
     };
     super({ uniforms: { ...shared, ...own }, vertexShader: plushVertex, fragmentShader: plushFragment, side: THREE.DoubleSide });
     this.own = own;
@@ -230,6 +232,7 @@ export class PlushMaterial extends THREE.ShaderMaterial {
 }
 
 const outlineVertex = `
+uniform float uWidth;
 varying vec2 vUv;
 uniform float uTime;
 uniform float uBend;
@@ -242,23 +245,24 @@ void main() {
   vec3 outward = normalize(mat3(modelMatrix) * normal);
   vec3 toCamera = normalize(cameraPosition - world);
   float facing = clamp(dot(outward, toCamera), -1.0, 1.0);
-  world += outward * mix(0.05, 0.025, abs(facing));
+  world += outward * mix(1.0, 0.5, abs(facing)) * uWidth;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
 const outlineFragment = `
+uniform vec3 uInk;
 uniform float uDissolve;
 uniform float uFlash;
 uniform vec3 uFlashColor;
 varying vec2 vUv;
 void main() {
   if (uDissolve > 0.02) discard;
-  gl_FragColor = vec4(mix(vec3(0.11, 0.07, 0.17), uFlashColor, uFlash * 0.5), 1.0);
+  gl_FragColor = vec4(mix(uInk, uFlashColor, uFlash * 0.5), 1.0);
 }`;
 
 export class OutlineMaterial extends THREE.ShaderMaterial {
-  constructor(body: PlushMaterial) {
-    super({ uniforms: { ...shared, ...body.own }, vertexShader: outlineVertex, fragmentShader: outlineFragment, side: THREE.BackSide });
+  constructor(body: PlushMaterial, width = 0.05, ink: [number, number, number] = [0.11, 0.07, 0.17]) {
+    super({ uniforms: { ...shared, ...body.own, uWidth: { value: width }, uInk: { value: new THREE.Vector3(...ink) } }, vertexShader: outlineVertex, fragmentShader: outlineFragment, side: THREE.BackSide });
   }
 }
 
@@ -281,5 +285,42 @@ export class GhostMaterial extends THREE.ShaderMaterial {
       blending: THREE.AdditiveBlending,
     });
     this.own = own;
+  }
+}
+
+export class CrystalMaterial extends THREE.ShaderMaterial {
+  constructor(body: PlushMaterial, strength = 1) {
+    super({
+      uniforms: { ...shared, uAura: body.own.uAura, uDissolve: body.own.uDissolve, uStrength: { value: strength } },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+varying vec3 vNormal2;
+varying vec3 vWorld;
+varying vec3 vLocal;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vWorld = world.xyz;
+  vLocal = position;
+  vNormal2 = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`,
+      fragmentShader: `
+uniform vec3 uAura;
+uniform float uDissolve;
+uniform float uStrength;
+varying vec3 vNormal2;
+varying vec3 vWorld;
+varying vec3 vLocal;
+void main() {
+  vec3 n = normalize(vNormal2);
+  vec3 viewDir = normalize(cameraPosition - vWorld);
+  float rim = pow(1.0 - abs(dot(n, viewDir)), 2.4);
+  float shine = pow(max(dot(n, normalize(vec3(-0.45, 0.8, 0.55))), 0.0), 60.0);
+  float band = smoothstep(0.045, 0.02, abs(vLocal.y)) * 0.35;
+  vec3 color = mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.78, 0.92), n.y * 0.5 + 0.5) + uAura * 0.4 + shine;
+  gl_FragColor = vec4(color, clamp(0.07 + rim * 0.85 + shine + band, 0.0, 1.0) * uStrength * (1.0 - uDissolve));
+}`,
+    });
   }
 }

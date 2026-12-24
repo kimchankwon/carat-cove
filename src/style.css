@@ -161,17 +161,17 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .tb { position: absolute; border-radius: 50%; background: rgba(28, 20, 60, .5); border: 3px solid rgba(255, 255, 255, .55); display: grid; place-items: center; width: 64px; height: 64px; touch-action: none; }
 .tb svg { width: 45%; fill: #fff; color: #fff; }
 .tb:active { background: rgba(255, 179, 205, .75); scale: .94; }
-.tb.attack { width: 92px; height: 92px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); }
-.tb.dash { right: calc(126px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); }
-.tb.skill { right: calc(112px + env(safe-area-inset-right)); bottom: calc(100px + env(safe-area-inset-bottom)); }
-.tb.ultimate { right: calc(28px + env(safe-area-inset-right)); bottom: calc(134px + env(safe-area-inset-bottom)); }
+.tb.attack { width: 92px; height: 92px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(78px + env(safe-area-inset-bottom)); }
+.tb.dash { right: calc(126px + env(safe-area-inset-right)); bottom: calc(74px + env(safe-area-inset-bottom)); }
+.tb.skill { right: calc(112px + env(safe-area-inset-right)); bottom: calc(152px + env(safe-area-inset-bottom)); }
+.tb.ultimate { right: calc(28px + env(safe-area-inset-right)); bottom: calc(186px + env(safe-area-inset-bottom)); }
 body.touch .moves { inset: 0; translate: none; display: block; pointer-events: none; }
 body.touch .moves kbd { display: none; }
 body.touch .slot { position: absolute; width: 64px; height: 64px; border-radius: 50%; }
 body.touch .slot svg { width: 29px; }
-body.touch .slot[data-r=dash] { right: calc(126px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); }
-body.touch .slot[data-r=skill] { right: calc(112px + env(safe-area-inset-right)); bottom: calc(100px + env(safe-area-inset-bottom)); }
-body.touch .slot[data-r=ultimate] { right: calc(28px + env(safe-area-inset-right)); bottom: calc(134px + env(safe-area-inset-bottom)); }
+body.touch .slot[data-r=dash] { right: calc(126px + env(safe-area-inset-right)); bottom: calc(74px + env(safe-area-inset-bottom)); }
+body.touch .slot[data-r=skill] { right: calc(112px + env(safe-area-inset-right)); bottom: calc(152px + env(safe-area-inset-bottom)); }
+body.touch .slot[data-r=ultimate] { right: calc(28px + env(safe-area-inset-right)); bottom: calc(186px + env(safe-area-inset-bottom)); }
 .tb:not(.attack) { background: none; border-color: transparent; } .tb:not(.attack) svg { display: none; }
 
 @media (max-width: 760px) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GhostMaterial, OutlineMaterial, PlushMaterial } from './shading';
+import { CrystalMaterial, GhostMaterial, OutlineMaterial, PlushMaterial } from './shading';
 
 export const POSES = ['idle', 'walk1', 'walk2', 'jump', 'happy', 'sad'] as const;
 export type Pose = (typeof POSES)[number];
@@ -7,6 +7,12 @@ export type Pose = (typeof POSES)[number];
 const CELL = 256;
 const GRID = 56;
 export const PLUSH_HEIGHT = 2.1;
+
+export type Look = 'plush' | 'front' | 'stand' | 'orb';
+const LOOKS: Look[] = ['plush', 'front', 'stand', 'orb'];
+const asked = new URLSearchParams(location.search).get('look') as Look;
+export const look: Look = LOOKS.includes(asked) ? asked : 'plush';
+export const turnAmount = look === 'front' ? 0 : 1;
 
 export interface PlushArt {
   image: HTMLImageElement;
@@ -147,18 +153,47 @@ export function drawPortrait(canvas: HTMLCanvasElement, art: PlushArt, pose: Pos
   context.drawImage(art.image, (index % 3) * CELL, Math.floor(index / 3) * CELL, CELL, CELL, 0, 0, canvas.width, canvas.height);
 }
 
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
 export class PlushFigure {
   readonly root = new THREE.Group();
   readonly body: THREE.Mesh<THREE.BufferGeometry, PlushMaterial>;
   readonly material: PlushMaterial;
+  private readonly props: THREE.Mesh<THREE.BufferGeometry, CrystalMaterial>[] = [];
+  private readonly orb?: THREE.Mesh;
   private readonly outline: THREE.Mesh<THREE.BufferGeometry, OutlineMaterial>;
   pose: Pose = 'idle';
 
   constructor(readonly art: PlushArt) {
     this.material = new PlushMaterial(art.texture);
     this.body = new THREE.Mesh(art.geometries.idle, this.material);
-    this.outline = new THREE.Mesh(art.geometries.idle, new OutlineMaterial(this.material));
+    const stand = look === 'stand';
+    this.outline = new THREE.Mesh(art.geometries.idle, stand ? new OutlineMaterial(this.material, 0.13, [0.93, 0.95, 1]) : new OutlineMaterial(this.material));
     this.root.add(this.body, this.outline);
+    if (stand) {
+      this.material.own.uSheen.value = 0.15;
+      for (const mesh of [this.body, this.outline]) { mesh.scale.z = 0.14; mesh.position.y = 0.12; }
+      this.addProp(new THREE.CylinderGeometry(0.72, 0.8, 0.13, 40), 0.065, 1.5);
+    }
+    if (look === 'orb') {
+      for (const mesh of [this.body, this.outline]) { mesh.scale.set(0.84, 0.84, 0.5); mesh.position.y = 0.36; }
+      this.orb = this.addProp(new THREE.SphereGeometry(1.24, 48, 32), 1.24, 1);
+    }
+  }
+
+  private addProp(geometry: THREE.BufferGeometry, height: number, strength: number) {
+    const mesh = new THREE.Mesh(geometry, new CrystalMaterial(this.material, strength));
+    mesh.position.y = height;
+    mesh.renderOrder = 2;
+    this.props.push(mesh);
+    this.root.add(mesh);
+    return mesh;
+  }
+
+  roll(forward: number, sideways: number) {
+    this.orb?.rotateOnWorldAxis(X_AXIS, forward);
+    this.orb?.rotateOnWorldAxis(Z_AXIS, sideways);
   }
 
   setPose(pose: Pose) {
@@ -171,6 +206,7 @@ export class PlushFigure {
     this.root.removeFromParent();
     this.material.dispose();
     this.outline.material.dispose();
+    for (const prop of this.props) { prop.geometry.dispose(); prop.material.dispose(); }
   }
 }
 

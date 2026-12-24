@@ -129,7 +129,7 @@ export class Foe {
     this.phaseTime += step;
     if (this.alive) this.think(step);
     else if (this.phaseTime >= this.phaseSpan) this.gone = true;
-    const drag = Math.exp(-(this.phase === 'strike' && (this.attack === 'charge' || this.attack === 'lunge') ? 0.4 : 7) * dt);
+    const drag = Math.exp(-(this.phase === 'strike' && (this.attack === 'charge' || this.attack === 'lunge') ? 0.4 : this.alive ? 7 : 14) * dt);
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     this.vx *= drag;

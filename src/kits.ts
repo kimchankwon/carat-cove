@@ -296,11 +296,13 @@ const SKILLS: Record<string, Move> = {
         const x = from.x + (player.x - from.x) * home + Math.cos(angle) * out * 7;
         const z = from.z + (player.z - from.z) * home + Math.sin(angle) * out * 7;
         const color = side < 0 ? player.hero.color : player.hero.accent;
-        for (let i = 0; i < 6; i++) {
-          const fringe = t * 22 * side + (i / 6) * TAU;
-          game.fx.glow(x + Math.cos(fringe) * 0.42, 0.95 + Math.sin(fringe) * 0.32, z, 0.62, color, 0.5, Shape.petal, fringe);
+        for (let i = 0; i < 8; i++) {
+          const fringe = t * 22 * side + (i / 8) * TAU;
+          game.fx.glow(x + Math.cos(fringe) * 0.46, 0.95 + Math.sin(fringe) * 0.36, z, 0.8, color, 0.9, Shape.petal, fringe);
         }
-        game.fx.glow(x, 0.95, z, 1.3, color, 0.4);
+        game.fx.glow(x, 0.95, z, 1.7, 0xffffff, 0.22, Shape.ring);
+        game.fx.glow(x, 0.95, z, 0.7, 0xffffff, 0.85, Shape.star, -t * 14);
+        game.world.shadow(x, z, 0.75, 1);
         if (Math.random() < dt * 50) game.fx.burst({ x, y: 0.9, z, count: 1, color: [color, 0xffffff], speed: 2, up: 1.5, size: 0.26, life: 0.5, shape: Shape.petal });
         game.strikeArea(x, z, 1.35 * player.stats.area, 24, skillHit(player, { once: `pom${throwId}${side}${t < 0.5 ? 'out' : 'back'}`, color, force: 7, heavy: 0.9 }));
       }
@@ -477,7 +479,7 @@ const ULTIMATES: Record<string, Move> = {
       const foe = pick(game.foes.filter((candidate) => candidate.alive));
       const point = foe ? { x: foe.x, z: foe.z } : clampToRoom(game, x + rand(-4, 4), z + rand(-4, 4));
       const toward = Math.atan2(point.z - z, point.x - x);
-      game.fx.beam(x, z, toward, Math.hypot(point.x - x, point.z - z), 0.34, 0.24, colorOf(i));
+      game.fx.beam(x, z, toward, Math.hypot(point.x - x, point.z - z), 0.34, 0.24, colorOf(i), 1.25);
       game.fx.shockwave(point.x, point.z, 2.5, colorOf(i), 0.38);
       game.fx.burst({ x: point.x, y: 0.7, z: point.z, count: 9, color: [colorOf(i), 0xffffff], speed: 8, size: 0.32, life: 0.5, shape: i % 2 ? Shape.star : Shape.heart });
       game.stage.shake(0.12);

@@ -181,7 +181,6 @@ export class Player {
       this.vx = Math.cos(this.dashAngle) * pace;
       this.vz = Math.sin(this.dashAngle) * pace;
       this.ghostTimer -= dt;
-      if (this.ghostTimer <= 0) { this.ghostTimer = 0.024; this.ghosts.stamp(this.figure, rgb(this.hero.color), 0.16); }
       game.fx.burst({ x: this.x, y: 0.8, z: this.z, count: 2, color: [this.hero.color, this.hero.accent], speed: 2, size: 0.3, life: 0.45, shape: Shape.gem, jitter: 0.4 });
       if (stats.dashShock) game.strikeArea(this.x, this.z, 1.7, 14 * stats.dashShock, { source: 'proc', color: 0xffe14d, once: `dash${game.dashSerial}`, force: 4 });
       if (this.dashing <= 0) this.endDash();
@@ -200,6 +199,11 @@ export class Player {
     }
     this.orbitPetals(dt);
     this.pose(dt);
+    if (this.dashing > 0 && this.ghostTimer <= 0) {
+      this.ghostTimer = 0.036;
+      this.figure.root.updateMatrixWorld(true);
+      this.ghosts.stamp(this.figure, rgb(this.hero.color), 0.2);
+    }
     this.ghosts.update(dt);
   }
 
@@ -347,8 +351,9 @@ export class Player {
     const stride = Math.floor(this.walk / Math.PI);
     if (moving && stride !== this.stepIndex) {
       this.stepIndex = stride;
+      this.stretchVelocity -= 2.4;
       game.audio.step2(stride % 2 === 0);
-      game.fx.burst({ x: this.x, y: 0.1, z: this.z + 0.1, count: 2, color: 0xffffff, speed: 1.2, up: 0.8, size: 0.32, life: 0.35, shape: Shape.smoke, alpha: 0.42 });
+      game.fx.burst({ x: this.x, y: 0.1, z: this.z + 0.1, count: 3, color: 0xffffff, speed: 1.4, up: 0.9, size: 0.42, life: 0.4, shape: Shape.smoke, alpha: 0.6 });
       if (this.giant > 0) {
         game.stage.shake(0.24);
         game.audio.boom(0.5);
@@ -363,7 +368,8 @@ export class Player {
     this.lean = damp(this.lean, clamp(-this.vx * 0.026, -0.3, 0.3), 13, dt);
     const swing = this.attackTimer > 0 ? Math.sin(easeOut(1 - this.attackTimer / this.attackSpan) * Math.PI) : 0;
     this.bend = damp(this.bend, clamp(-this.vx * 0.012, -0.25, 0.25) + swing * this.swingSide * 0.24, 16, dt);
-    const hop = moving ? Math.abs(Math.sin(this.walk)) * 0.2 : Math.sin(this.stepTimer * 3.2) * 0.025 + 0.025;
+    const hop = moving ? Math.abs(Math.sin(this.walk)) * 0.32 : Math.sin(this.stepTimer * 3.2) * 0.025 + 0.025;
+    const waddle = moving ? Math.sin(this.walk) * 0.1 : 0;
     const cheerHop = this.cheer > 0 ? Math.abs(Math.sin(this.cheer * 8)) * 0.75 : 0;
     const size = 1.05 * (this.giant > 0 ? 1 + Math.min(1, this.giant * 2, (7 - this.giant) * 4) * 0.95 : 1);
     if (!this.alive) figure.setPose('sad');
@@ -375,7 +381,7 @@ export class Player {
     const dashStretch = this.dashing > 0 ? 0.2 : 0;
     figure.root.position.set(this.x + Math.cos(this.aim) * swing * 0.28, this.y + hop + cheerHop, this.z + Math.sin(this.aim) * swing * 0.28);
     const spinTurn = this.spin > 0 ? this.stepTimer * 26 : 0;
-    figure.root.rotation.set(-0.5 + clamp(this.vz * 0.02, -0.2, 0.2), spinTurn || 0, this.lean - (this.dashing > 0 ? Math.cos(this.dashAngle) * 0.42 : 0) - swing * this.side * 0.16 + this.hurtFlash * 0.35 * this.side);
+    figure.root.rotation.set(-0.5 + clamp(this.vz * 0.02, -0.2, 0.2), spinTurn || 0, this.lean + waddle - (this.dashing > 0 ? Math.cos(this.dashAngle) * 0.42 : 0) - swing * this.side * 0.16 + this.hurtFlash * 0.35 * this.side);
     figure.root.scale.set(size * this.side * (1 - this.stretch * 0.6 + dashStretch * 0.6), size * (1 + this.stretch - dashStretch * 0.6), size);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 10);
     const blink = this.invulnerable > 0.1 && this.alive && this.hurtFlash <= 0 && this.airborne <= 0 ? (Math.sin(this.stepTimer * 30) > 0.2 ? 0.25 : 0) : 0;

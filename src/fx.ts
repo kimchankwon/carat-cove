@@ -85,8 +85,10 @@ void main(){
     float sweep = abs(uSweep); float dir = sign(uSweep);
     float along = (ang * dir + sweep * 0.5) / sweep;
     float head = min(1.0, uAge * 2.6);
-    float tail = smoothstep(head - 0.95, head, along) * step(along, head) * step(0.0, along);
-    float blade = smoothstep(uInner, 0.92, r) * smoothstep(1.0, 0.94, r);
+    float tail = smoothstep(head - 0.95, head, along) * smoothstep(head + 0.02, head - 0.04, along) * step(0.0, along);
+    float taper = sin(clamp(along / max(0.001, head), 0.0, 1.0) * 3.14159);
+    float inner = mix(0.93, uInner, pow(taper, 0.6) * min(1.0, head * 1.4));
+    float blade = smoothstep(inner, 0.94, r) * smoothstep(1.0, 0.96, r) * smoothstep(0.0, 0.3, taper);
     float streak = noise2(vec2(r * 22.0, ang * 1.4 + uTime * 2.0));
     a = tail * blade * (0.6 + streak * 0.7) * pow(1.0 - uAge, 1.3) * 1.9;
     color += vec3(0.9) * smoothstep(0.84, 0.95, r) * tail;
@@ -114,7 +116,7 @@ void main(){
   } else {
     float across = abs(vUv.y);
     float flow = noise2(vec2(vUv.x * 9.0 - uTime * 16.0, vUv.y * 3.0));
-    a = smoothstep(1.0, 0.2, across) * (0.65 + flow * 0.8) * smoothstep(1.0, 0.7, uAge);
+    a = smoothstep(1.0, 0.2, across) * (0.65 + flow * 0.8) * smoothstep(1.0, 0.7, uAge) * smoothstep(1.0, 0.84, abs(vUv.x));
     color += vec3(1.1) * smoothstep(0.4, 0.0, across);
   }
   a *= uAlpha;
@@ -390,8 +392,9 @@ export class Fx {
 
   label(text: string, x: number, y: number, z: number, color: number, size = 0.5) {
     if (this.labels.length > 60) this.labels.shift();
-    const lane = (this.labelLane = (this.labelLane + 1) % 5) - 2;
-    this.labels.push({ text, x: x + lane * 0.6, y: y + (lane + 2) * 0.28, z, vy: 4.2, vx: lane * 1.2, life: size > 0.7 ? 0.8 : 0.55, span: size > 0.7 ? 0.8 : 0.55, size, color: tone(color) });
+    const big = size > 0.7;
+    const lane = big ? 0 : (this.labelLane = (this.labelLane + 1) % 5) - 2;
+    this.labels.push({ text, x: x + lane * 0.6, y: y + (big ? 1.1 : (lane + 2) * 0.28), z, vy: 4.2, vx: lane * 1.2, life: big ? 0.8 : 0.55, span: big ? 0.8 : 0.55, size, color: tone(color) });
   }
 
   update(dt: number) {

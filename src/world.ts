@@ -288,7 +288,7 @@ export class World {
       const mesh = new THREE.Mesh(this.portalGeometry, material);
       root.add(mesh);
       const x = (index - (rewards.length - 1) / 2) * 5.2;
-      const z = -this.halfZ + 1.7;
+      const z = -this.halfZ + 2.8;
       root.position.set(x, 0, z);
       root.scale.setScalar(0.01);
       this.scene.add(root);
@@ -296,7 +296,7 @@ export class World {
       this.portals.push({ x, z, reward, root, age: 0 });
       this.fx.shockwave(x, z, 3, REWARDS[reward].color, 0.6);
     });
-    this.rocks = this.rocks.filter((rock) => rock.z > -this.halfZ + 4.4 || rewards.every((_, i) => Math.abs(rock.x - (i - (rewards.length - 1) / 2) * 5.2) > 2.4));
+    this.rocks = this.rocks.filter((rock) => rock.z > -this.halfZ + 5.5 || rewards.every((_, i) => Math.abs(rock.x - (i - (rewards.length - 1) / 2) * 5.2) > 2.4));
   }
 
   closePortals() {

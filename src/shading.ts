@@ -65,7 +65,7 @@ vec3 lamps(vec3 world) {
   }
   return (1.0 - exp(-sum * 1.25)) * uNight * 0.92;
 }
-vec3 kindled(vec3 light, vec3 glow) { return light * (1.0 - 0.5 * max(glow.r, max(glow.g, glow.b))) + glow; }
+vec3 kindled(vec3 light, vec3 glow) { return light * (1.0 - 0.72 * max(glow.r, max(glow.g, glow.b))) + glow; }
 vec3 haze(vec3 color, float depth) { return mix(color, uFog, smoothstep(uFogRange.x, uFogRange.y, depth)); }
 vec3 sunned() { return mix(uLit, uLit * vec3(0.74, 0.79, 0.9), vCloud); }
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -109,7 +109,8 @@ attribute vec3 trait;
 uniform float uTime;
 vec3 placed(vec3 p) {
   vec4 world = modelMatrix * instanceMatrix * vec4(p, 1.0);
-  world.x += sin(uTime * 1.4 + world.x * 0.7 + world.z * 0.5) * trait.y * max(p.y, 0.0);
+  float gust = 0.55 + 1.1 * smoothstep(0.1, 0.95, 0.5 + 0.5 * sin(world.x * 0.11 + world.z * 0.06 - uTime * 0.55));
+  world.x += (sin(uTime * 1.4 + world.x * 0.7 + world.z * 0.5) + gust * 0.5) * gust * trait.y * max(p.y, 0.0);
   return world.xyz;
 }`;
 
@@ -249,10 +250,16 @@ void main() {
   vec2 cell = at * 1.15;
   vec2 tri = fract(cell) - 0.5;
   float odd = step(0.5, hash21(floor(cell)));
-  float tuft = smoothstep(0.03, 0.0, abs(tri.x) * 1.7 + tri.y * 0.9 - 0.05) * smoothstep(-0.19, -0.16, tri.y) * odd;
+  float chance = hash21(floor(cell) + 11.0);
+  tri.x += (chance - 0.5) * 0.4;
+  float low = tri.y - 0.1;
+  float blades = min(min(abs(tri.x + low * 0.05), abs(tri.x - 0.075 - low * 0.55 * -1.0)), abs(tri.x + 0.075 - low * 0.55));
+  float tuft = smoothstep(0.034, 0.016, blades + (0.1 - tri.y) * 0.06) * smoothstep(-0.13, -0.09, tri.y) * smoothstep(0.11, 0.08, tri.y) * odd;
+  float speck = smoothstep(0.052, 0.034, length(tri - vec2(0.12, -0.02))) * step(0.93, chance);
   float patchy = smoothstep(0.35, 0.65, noise2(at * 0.16));
   vec3 grass = mix(uGrassLow, uGrassTop, patchy * 0.6 + 0.2);
-  grass = mix(grass, uGrassTop * 1.06, tuft * 0.55);
+  grass = mix(grass, uGrassLow * 0.86, tuft * 0.5);
+  grass = mix(grass, vec3(1.0, 0.98, 0.93), speck * 0.8 * (1.0 - uSnow));
   grass = mix(grass, vec3(0.93, 0.96, 1.0) - tuft * 0.05, uSnow);
   vec3 sand = mix(vec3(0.98, 0.9, 0.72), vec3(1.0, 0.95, 0.82), patchy) - smoothstep(0.86, 0.9, noise2(at * 7.0)) * 0.06;
   float sandEdge = smoothstep(0.46, 0.54, map.b + (grain - 0.5) * 0.18);
@@ -390,8 +397,8 @@ void main() {
   if (alpha < 0.05) discard;
   float lambert = dot(normalize(vNormal2), normalize(vec3(uSun.x, 0.7, 0.7)));
   vec3 light = mix(mix(uShade, uLit, 0.72), mix(uLit, vec3(1.0), 0.25), smoothstep(0.1, 0.75, lambert) * (1.0 - vCloud * 0.5));
-  light = mix(light, vec3(1.0, 0.97, 0.98), 0.3 * uNight);
-  vec3 color = art.rgb / max(art.a, 0.4) * kindled(light, lamps(vWorld) * 0.7);
+  light = mix(light, vec3(1.0, 0.97, 0.98), 0.2 * uNight);
+  vec3 color = art.rgb / max(art.a, 0.4) * kindled(light, lamps(vWorld) * 0.95);
   gl_FragColor = vec4(haze(color, vDepth), alpha);
 }`,
     });

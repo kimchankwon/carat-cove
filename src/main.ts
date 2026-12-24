@@ -112,7 +112,8 @@ const found = keeper.load();
 const saved = found && 'save' in found ? found : null;
 const backdrop = saved ? new Village(saved.save, game.clock) : Village.create('tamtam', game.clock);
 if (saved) {
-  title.innerHTML = `<h1>Carat <br>Cove</h1><div class="start small"><button class="go" data-act="continue">Continue as ${byId.get(saved.save.player)!.name}</button></div>`;
+  title.innerHTML = `<h1>Carat <br>Cove</h1><div class="start small"><canvas width="240" height="240" data-face="${saved.save.player}"></canvas><div><h2>Welcome back, ${byId.get(saved.save.player)!.name}</h2><p>Day ${Math.max(1, backdrop.save.days)}, ${backdrop.save.residents.length} neighbours, ${backdrop.stars()} village stars</p><button class="go" data-act="continue">Continue</button></div></div>`;
+  portraits();
   if (saved.rescued) game.ui.toast('Your last save was damaged, so this is the one before it.');
 } else if (found) card('Your saved island is damaged and won\'t open. Keep a copy of the file before you start a new one.', '<button class="go" data-act="keepbroken">Keep a copy</button><button class="go quiet" data-act="startover">Start a new island</button>');
 else chooser();

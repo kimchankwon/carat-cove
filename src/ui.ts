@@ -9,6 +9,8 @@ import type { Village } from './village.ts';
 import { FIRST_STEPS, STEP_REWARD } from './plans.ts';
 import { STEPS } from './words.ts';
 import { CONTESTS, PRIZES, describe } from './calendar.ts';
+import { ICONS, skyIcon } from './icons.ts';
+import type { Weather } from './clock.ts';
 import { DREAMS } from './tales.ts';
 
 export const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -53,6 +55,10 @@ export class Ui {
   private flap = 0;
   private promptText = '';
   private lastStars = -1;
+  private lastGems = -1;
+  private counting = 0;
+  private shownSky = '';
+  private shownDraw = '';
   private returnFocus: HTMLElement | null = null;
 
   constructor(private hooks: Hooks) {
@@ -76,6 +82,7 @@ export class Ui {
       all[event.shiftKey ? all.length - 1 : 0].focus();
     });
     by('talk').addEventListener('click', (event) => { if (!(event.target as HTMLElement).closest('button')) this.finishTyping(); });
+    document.querySelectorAll<HTMLElement>('[data-icon]').forEach((button) => button.insertAdjacentHTML('afterbegin', ICONS[button.dataset.icon!]));
     document.body.addEventListener('change', (event) => {
       const target = event.target as HTMLInputElement;
       if (target.dataset.set) hooks.act('set', `${target.dataset.set}=${target.type === 'checkbox' ? target.checked : target.value}`);
@@ -86,19 +93,44 @@ export class Ui {
     });
   }
 
-  hud(clock: string, date: string) {
+  hud(clock: string, date: string, hour: number, weather: Weather) {
     const village = this.hooks.village();
     by('time').textContent = clock;
     by('date').textContent = date;
-    by('gems').innerHTML = `${GEM}<b>${village.save.gems.toLocaleString()}</b>`;
+    const sky = skyIcon(hour, weather);
+    if (sky !== this.shownSky) by('sky').innerHTML = this.shownSky = sky;
+    this.count(village.save.gems);
     const stars = village.stars();
     const next = village.nextStar();
     by('stars').innerHTML = `${STAR}<b>${stars}</b>${next && village.save.residents.length < 13 ? `<span>/ ${next}</span>` : ''}`;
-    if (stars > this.lastStars && this.lastStars >= 0) { by('stars').classList.remove('grew'); void by('stars').offsetWidth; by('stars').classList.add('grew'); }
+    if (stars > this.lastStars && this.lastStars >= 0) this.pulse('stars');
     this.lastStars = stars;
     by('stars').setAttribute('aria-label', `${stars} village stars`);
     by('gems').setAttribute('aria-label', `${village.save.gems} gems`);
     by('stars').title = next ? `${next - stars} more village stars until another neighbour can move in` : 'Everyone can move in';
+  }
+
+  private count(gems: number) {
+    if (gems === this.lastGems) return;
+    const from = this.lastGems < 0 ? gems : this.lastGems;
+    this.lastGems = gems;
+    if (!by('gems').childElementCount) by('gems').innerHTML = `${GEM}<b></b>`;
+    const number = by('gems').querySelector('b')!;
+    window.clearInterval(this.counting);
+    if (from === gems || matchMedia('(prefers-reduced-motion: reduce)').matches) { number.textContent = gems.toLocaleString(); return; }
+    if (gems > from) this.pulse('gems');
+    let step = 0;
+    this.counting = window.setInterval(() => {
+      const t = ++step / 14;
+      number.textContent = Math.round(from + (gems - from) * (1 - (1 - t) ** 2)).toLocaleString();
+      if (step >= 14) window.clearInterval(this.counting);
+    }, 40);
+  }
+
+  private pulse(id: string) {
+    by(id).classList.remove('grew');
+    void by(id).offsetWidth;
+    by(id).classList.add('grew');
   }
 
   prompt(text: string, key = 'E', waiting = false) {
@@ -214,12 +246,13 @@ export class Ui {
     const box = by('goal');
     const words = next && STEPS[next];
     box.hidden = !words;
-    if (words) box.innerHTML = `<small>First steps, ${village.save.steps.length + 1} of ${FIRST_STEPS.length}</small><b>${safe(words.title)}</b><p>${safe(words.hint)}</p><i>${GEM}${STEP_REWARD}</i>`;
+    if (words) box.innerHTML = `<small>First steps, ${village.save.steps.length + 1} of ${FIRST_STEPS.length}</small><b>${safe(words.title)}</b><p>${safe(words.hint)}</p><i>${GEM}${STEP_REWARD}</i><span class="bar"><span style="width:${(village.save.steps.length / FIRST_STEPS.length) * 100}%"></span></span>`;
   }
 
   emotes(on = !this.emoting) {
     this.emoting = on;
     by('emotes').hidden = !on;
+    if (on) void loadArt(this.hooks.village().save.player).then((art) => by('emotes').querySelectorAll('canvas').forEach((canvas) => drawPortrait(canvas, art, canvas.dataset.pose as Pose)));
     if (on) by('emotes').querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
     else if (by('emotes').contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
@@ -357,6 +390,8 @@ export class Ui {
   close() {
     if (!this.panel) return;
     this.panel = null;
+    this.shownDraw = '';
+    by('panel').dataset.view = '';
     by('panel').hidden = true;
     if (document.body.dataset.nav) this.returnFocus?.focus?.({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur?.();
@@ -462,15 +497,18 @@ export class Ui {
     const scroll = by('panel').querySelector('.body')?.scrollTop ?? 0;
     const same = by('panel').dataset.view === `${this.panel}${this.tab}`;
     by('panel').dataset.view = `${this.panel}${this.tab}`;
+    const fresh = this.shownDraw !== this.panel;
+    this.shownDraw = this.panel;
     const focused = by('panel').contains(document.activeElement) ? this.choices().indexOf(document.activeElement as HTMLElement) : -1;
     const { act, value } = (document.activeElement as HTMLElement | null)?.dataset ?? {};
-    by('panel').innerHTML = `<section role="dialog" aria-modal="true" tabindex="-1" aria-label="${title}"><header><h2>${title}</h2>${this.panel === 'shop' ? `<span class="purse">${GEM}${save.gems.toLocaleString()}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div></section>`;
+    by('panel').innerHTML = `<section role="dialog" aria-modal="true" tabindex="-1" aria-label="${title}" class="${same ? '' : fresh ? 'rise' : 'turn'}" data-panel="${this.panel}"><header>${ICONS[this.panel] ?? ''}<h2>${title}</h2>${this.panel === 'shop' ? `<span class="purse">${GEM}${save.gems.toLocaleString()}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div></section>`;
     if (same) by('panel').querySelector('.body')!.scrollTop = scroll;
     if (focused >= 0) {
       const all = this.choices();
       (all.find((one) => act && one.dataset.act === act && one.dataset.value === value) ?? all[Math.min(focused, all.length - 1)])?.focus({ preventScroll: true });
     }
     by('panel').querySelectorAll<HTMLCanvasElement>('canvas[data-face]').forEach(async (canvas) => drawPortrait(canvas, await loadArt(canvas.dataset.face!), canvas.dataset.pose as Pose));
+    if (!same) by('panel').querySelectorAll<HTMLElement>('.grid > *, .plans > *, .recipes > *, .friends > *, .cards > *').forEach((one, i) => one.style.setProperty('--i', String(Math.min(i, 14))));
     if (document.getElementById('poster')) void this.drawPoster(by<HTMLCanvasElement>('poster'));
     if (document.getElementById('map')) this.drawMap(by<HTMLCanvasElement>('map'));
   }

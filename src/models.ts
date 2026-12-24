@@ -23,11 +23,18 @@ function building(w: number, d: number, tall: number, wall: number, extra: (scul
     .add(f.box, { color: STONE, at: [0, 0.15, 0], scale: [w - 0.2, 0.5, d - 0.3] })
     .add(f.box, { color: wall, top: CREAM, at: [0, tall / 2 + 0.2, 0], scale: [w - 0.6, tall, d - 0.7] })
     .add(f.roof, { color: 0xe4e4e4, top: 0xffffff, paint: true, at: [0, tall + 0.05, 0], scale: [d + 0.5, 1.9, w + 0.1], turn: [0, Math.PI / 2, 0] })
+    .add(f.box, { color: 0xd2ccd8, top: 0xffffff, paint: true, at: [0, tall + 1.92, 0], scale: [w + 0.2, 0.2, 0.42] })
     .add(f.box, { color: 0xffffff, at: [0, tall + 0.12, d / 2 + 0.16], scale: [w + 0.14, 0.2, 0.16] })
     .add(f.box, { color: WOOD, top: PALE, at: [0, 1.2, front], scale: [1.35, 2.1, 0.16] })
     .add(f.box, { color: 0xffffff, paint: true, at: [0, 1.15, front + 0.05], scale: [1.08, 1.85, 0.14] })
     .add(f.blob, { color: GOLD, at: [0.36, 1.1, front + 0.17], scale: 0.09 })
     .add(f.box, { color: STONE, at: [0, 0.1, d / 2 + 0.05], scale: [1.7, 0.2, 0.7] });
+  const run = (d + 0.5) * 0.44;
+  const slope = Math.atan2(1.9, run);
+  for (let i = 1; i < 4; i++) {
+    const along = i / 4;
+    sculpt.add(f.box, { color: 0xc9c3d0, top: 0xf0edf4, paint: true, at: [0, tall + 0.05 + along * 1.9 + 0.03, (d + 0.5) / 2 - along * run + 0.03], scale: [w + 0.13, 0.09, 0.2], turn: [slope, 0, 0] });
+  }
   for (const x of [-w * 0.3, w * 0.3]) {
     sculpt.add(f.box, { color: 0xffffff, at: [x, 1.6, front], scale: [1.12, 1.12, 0.14] })
       .add(f.box, { color: LAMP, glow: 1, at: [x, 1.6, front + 0.04], scale: [0.9, 0.9, 0.12] })
@@ -161,7 +168,7 @@ export const MODELS: Record<string, () => THREE.BufferGeometry> = {
   puzzlebox: () => { const s = start().add(f.box, { color: DARK, at: [0, 0.45, 0], scale: 0.84 }); [ROSE, SKY, GOLD, 0x8ed0a0].forEach((color, i) => s.add(f.box, { color, at: [i % 2 ? 0.19 : -0.19, i > 1 ? 0.64 : 0.27, 0.4], scale: [0.33, 0.33, 0.08] }).add(f.box, { color, at: [i % 2 ? 0.19 : -0.19, 0.86, i > 1 ? 0.19 : -0.19], scale: [0.33, 0.06, 0.33] })); return s.build(); },
   lightstick: () => start().add(f.tube, { color: 0xffffff, at: [0, 0.55, 0], scale: [0.16, 1.1, 0.16] }).add(f.tube, { color: ROSE, at: [0, 0.6, 0], scale: [0.18, 0.18, 0.18] }).add(f.ball, { color: 0xffc4d4, top: 0xcfdcff, glow: 0.9, at: [0, 1.55, 0], scale: 0.5 }).add(f.gem, { color: 0xffffff, glow: 1, at: [0, 1.55, 0.42], scale: [0.2, 0.22, 0.12] }).build(),
   streetlamp: () => lampPost(2.5),
-  parasol: () => start().add(f.stick, { color: 0xffffff, at: [0, 1.15, 0], scale: [0.06, 2.3, 0.06] }).add(f.cone, { color: 0xffffff, paint: true, at: [0, 2.35, 0], scale: [1.3, 0.62, 1.3] }).add(f.blob, { color: 0xffffff, at: [0, 2.7, 0], scale: 0.1 }).add(f.box, { color: SKY, at: [0.1, 0.05, 0.45], scale: [1.5, 0.06, 0.8] }).build(),
+  parasol: () => { const s = start().add(f.stick, { color: 0xffffff, at: [0, 1.15, 0], scale: [0.06, 2.3, 0.06] }).add(f.cone, { color: 0xf4eef2, at: [0, 2.33, 0], scale: [1.27, 0.6, 1.27] }); for (let i = 0; i < 10; i++) s.add(f.wedge, { color: 0xffffff, paint: i % 2 === 0, at: [0, 2.36, 0], scale: [1.32, 0.64, 1.32], turn: [0, i * Math.PI / 5, 0] }); return s.add(f.blob, { color: 0xffffff, at: [0, 2.7, 0], scale: 0.1 }).add(f.box, { color: SKY, at: [0.1, 0.05, 0.45], scale: [1.5, 0.06, 0.8] }).build(); },
   rod: () => start().add(f.stick, { color: 0x8c6248, top: PALE, at: [0, 0.8, 0], scale: [0.045, 1.7, 0.045] }).add(f.tube, { color: 0xffffff, at: [0, 0.12, 0], scale: [0.07, 0.34, 0.07] }).add(f.tube, { color: ROSE, at: [0.08, 0.36, 0], scale: [0.09, 0.07, 0.09], turn: [1.57, 0, 0] }).build(),
   fishshade: () => start().add(f.ball, { color: 0x3f6f96, at: [0, 0, 0], scale: [0.42, 0.02, 0.17] }).add(f.ball, { color: 0x3f6f96, at: [-0.46, 0, 0], scale: [0.14, 0.02, 0.2] }).build(),
   glowstick: () => start().add(f.tube, { color: 0xffffff, at: [0, 0.2, 0], scale: [0.06, 0.4, 0.06] }).add(f.ball, { color: 0xffffff, paint: true, glow: 1, at: [0, 0.56, 0], scale: 0.2 }).build(),

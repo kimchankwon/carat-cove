@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { FigureMaterial, shadowMaterial } from './shading.ts';
+import { FigureMaterial, shadowMaterial, shared } from './shading.ts';
 
 export const POSES = ['idle', 'walk1', 'walk2', 'jump', 'happy', 'sad', 'rest', 'talk'] as const;
 export type Pose = (typeof POSES)[number];
-type Shape3d = Pose | 'sit' | 'sitrest' | 'sleep';
+type Shape3d = Pose | 'sit' | 'sittalk' | 'sitrest' | 'sleep';
 export type Act = Pose | 'dance' | 'hop' | 'wave' | 'sit' | 'sleep' | 'hold';
 const COLUMNS = 3;
 const ROWS = 3;
@@ -104,6 +104,7 @@ async function build(id: string): Promise<Art> {
   const geometries = {} as Record<Shape3d, THREE.BufferGeometry>;
   POSES.forEach((pose, i) => { geometries[pose] = inflate(data, SHEET, SHEET / COLUMNS, i % COLUMNS, Math.floor(i / COLUMNS)); });
   geometries.sit = seated(geometries.idle);
+  geometries.sittalk = seated(geometries.talk);
   geometries.sitrest = seated(geometries.rest);
   geometries.sleep = tucked(geometries.rest);
   const texture = new THREE.CanvasTexture(canvas);
@@ -161,6 +162,9 @@ export class Figure {
   private fidget: { kind: number; age: number } | null = null;
   private fidgetIn = 3 + Math.random() * 7;
   private wasAct: Act | null = null;
+  private wasMoving = false;
+  private mayspin = false;
+  private tilt = 0;
   chatter = 0;
   yaw = 0;
   readonly flex = { roll: 0, squat: 0, shift: 0, rise: 0 };
@@ -198,7 +202,7 @@ export class Figure {
     this.wasZ = z;
     this.known = true;
     if (calm) { this.bend = this.stretch = 0; return; }
-    const lag = -Math.max(-6, Math.min(6, this.paceX)) * 0.034;
+    const lag = Math.max(-6, Math.min(6, this.paceX)) * 0.015;
     this.bendRate += ((lag - this.bend) * 150 - this.bendRate * 11) * step;
     this.bend += this.bendRate * step;
     this.stretchRate += (-this.stretch * 260 - this.stretchRate * 17) * step;
@@ -254,7 +258,8 @@ export class Figure {
       if (!calm) {
         roll = Math.sin(this.beat * Math.PI * 0.5) * 0.11;
         shift = Math.sin(this.beat * Math.PI * 0.5) * 0.13;
-        if (count % 8 === 7) this.turned = Math.cos(Math.min(1, (this.beat % 1) * 1.15) * Math.PI * 2) * this.facing;
+        if (count % 8 !== 7) this.mayspin = true;
+        else if (this.mayspin) this.turned = Math.cos(Math.min(1, (this.beat % 1) * 1.15) * Math.PI * 2) * this.facing;
       }
     } else if (act === 'hop') {
       const cycle = this.beat % 3;
@@ -276,8 +281,9 @@ export class Figure {
       else if (fidget.kind === 2) { land -= swell * 0.05; if (swell > 0.45) pose = 'rest'; }
       else { hop += Math.abs(Math.sin((fidget.age / FIDGET) * Math.PI * 2)) * 0.09; land += (1 - Math.abs(Math.sin((fidget.age / FIDGET) * Math.PI * 2))) ** 3 * swell * 0.05; }
     }
-    if (this.chatter > 0 && (pose === 'idle' || pose === 'happy')) {
-      pose = Math.floor(this.beat * 5) % 2 ? 'talk' : 'idle';
+    if (this.chatter > 0 && (pose === 'idle' || pose === 'happy' || pose === 'sit')) {
+      const seated = pose === 'sit';
+      pose = Math.floor(this.beat * 5) % 2 ? (seated ? 'sittalk' : 'talk') : seated ? 'sit' : 'idle';
       roll += calm ? 0 : Math.sin(this.beat * 3.1) * 0.035;
     }
     if (this.blink < 0 && pose === 'idle') pose = 'rest';
@@ -287,26 +293,40 @@ export class Figure {
       this.body.geometry = this.art.geometries[pose];
     }
     if (this.wasAct !== act) {
-      if (act !== 'sleep' && this.wasAct !== 'sleep') this.stretchRate += act === 'sad' || act === 'sit' ? -1.7 : 1.5;
+      const gentle = [act, this.wasAct].some((one) => one === 'sleep' || one === 'rest');
+      if (act !== 'dance') this.mayspin = false;
+      if (!gentle) this.stretchRate += act === 'sad' || act === 'sit' ? -1.7 : 1.5;
       this.wasAct = act;
     }
+    const moving = speed > 0.2;
+    if (this.wasMoving && !moving) this.stretchRate -= 1.2;
+    this.wasMoving = moving;
+    this.tilt += (roll - this.tilt) * (calm ? 1 : 1 - Math.exp(-dt * 18));
     this.squash = Math.max(0, this.squash - dt * 4);
     if (calm || Math.abs(this.facing - this.turned) < 0.01) this.turned = this.facing;
-    else if (act !== 'dance' || Math.floor(this.beat) % 8 !== 7) this.turned += (this.facing - this.turned) * (1 - Math.exp(-dt * 15));
+    else if (act !== 'dance' || !this.mayspin || Math.floor(this.beat) % 8 !== 7) this.turned += (this.facing - this.turned) * (1 - Math.exp(-dt * 15));
+    land += (1 - Math.abs(this.turned)) * 0.06;
     const slow = act === 'sleep' ? 0.5 : 1;
     const breathe = Math.sin(this.beat * 1.3 * slow) * (act === 'sleep' ? 0.02 : 0.012) - Math.sin(this.squash * Math.PI) * 0.13 + (act === 'sleep' ? 0 : this.stretch) - land;
     const { flex } = this;
     this.root.position.set(x + flex.shift + shift, lift + hop + flex.rise + 0.04, z);
     this.root.rotation.y = act === 'sleep' ? this.yaw : 0;
     this.body.rotation.x = lean;
-    this.body.rotation.z = flex.roll + roll;
+    this.body.rotation.z = flex.roll + this.tilt;
     const size = act === 'sleep' ? 0.85 : 0.95;
     const side = this.turned < 0 ? -1 : 1;
-    const wide = Math.max(0.16, Math.abs(this.turned)) * side;
+    const wide = Math.max(0.3, Math.abs(this.turned)) * side;
     this.body.scale.set((1 - breathe + flex.squat * 0.5) * wide * size, (1 + breathe - flex.squat) * size, size);
     this.body.material.uniforms.uBend.value = sway * side + (act === 'sleep' ? 0 : this.bend * side);
     const flat = act === 'sleep' ? 0.001 : 1 - Math.min(0.5, (hop + flex.rise) * 0.4);
-    this.shade.setMatrixAt(0, spot.makeScale(flat, 1, flat).setPosition(x + shift, 0, z));
+    const sun = shared.uSun.value;
+    const sunX = -sun.x / Math.max(sun.y, 0.3);
+    const sunZ = -sun.z / Math.max(sun.y, 0.3);
+    const cast = act === 'sleep' ? 0 : Math.hypot(sunX, sunZ);
+    const [towardX, towardZ] = cast ? [sunX / cast, sunZ / cast] : [1, 0];
+    const long = flat * (1 + cast * 0.62);
+    spot.set(towardX * long, 0, -towardZ * flat, x + shift + sunX * (0.32 * flat + hop), 0, 1, 0, 0, towardZ * long, 0, towardX * flat, z + sunZ * (0.32 * flat + hop), 0, 0, 0, 1);
+    this.shade.setMatrixAt(0, spot);
     this.shade.instanceMatrix.needsUpdate = true;
   }
 

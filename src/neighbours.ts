@@ -142,7 +142,7 @@ export class Neighbour {
   private settle(dt: number, act: Act | null) {
     const { seat } = this;
     act = this.useTool(dt, act);
-    if (seat) this.figure?.update(dt, seat.x, seat.z, 0, this.sideways, seat.away ? null : 'sit', seat.height - 0.38);
+    if (seat) this.figure?.update(dt, seat.x, seat.z, 0, this.sideways, seat.away ? 'idle' : 'sit', seat.height - 0.38);
     else this.figure?.update(dt, this.x, this.z, this.speed, this.sideways, act);
   }
 
@@ -169,35 +169,35 @@ export class Neighbour {
     }
     if (hobby === 'fishing') {
       tool.set(x + side * 0.42, 0.55, z + 0.12, 0, toolUp, -side * (0.62 + wave * 0.05));
-      return null;
+      return 'idle';
     }
     if (hobby === 'garden') {
       const pour = Math.max(0, wave);
       tool.set(x + side * 0.5, 0.72 + pour * 0.1, z + 0.18, turn, toolUp, -pour * 0.6);
       if (figure) figure.flex.roll = -side * pour * 0.09;
-      return null;
+      return 'idle';
     }
     if (hobby === 'music') {
       tool.set(x, 0.42, z + 0.34, 0, 0.62 * toolUp, -0.95 + Math.sin(now * 7) * 0.02);
       if (figure) figure.flex.roll = wave * 0.05;
-      return act;
+      return act ?? 'idle';
     }
     if (hobby === 'cooking') {
       const flip = Math.max(0, Math.sin(now * 3.2 + this.offset));
       tool.set(x + side * 0.62, 0.72 + flip * 0.14, z + 0.2, turn, toolUp, flip * 0.3);
-      return act;
+      return act ?? 'idle';
     }
     if (hobby === 'reading') {
       tool.set(x, 0.62 + wave * 0.015, z + 0.42, 0, toolUp);
-      return null;
+      return 'idle';
     }
     if (hobby === 'tea') {
       const sip = Math.max(0, wave - 0.3) / 0.7;
       tool.set(x + side * (0.42 - sip * 0.24), 0.62 + sip * 0.34, z + 0.34, turn, 0.6 * toolUp, sip * 0.35);
-      return sip > 0.5 ? 'rest' : null;
+      return sip > 0.5 ? 'rest' : 'idle';
     }
     tool.set(x, 0.6 + wave * 0.03, z + 0.42, now * 0.9 + this.offset, 0.42 * toolUp, wave * 0.3);
-    return act === 'hop' ? null : act;
+    return act === 'hop' ? 'idle' : act ?? 'idle';
   }
 
   private offset = Math.random() * 6;

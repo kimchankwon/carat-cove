@@ -7,11 +7,13 @@ import { GRASS } from './stage.ts';
 
 const W = WIDTH * 2;
 const D = DEPTH * 2;
+const SOFT = [6, 4, 1];
 
 export class Terrain {
   readonly group = new THREE.Group();
   readonly ground: THREE.ShaderMaterial;
   private pixels = new Uint8Array(W * D * 4);
+  private hard = new Uint8Array(W * D);
   private map = new THREE.DataTexture(this.pixels, W, D, THREE.RGBAFormat);
 
   constructor() {
@@ -32,7 +34,7 @@ export class Terrain {
     }
     this.ground = groundMaterial(this.map);
     const ground = new THREE.Mesh(plane, this.ground);
-    const sea = new THREE.PlaneGeometry(WIDTH + 120, DEPTH + 120, 40, 90);
+    const sea = new THREE.PlaneGeometry(WIDTH + 120, DEPTH + 120, 96, 90);
     sea.rotateX(-Math.PI / 2);
     sea.translate(WIDTH / 2, -0.3, DEPTH / 2);
     const water = new THREE.Mesh(sea, waterMaterial(this.map));
@@ -58,11 +60,31 @@ export class Terrain {
       if (!kind) nearby = paths[`${x - 1},${z}`] ?? paths[`${x + 1},${z}`] ?? paths[`${x},${z - 1}`] ?? paths[`${x},${z + 1}`] ?? paths[`${x - 1},${z - 1}`] ?? paths[`${x + 1},${z + 1}`] ?? paths[`${x + 1},${z - 1}`] ?? paths[`${x - 1},${z + 1}`] ?? 1;
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
         const at = ((z * 2 + j) * W + x * 2 + i) * 4;
-        this.pixels[at + 1] = kind ? 255 : 0;
+        this.hard[at / 4] = kind ? 1 : 0;
         this.pixels[at + 3] = nearby * 85;
       }
     }
+    this.round(left, right, top, bottom);
     this.map.needsUpdate = true;
+  }
+
+  private round(left: number, right: number, top: number, bottom: number) {
+    const reach = 2;
+    const x0 = Math.max(0, left * 2 - reach);
+    const x1 = Math.min(W - 1, right * 2 + 1 + reach);
+    const z0 = Math.max(0, top * 2 - reach);
+    const z1 = Math.min(D - 1, bottom * 2 + 1 + reach);
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+      let sum = 0;
+      let weight = 0;
+      for (let dj = -reach; dj <= reach; dj++) for (let di = -reach; di <= reach; di++) {
+        const share = SOFT[Math.abs(dj)] * SOFT[Math.abs(di)];
+        sum += (this.hard[clamp(j + dj, 0, D - 1) * W + clamp(i + di, 0, W - 1)] ?? 0) * share;
+        weight += share;
+      }
+      const level = sum / weight;
+      this.pixels[(j * W + i) * 4 + 1] = (this.hard[j * W + i] && level < 0.42 ? 0.6 : level) * 255;
+    }
   }
 }
 
@@ -117,7 +139,7 @@ export class Room {
     const dusk = clamp(1 - Math.min(Math.abs(hour - 6), Math.abs(hour - 19)) / 1.5, 0, 1) * 0.6;
     this.glass.color.setRGB(...rgb(0x39406f)).lerp(new THREE.Color(...rgb(0xbfe0f7)), day).lerp(new THREE.Color(...rgb(0xffb59a)), dusk);
     const [r, g, b] = [0xfff0c8, 0xffb27a].map(rgb).reduce((noon, low) => [noon[0] + (low[0] - noon[0]) * dusk, noon[1] + (low[1] - noon[1]) * dusk, noon[2] + (low[2] - noon[2]) * dusk]);
-    const strength = day * (dull ? 0.08 : 0.3);
+    const strength = day * (dull ? 0.07 : 0.24);
     roomLight.uBeam.value.set(r * strength, g * strength, b * strength, clamp((12.5 - hour) * 0.1, -0.7, 0.7));
   }
 

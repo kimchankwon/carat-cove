@@ -12,6 +12,7 @@ const HOURS: { at: number; lit: number; shade: number; sky: number; night: numbe
   { at: 8, lit: 0xfff6e2, shade: 0xa2aae0, sky: 0xbfe3f7, night: 0 },
   { at: 12, lit: 0xfffdf4, shade: 0xa6b0e4, sky: 0xb4def8, night: 0 },
   { at: 16, lit: 0xfff4dc, shade: 0xa3a6dc, sky: 0xbadcf4, night: 0 },
+  { at: 17, lit: 0xffe2b0, shade: 0x9f8ecb, sky: 0xe9d5cf, night: 0.05 },
   { at: 18.2, lit: 0xffd19a, shade: 0xa37fb8, sky: 0xffbd9c, night: 0.3 },
   { at: 19.6, lit: 0xc79ad0, shade: 0x65559c, sky: 0x9a7dc0, night: 0.8 },
   { at: 21, lit: 0x8795e2, shade: 0x4851a0, sky: 0x353f88, night: 1 },
@@ -106,8 +107,8 @@ export class Stage {
     shared.uSnow.value = season === 'winter' ? 1 : 0;
     if (this.indoors) {
       const dark = shared.uNight.value;
-      shared.uLit.value.set(lerp(1, 0.8, dark), lerp(0.97, 0.71, dark), lerp(0.92, 0.78, dark));
-      shared.uShade.value.set(lerp(0.7, 0.54, dark), lerp(0.64, 0.46, dark), lerp(0.8, 0.66, dark));
+      shared.uLit.value.set(lerp(1, 0.66, dark), lerp(0.97, 0.58, dark), lerp(0.92, 0.7, dark));
+      shared.uShade.value.set(lerp(0.7, 0.46, dark), lerp(0.64, 0.39, dark), lerp(0.8, 0.6, dark));
       shared.uFog.value.set(0.2, 0.15, 0.27);
       shared.uSnow.value = 0;
       shared.uNight.value = lerp(0.2, 0.8, dark);
@@ -248,12 +249,13 @@ export class Thumbnails {
     this.camera.position.set(middle.x + 7, middle.y + 8, middle.z + 15);
     this.camera.lookAt(middle);
     this.camera.updateProjectionMatrix();
-    const kept = { lit: shared.uLit.value.clone(), shade: shared.uShade.value.clone(), sun: shared.uSun.value.clone(), snow: shared.uSnow.value, roll: shared.uRoll.value, night: shared.uNight.value, fog: shared.uFogRange.value.clone(), clear: this.renderer.getClearColor(new THREE.Color()), alpha: this.renderer.getClearAlpha() };
+    const kept = { lit: shared.uLit.value.clone(), shade: shared.uShade.value.clone(), sun: shared.uSun.value.clone(), snow: shared.uSnow.value, roll: shared.uRoll.value, night: shared.uNight.value, cloud: shared.uCloud.value, fog: shared.uFogRange.value.clone(), clear: this.renderer.getClearColor(new THREE.Color()), alpha: this.renderer.getClearAlpha() };
     shared.uLit.value.set(1, 1, 1);
     shared.uShade.value.set(0.7, 0.68, 0.86);
     shared.uSun.value.set(-0.4, 0.75, 0.55).normalize();
     shared.uSnow.value = shared.uRoll.value = shared.uNight.value = 0;
     shared.uFogRange.value.set(900, 901);
+    shared.uCloud.value = 0;
     this.renderer.setRenderTarget(this.target);
     this.renderer.setClearColor(0, 0);
     this.renderer.clear();
@@ -269,6 +271,7 @@ export class Thumbnails {
     shared.uRoll.value = kept.roll;
     shared.uNight.value = kept.night;
     shared.uFogRange.value.copy(kept.fog);
+    shared.uCloud.value = kept.cloud;
     this.scene.remove(mesh);
     mesh.dispose();
     const canvas = document.createElement('canvas');

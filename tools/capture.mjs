@@ -80,7 +80,7 @@ async function strips(hero, list) {
       window.hushfall.game.foes.slice(4).forEach((foe) => { foe.x = 8; });
       document.querySelector('.shout')?.remove();
       ${code}`);
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 20));
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 300));
     for (let i = 0; i < count; i++) {
       await page.clock.runFor(step);
       await page.screenshot({ path: `${out}/raw/strip-${name}-${String(i).padStart(2, '0')}.png`, clip: { x: 340, y: 130, width: 600, height: 420 } });

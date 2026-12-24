@@ -10,6 +10,7 @@ const heroes = arg('heroes', 'choitcherry').split(',');
 const seconds = Number(arg('seconds', 60));
 const startStage = Number(arg('stage', 1));
 const god = arg('god', '0') === '1';
+const level = arg('level', 'easy');
 const shots = Number(arg('shots', 4));
 const [width, height] = arg('size', '1440x810').split('x').map(Number);
 const touch = arg('touch', '0') === '1';
@@ -37,8 +38,9 @@ for (const hero of heroes) {
     await page.waitForTimeout(1300);
     await page.screenshot({ path: `${out}/select.png` });
   }
-  const result = await page.evaluate(async ({ hero, startStage, god }) => {
+  const result = await page.evaluate(async ({ hero, startStage, god, level }) => {
     const { game, begin, stage } = window.hushfall;
+    game.save.difficulty = level;
     const { HEROES, CARDS } = await import('/src/data.ts').catch(() => ({ HEROES: null, CARDS: null }));
     const index = HEROES ? HEROES.findIndex((candidate) => candidate.id === hero) : 0;
     if (index < 0) throw new Error(`Unknown hero ${hero}`);
@@ -105,7 +107,7 @@ for (const hero of heroes) {
       if (threatened && Math.random() < 0.05) { input.moveX = -dz / d; input.moveZ = dx / d; input.press('dash'); }
     };
     return { index, renderer: stage.renderer.getContext().getParameter(stage.renderer.getContext().RENDERER) };
-  }, { hero, startStage, god });
+  }, { hero, startStage, god, level });
   if (!shots) await page.waitForTimeout(seconds * 1000);
   for (let i = 0; i < shots; i++) {
     await page.waitForTimeout((seconds * 1000) / shots);

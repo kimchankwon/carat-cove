@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { monsterArt } from './art';
 import { PETAL, FOES, type Foe as FoeSpec } from './data';
 import type { Game } from './game';
+import { Outline } from './outline';
 import { angleDelta, clamp, damp, pick, rand, rgb, TAU } from './math';
 import type { MonsterBody, MonsterId, MonsterPhase } from './monsterTypes';
 import { Shape } from './fx';
@@ -21,6 +22,7 @@ export class Foe {
   damage: number;
   readonly spec: FoeSpec;
   readonly body: MonsterBody;
+  private outline: Outline;
   phase: MonsterPhase = 'spawn';
   phaseTime = 0;
   phaseSpan = 0.75;
@@ -56,11 +58,12 @@ export class Foe {
     this.x = x;
     this.z = z;
     const growth = this.spec.boss ? 1 : 1 + (game.stageNumber - 1) * 0.17;
-    this.hp = this.maxHp = this.spec.hp * growth * (elite ? 2.7 : 1) * (small ? 0.45 : 1);
-    this.damage = this.spec.damage * (1.15 + (game.stageNumber - 1) * 0.055) * (elite ? 1.2 : 1);
+    this.hp = this.maxHp = this.spec.hp * (this.spec.boss ? game.rules.bossHp : 1) * growth * (elite ? 2.7 : 1) * (small ? 0.45 : 1);
+    this.damage = this.spec.damage * (1.15 + (game.stageNumber - 1) * 0.055) * (elite ? 1.2 : 1) * game.rules.hurt;
     this.scale = (elite ? 1.32 : 1) * (small ? 0.74 : 1);
     this.radius = this.spec.radius * this.scale;
     this.body = monsterArt[id]();
+    this.outline = new Outline(this.body);
     this.body.root.scale.setScalar(this.scale);
     this.phaseSpan = this.spec.boss ? 1.8 : small ? 0.3 : 0.75;
     for (const material of this.body.materials) material.own.uDissolveColor.value.set(...rgb(this.spec.colors[1]));
@@ -96,6 +99,7 @@ export class Foe {
 
   die() {
     this.alive = false;
+    this.outline.visible = false;
     this.enter('death', this.boss ? 2.2 : 0.46);
   }
 
@@ -169,7 +173,7 @@ export class Foe {
     const dz = player.z - this.z;
     const distance = Math.hypot(dx, dz) || 0.001;
     const toward = Math.atan2(dz, dx);
-    if (this.boss && !this.enraged && this.hp < this.maxHp * 0.5 && this.phase !== 'spawn') {
+    if (this.boss && !this.enraged && this.hp < this.maxHp * game.rules.rage && this.phase !== 'spawn') {
       this.enraged = true;
       game.audio.roar();
       game.stage.shake(0.6);
@@ -191,7 +195,7 @@ export class Foe {
       if (this.cooldown <= 0 && player.alive && game.foeMayAttack(this)) this.choose(distance, toward);
     } else if (this.phase === 'windup') {
       if (this.attack === 'lunge' || this.attack === 'shots') {
-        this.attackAngle = toward;
+        this.attackAngle = this.attack === 'shots' ? this.leadAngle(toward, distance) : toward;
         this.facing += angleDelta(this.facing, toward) * Math.min(1, dt * 10);
       }
       if (this.phaseTime >= this.phaseSpan) this.enter('strike', this.strikeSpan());
@@ -199,13 +203,21 @@ export class Foe {
       this.strike(dt, distance);
       if (this.phase === 'strike' && this.phaseTime >= this.phaseSpan) {
         if (this.attack === 'charge' || this.attack === 'lunge') { this.vx *= 0.2; this.vz *= 0.2; }
-        this.enter('recover', (RECOVER[this.attack] ?? 0.8) * (this.enraged ? 0.65 : 1));
+        this.enter('recover', (RECOVER[this.attack] ?? 0.8) * (this.enraged ? 0.65 : 1) * (this.boss ? game.rules.bossRest : game.rules.rest));
       }
     } else if (this.phaseTime >= this.phaseSpan) {
       this.enter('move', 1);
-      this.cooldown = this.boss ? rand(0.3, 0.8) * (this.enraged ? 0.6 : 1) : rand(0.35, 1.05) * (this.elite ? 0.6 : 1);
+      this.cooldown = this.boss ? rand(0.3, 0.8) * (this.enraged ? 0.6 : 1) * game.rules.bossRest : rand(0.35, 1.05) * (this.elite ? 0.6 : 1) * game.rules.rest;
     }
   }
+
+  private leadAngle(toward: number, distance: number) {
+    const { player, rules } = this.game;
+    const ahead = Math.min(0.9, distance / (7.5 * rules.shotSpeed)) * rules.lead;
+    return ahead > 0 ? Math.atan2(player.z + player.vz * ahead - this.z, player.x + player.vx * ahead - this.x) : toward;
+  }
+
+  private count(base: number) { return Math.round(base * this.game.rules.density); }
 
   private steer(dt: number, toward: number, distance: number) {
     const { id } = this;
@@ -217,7 +229,7 @@ export class Foe {
       else if (distance < keep + 1.4) { heading = toward + this.strafe * Math.PI / 2; throttle = 0.7; }
       if (Math.random() < dt * 0.4) this.strafe *= -1;
     } else if (distance < this.radius + 0.9) throttle = 0;
-    const speed = this.spec.speed * (this.elite ? 1.12 : 1) * (this.enraged ? 1.2 : 1) * throttle;
+    const speed = this.spec.speed * this.game.rules.speed * (this.elite ? 1.12 : 1) * (this.enraged ? 1.2 : 1) * throttle;
     const pulse = id === 'hushling' || id === 'echo' ? 0.5 + Math.abs(Math.sin(this.clock * 7)) : 1;
     this.vx = damp(this.vx, Math.cos(heading) * speed * pulse, 8, dt);
     this.vz = damp(this.vz, Math.sin(heading) * speed * pulse, 8, dt);
@@ -245,7 +257,7 @@ export class Foe {
     const { game } = this;
     this.attack = this.lastAttack = attack;
     this.attackAngle = this.facing = toward;
-    const quick = this.enraged ? 0.78 : 1;
+    const quick = (this.enraged ? 0.78 : 1) * game.rules.windup;
     const windups: Record<Attack, number> = { lunge: 0.42, shots: 0.55, charge: this.boss ? 0.8 : 0.72, ring: 0.6, slam: this.boss ? 0.8 : 0.85, curse: 0.5, rings: 0.8, summon: 0.7, sweep: 0.9, grid: 0.6, spiral: 0.8, cross: 0.6, pull: 0.8, leap: 0.55 };
     const span = windups[attack] * quick;
     this.enter('windup', span);
@@ -290,7 +302,7 @@ export class Foe {
     const every = (gap: number) => { if (this.emit > 0) return false; this.emit += gap; if (this.emit < 0) this.emit = gap; return true; };
     switch (this.attack) {
       case 'lunge':
-        if (this.once()) { this.vx = Math.cos(this.attackAngle) * 10.5; this.vz = Math.sin(this.attackAngle) * 10.5; }
+        if (this.once()) { const pace = 10.5 * game.rules.speed; this.vx = Math.cos(this.attackAngle) * pace; this.vz = Math.sin(this.attackAngle) * pace; }
         if (touching) player.hurt(this.damage, this.attackAngle);
         break;
       case 'shots':
@@ -303,10 +315,11 @@ export class Foe {
         break;
       case 'ring': {
         if (!this.boss) {
-          if (this.once()) for (let i = 0; i < (this.elite ? 14 : 9); i++) game.enemyShot(this.x, this.z, this.attackAngle + (i / (this.elite ? 14 : 9)) * TAU, 6, this.damage);
+          if (this.once()) { const total = this.count(this.elite ? 14 : 9); for (let i = 0; i < total; i++) game.enemyShot(this.x, this.z, this.attackAngle + (i / total) * TAU, 6, this.damage); }
         } else if (every(0.42)) {
           const turn = rand(0, 1);
-          for (let i = 0; i < 16; i++) game.enemyShot(this.x, this.z, turn + (i / 16) * TAU, 6.5, this.damage);
+          const total = this.count(16);
+          for (let i = 0; i < total; i++) game.enemyShot(this.x, this.z, turn + (i / total) * TAU, 6.5, this.damage);
           game.stage.shake(0.14);
         }
         break;
@@ -314,7 +327,8 @@ export class Foe {
       case 'slam':
         if (this.phaseTime > 0.13 && this.once()) {
           game.quake(this.targetX, this.targetZ, this.slamRadius, this.damage, color);
-          if (this.boss) for (let i = 0; i < (this.enraged ? 14 : 9); i++) game.enemyShot(this.targetX, this.targetZ, (i / (this.enraged ? 14 : 9)) * TAU, 6.5, this.damage * 0.7);
+          const total = this.boss ? this.count(this.enraged ? 14 : 9) : 0;
+          for (let i = 0; i < total; i++) game.enemyShot(this.targetX, this.targetZ, (i / total) * TAU, 6.5, this.damage * 0.7);
         }
         break;
       case 'leap': {
@@ -349,11 +363,11 @@ export class Foe {
       case 'summon':
         if (this.once()) {
           const helper: MonsterId = this.id === 'warden' ? 'hushling' : 'static';
-          for (let i = 0; i < 3; i++) game.spawnFoe(helper, this.x + Math.cos(i * 2.1) * 4, this.z + Math.sin(i * 2.1) * 4);
+          for (let i = 0; i < this.count(3); i++) game.spawnFoe(helper, this.x + Math.cos(i * 2.1) * 4, this.z + Math.sin(i * 2.1) * 4);
         }
         break;
       case 'sweep':
-        if (every(this.enraged ? 0.36 : 0.5)) {
+        if (every((this.enraged ? 0.36 : 0.5) * game.rules.windup)) {
           const angle = Math.atan2(player.z - this.z, player.x - this.x) + rand(-0.25, 0.25);
           this.facing = angle;
           game.dangerLine(this.x, this.z, angle, 24, 1.05, 0.7, this.damage, color, this);
@@ -361,7 +375,7 @@ export class Foe {
         }
         break;
       case 'grid':
-        if (every(0.4)) {
+        if (every(0.4 * game.rules.windup)) {
           const horizontal = Math.random() < 0.5;
           const { halfX, halfZ } = game.world;
           const lane = horizontal ? clamp(player.z + rand(-3, 3), -halfZ + 1, halfZ - 1) : clamp(player.x + rand(-3, 3), -halfX + 1, halfX - 1);
@@ -370,13 +384,13 @@ export class Foe {
         }
         break;
       case 'spiral':
-        if (every(this.enraged ? 0.07 : 0.095)) {
+        if (every((this.enraged ? 0.07 : 0.095) / Math.sqrt(game.rules.density))) {
           const arms = this.enraged ? 4 : 3;
           for (let i = 0; i < arms; i++) game.enemyShot(this.x, this.z, this.phaseTime * 2.3 + (i / arms) * TAU, 5.8, this.damage * 0.75);
         }
         break;
       case 'cross':
-        if (every(0.72)) {
+        if (every(0.72 * game.rules.windup)) {
           const base = rand(0, Math.PI);
           const arms = this.enraged ? 4 : 3;
           for (let i = 0; i < arms; i++) {
@@ -399,6 +413,7 @@ export class Foe {
   }
 
   dispose() {
+    this.outline.dispose();
     this.body.root.removeFromParent();
     this.body.materials.forEach((material: THREE.Material) => material.dispose());
   }

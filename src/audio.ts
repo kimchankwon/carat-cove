@@ -4,18 +4,38 @@ type Wave = OscillatorType;
 interface Tone { wave?: Wave; from: number; to?: number; time: number; gain?: number; at?: number; attack?: number; wet?: number; detune?: number }
 interface Hiss { kind?: BiquadFilterType; from: number; to?: number; q?: number; time: number; gain?: number; at?: number; attack?: number; wet?: number }
 
-export type HitVoice = 'goo' | 'static' | 'metal' | 'wing' | 'glass' | 'stone' | 'cloth' | 'boss';
+export type HitVoice = 'cloud' | 'storm' | 'tape' | 'radio' | 'cone' | 'sun' | 'speaker' | 'bucket' | 'glass';
 
 const note = (semitone: number) => 440 * 2 ** ((semitone - 69) / 12);
 
-interface Song { tempo: number; roots: number[]; chords: number[][]; scale: number[]; lead: Wave; bass: number[]; melody: (number | null)[] }
+interface Song { tempo: number; roots: number[]; chords: number[][]; scale: number[]; lead: Wave; bass: number[]; stab: number[]; melody: (number | null)[][] }
 
 const SONGS: Record<string, Song> = {
-  garden: { tempo: 116, roots: [53, 50, 55, 48], chords: [[0, 4, 7, 11], [0, 3, 7, 10], [0, 4, 7, 9], [0, 4, 7, 14]], scale: [0, 2, 4, 7, 9], lead: 'triangle', bass: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0], melody: [4, null, 2, null, null, 3, null, 1, null, null, 2, null, 0, null, null, null] },
-  night: { tempo: 124, roots: [45, 53, 48, 52], chords: [[0, 3, 7, 14], [0, 4, 7, 11], [0, 4, 7, 14], [0, 3, 7, 10]], scale: [0, 3, 5, 7, 10], lead: 'square', bass: [1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0], melody: [0, null, null, 3, null, 4, null, null, 2, null, 3, null, null, 1, null, null] },
-  stage: { tempo: 134, roots: [50, 46, 53, 48], chords: [[0, 3, 7, 10], [0, 4, 7, 11], [0, 4, 7, 9], [0, 4, 7, 14]], scale: [0, 3, 5, 7, 10], lead: 'sawtooth', bass: [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1], melody: [4, null, 4, null, 3, null, 2, null, null, 2, null, 3, null, 0, null, 1] },
-  boss: { tempo: 146, roots: [50, 50, 46, 51], chords: [[0, 3, 7], [0, 3, 6], [0, 4, 7], [0, 4, 7]], scale: [0, 1, 3, 7, 8], lead: 'sawtooth', bass: [1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1], melody: [0, null, 0, 1, null, 0, null, 3, null, 0, null, 2, null, 1, null, 4] },
-  title: { tempo: 92, roots: [53, 57, 50, 48], chords: [[0, 4, 7, 11], [0, 3, 7, 10], [0, 3, 7, 14], [0, 4, 7, 14]], scale: [0, 2, 4, 7, 9], lead: 'sine', bass: [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0], melody: [2, null, null, null, 4, null, null, 3, null, null, 1, null, null, null, 0, null] },
+  garden: {
+    tempo: 118, roots: [53, 57, 50, 55], chords: [[0, 4, 7, 11], [0, 3, 7, 10], [0, 3, 7, 10], [0, 4, 7, 10]], scale: [0, 2, 4, 7, 9], lead: 'triangle',
+    bass: [1, 0, 0, 1, 0, 0, 2, 0, 1, 0, 1, 0, 0, 2, 0, 1], stab: [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+    melody: [[4, null, 3, null, 4, null, null, 2, null, 3, null, null, 0, null, null, null], [2, null, 2, 3, null, null, 4, null, null, 5, null, 4, null, 2, null, null]],
+  },
+  night: {
+    tempo: 124, roots: [50, 46, 53, 48], chords: [[0, 3, 7, 10], [0, 4, 7, 11], [0, 4, 7, 14], [0, 4, 7, 9]], scale: [0, 3, 5, 7, 10], lead: 'triangle',
+    bass: [1, 0, 1, 0, 0, 2, 0, 1, 0, 1, 0, 2, 0, 0, 1, 0], stab: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0],
+    melody: [[0, null, null, 3, null, null, 4, null, 3, null, null, 2, null, null, null, null], [5, null, 4, null, null, 3, null, null, 2, null, 3, null, 0, null, null, null]],
+  },
+  stage: {
+    tempo: 130, roots: [52, 48, 55, 50], chords: [[0, 3, 7, 10], [0, 4, 7, 11], [0, 4, 7, 9], [0, 4, 7, 14]], scale: [0, 3, 5, 7, 10], lead: 'square',
+    bass: [1, 0, 1, 2, 0, 1, 0, 2, 1, 0, 1, 2, 0, 1, 2, 0], stab: [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+    melody: [[4, null, 4, null, null, 5, null, 4, null, null, 3, null, 2, null, 3, null], [0, null, 2, null, 3, null, null, 4, null, 3, null, null, null, 2, null, 0]],
+  },
+  boss: {
+    tempo: 142, roots: [50, 50, 53, 51], chords: [[0, 3, 7], [0, 3, 10], [0, 4, 7], [0, 4, 7]], scale: [0, 1, 3, 7, 8], lead: 'sawtooth',
+    bass: [1, 1, 0, 1, 2, 0, 1, 1, 0, 1, 1, 0, 2, 1, 1, 2], stab: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+    melody: [[0, null, null, 0, 1, null, 0, null, null, 3, null, null, 2, null, 1, null], [4, null, 3, null, null, 3, null, 2, null, null, 0, null, 1, null, 0, null]],
+  },
+  title: {
+    tempo: 96, roots: [53, 55, 52, 57], chords: [[0, 4, 7, 11], [0, 4, 7, 9], [0, 3, 7, 10], [0, 3, 7, 14]], scale: [0, 2, 4, 7, 9], lead: 'sine',
+    bass: [1, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0], stab: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    melody: [[4, null, null, 3, null, null, 2, null, null, null, 4, null, null, null, null, null], [5, null, null, 4, null, null, 2, null, 3, null, null, null, 0, null, null, null]],
+  },
 };
 export type SongName = keyof typeof SONGS;
 
@@ -30,6 +50,7 @@ export class Audio {
   private recent = new Map<string, number>();
   private song: Song = SONGS.title;
   private step = 0;
+  private key = 0;
   private nextStep = 0;
   private lastBeat = 0;
   private streak = 0;
@@ -88,8 +109,9 @@ export class Audio {
     if (this.context) this.muffle.frequency.setTargetAtTime(muffled ? 520 : 18000, this.context.currentTime, 0.12);
   }
 
-  play(name: SongName, intensity = 1) {
+  play(name: SongName, intensity = 1, key = 0) {
     this.intensity = intensity;
+    this.key = key;
     if (this.song === SONGS[name]) return;
     this.song = SONGS[name];
     this.step = 0;
@@ -164,28 +186,28 @@ export class Audio {
     const loud = clamp(0.5 + power * 0.3, 0.45, 1);
     this.tone({ from: 190 * lift, to: 46, time: 0.12 + power * 0.04, gain: 0.55 * loud });
     this.hiss({ kind: 'highpass', from: 2600, time: 0.035, gain: 0.26 * loud });
-    if (voice === 'goo') {
-      this.tone({ from: 420 * lift, to: 130, time: 0.13, gain: 0.3 * loud });
-      this.hiss({ from: 700, to: 260, q: 4, time: 0.14, gain: 0.5 * loud });
-    } else if (voice === 'static') {
-      this.tone({ wave: 'square', from: 980 * lift, to: 160, time: 0.07, gain: 0.13 * loud });
-      this.hiss({ from: 5200, to: 1800, q: 6, time: 0.1, gain: 0.5 * loud });
-    } else if (voice === 'metal') {
-      for (const ratio of [1, 2.76, 5.4]) this.tone({ from: 390 * ratio * lift, time: 0.24 / ratio ** 0.3, gain: 0.12 * loud, wet: 0.2 });
-    } else if (voice === 'wing') {
-      this.hiss({ from: 2200, to: 700, q: 2, time: 0.11, gain: 0.45 * loud });
-      this.tone({ wave: 'triangle', from: 820 * lift, to: 380, time: 0.09, gain: 0.2 * loud });
-    } else if (voice === 'glass') {
-      for (const ratio of [1, 1.5, 2.3]) this.tone({ wave: 'triangle', from: 1450 * ratio * lift, time: 0.16, gain: 0.09 * loud, wet: 0.35 });
-    } else if (voice === 'stone') {
-      this.tone({ wave: 'triangle', from: 130 * lift, to: 38, time: 0.22, gain: 0.6 * loud });
-      this.hiss({ kind: 'lowpass', from: 900, to: 180, time: 0.17, gain: 0.55 * loud });
-    } else if (voice === 'cloth') {
-      this.hiss({ kind: 'lowpass', from: 1500, to: 280, time: 0.12, gain: 0.6 * loud });
-    } else {
-      this.tone({ wave: 'sawtooth', from: 160 * lift, to: 50, time: 0.18, gain: 0.24 * loud });
-      this.hiss({ from: 1500, to: 400, q: 2, time: 0.15, gain: 0.42 * loud });
-    }
+    if (voice === 'cloud' || voice === 'storm') {
+      this.hiss({ kind: 'lowpass', from: 1500, to: 300, time: 0.13, gain: 0.55 * loud });
+      this.tone({ from: 520 * lift, to: 300, time: 0.09, gain: 0.2 * loud });
+      if (voice === 'storm') this.hiss({ kind: 'lowpass', from: 420, to: 90, time: 0.3, gain: 0.5 * loud, wet: 0.2 });
+    } else if (voice === 'tape') {
+      this.hiss({ from: 2400, to: 1300, q: 5, time: 0.05, gain: 0.6 * loud });
+      this.tone({ wave: 'sawtooth', from: 760 * lift, to: 1500, time: 0.07, gain: 0.07 * loud, at: 0.02 });
+    } else if (voice === 'radio') {
+      this.hiss({ from: 1200, to: 4200, q: 9, time: 0.1, gain: 0.6 * loud });
+      this.tone({ wave: 'square', from: note(76 + ((this.streak * 2) % 7)), time: 0.05, gain: 0.07 * loud });
+    } else if (voice === 'cone') {
+      this.tone({ wave: 'triangle', from: 340 * lift, to: 215, time: 0.15, gain: 0.42 * loud });
+      this.hiss({ from: 900, q: 3, time: 0.05, gain: 0.3 * loud });
+    } else if (voice === 'sun') {
+      for (const ratio of [1, 2, 3.01]) this.tone({ wave: 'triangle', from: 880 * ratio * lift, time: 0.2 / ratio, gain: 0.12 * loud, wet: 0.3 });
+    } else if (voice === 'speaker') {
+      this.tone({ from: 95, to: 34, time: 0.26, gain: 0.75 * loud });
+      this.hiss({ kind: 'lowpass', from: 700, to: 200, time: 0.12, gain: 0.45 * loud });
+    } else if (voice === 'bucket') {
+      for (const ratio of [1, 2.7, 4.9]) this.tone({ from: 430 * ratio * lift, time: 0.22 / ratio ** 0.4, gain: 0.11 * loud, wet: 0.15 });
+      this.hiss({ from: 700, to: 1700, q: 3, time: 0.1, gain: 0.3 * loud });
+    } else for (const ratio of [1, 1.5, 2.3]) this.tone({ wave: 'triangle', from: 1450 * ratio * lift, time: 0.16, gain: 0.09 * loud, wet: 0.35 });
     if (critical) {
       this.tone({ wave: 'triangle', from: 1760 * lift, to: 2640, time: 0.16, gain: 0.17, wet: 0.5 });
       this.tone({ from: 90, to: 32, time: 0.28, gain: 0.6 });
@@ -197,25 +219,70 @@ export class Audio {
     const depth = large ? 1.3 : 0.9;
     this.tone({ from: 150, to: 34, time: 0.3 * depth, gain: 0.6 });
     [0, 4, 7, 12].forEach((step, i) => this.tone({ wave: 'triangle', from: note(84 + step), time: 0.28, gain: 0.07, at: 0.05 + i * 0.035, wet: 0.6 }));
-    if (voice === 'goo') {
-      this.tone({ from: 240, to: 720, time: 0.1, gain: 0.35 });
-      this.hiss({ from: 380, to: 1500, q: 5, time: 0.2, gain: 0.6 });
-    } else if (voice === 'static') {
-      for (let i = 0; i < 6; i++) this.tone({ wave: 'square', from: rand(200, 2400), time: 0.035, gain: 0.12, at: i * 0.036 });
-      this.hiss({ kind: 'highpass', from: 6000, to: 700, time: 0.28, gain: 0.35 });
-    } else if (voice === 'metal') {
-      this.hiss({ from: 900, to: 120, time: 0.36, gain: 0.7, wet: 0.3 });
-      for (let i = 0; i < 4; i++) this.tone({ from: rand(500, 1900), time: 0.2, gain: 0.1, at: i * 0.05, wet: 0.4 });
-    } else if (voice === 'wing') {
-      this.tone({ wave: 'triangle', from: 1200, to: 170, time: 0.42, gain: 0.25, wet: 0.3 });
-      this.hiss({ from: 3000, to: 500, q: 2, time: 0.32, gain: 0.3 });
-    } else if (voice === 'glass') {
+    if (voice === 'cloud' || voice === 'storm') {
+      this.hiss({ kind: 'lowpass', from: 2200, to: 260, time: 0.3 * depth, gain: 0.7 });
+      this.tone({ from: 380, to: 900, time: 0.11, gain: 0.26 });
+      if (voice === 'storm') this.hiss({ kind: 'lowpass', from: 900, to: 60, time: 1.5, gain: 0.9, wet: 0.5 });
+    } else if (voice === 'tape') {
+      this.tone({ wave: 'sawtooth', from: 300, to: 2600, time: 0.3, gain: 0.11 });
+      this.tone({ wave: 'square', from: 420, to: 3300, time: 0.26, gain: 0.05, at: 0.03 });
+      this.hiss({ from: 1600, q: 6, time: 0.06, gain: 0.7, at: 0.31 });
+    } else if (voice === 'radio') {
+      this.hiss({ from: 500, to: 6200, q: 7, time: 0.34, gain: 0.55 });
+      [7, 4, 0].forEach((step, i) => this.tone({ wave: 'square', from: note(72 + step), time: 0.07, gain: 0.08, at: i * 0.07 }));
+    } else if (voice === 'cone') [360, 300, 240].forEach((from, i) => this.tone({ wave: 'triangle', from, to: from * 0.72, time: 0.12, gain: 0.36 - i * 0.08, at: i * 0.1 }));
+    else if (voice === 'sun') [84, 88, 91, 96].forEach((step, i) => this.tone({ wave: 'triangle', from: note(step), time: 0.34, gain: 0.11, at: i * 0.045, wet: 0.5 }));
+    else if (voice === 'speaker') {
+      this.tone({ from: 110, to: 24, time: 0.7 * depth, gain: 0.95 });
+      this.hiss({ from: 3200, to: 160, q: 2, time: 0.5, gain: 0.5, wet: 0.3 });
+    } else if (voice === 'bucket') {
+      this.hiss({ from: 420, to: 2100, q: 3, time: 0.26, gain: 0.65 });
+      for (let i = 0; i < 4; i++) this.tone({ from: 520 + i * 210, time: 0.16, gain: 0.11, at: i * 0.075, wet: 0.3 });
+    } else {
       for (let i = 0; i < 9; i++) this.tone({ wave: 'triangle', from: rand(1500, 5200), time: 0.13, gain: 0.09, at: i * 0.024, wet: 0.5 });
       this.hiss({ kind: 'highpass', from: 4200, time: 0.26, gain: 0.32, wet: 0.3 });
-    } else {
-      this.hiss({ kind: 'lowpass', from: 1400, to: 90, time: 0.6 * depth, gain: 0.85, wet: 0.3 });
-      this.tone({ from: 84, to: 26, time: 0.6 * depth, gain: 0.75 });
     }
+  }
+
+  private clap(at: number, gain: number, bus: AudioNode = this.sfx) {
+    for (const [late, share] of [[0, 0.6], [0.012, 0.7], [0.026, 1]]) this.hiss({ from: 1350, q: 1.1, time: 0.03 + share * 0.09, gain: gain * share, at: at + late }, bus);
+  }
+
+  private shout(at: number, gain: number, bus: AudioNode = this.sfx, pitch = 220) {
+    const context = this.context!;
+    const start = context.currentTime + at;
+    const mouth = [[480, 360, 1], [1900, 2300, 0.55]].map(([from, to, share]) => {
+      const formant = context.createBiquadFilter();
+      formant.type = 'bandpass';
+      formant.Q.value = 5;
+      formant.frequency.setValueAtTime(from, start);
+      formant.frequency.linearRampToValueAtTime(to, start + 0.16);
+      this.envelope(formant, start, 0.24, gain * share, 0.018, 0.25, bus);
+      return formant;
+    });
+    for (const spread of [0.75, 0.99, 1.01, 1.26, 1.5]) {
+      const voice = context.createOscillator();
+      voice.type = 'sawtooth';
+      voice.frequency.setValueAtTime(pitch * spread * 0.92, start);
+      voice.frequency.linearRampToValueAtTime(pitch * spread * 1.06, start + 0.05);
+      voice.frequency.linearRampToValueAtTime(pitch * spread * 0.86, start + 0.24);
+      mouth.forEach((formant) => voice.connect(formant));
+      voice.start(start);
+      voice.stop(start + 0.28);
+    }
+  }
+
+  chant() {
+    if (!this.ready('chant', 0.5)) return;
+    [0, 0.2, 0.4].forEach((at, i) => { this.clap(at, 0.3); this.shout(at, 0.42, this.sfx, 210 + i * 24); });
+  }
+
+  cheer(size: number) {
+    if (!this.ready('cheer', 0.4)) return;
+    this.hiss({ from: 900, to: 1500, q: 0.7, time: 0.8 + size, gain: 0.2 * size + 0.08, attack: 0.22, wet: 0.5 });
+    this.hiss({ from: 2300, to: 1800, q: 1.4, time: 0.7 + size, gain: 0.1 * size + 0.04, attack: 0.3, wet: 0.5 });
+    for (let i = 0; i < 10 * size; i++) this.clap(rand(0.1, 0.9 + size * 0.5), rand(0.04, 0.1));
+    if (size >= 1) this.shout(0.12, 0.3, this.sfx, 240);
   }
 
   swing(style: 'heavy' | 'swift' | 'voice', combo: number) {
@@ -295,7 +362,7 @@ export class Audio {
     this.tone({ from: pitch * 2, time: 0.07, gain: 0.06, at: 0.03 });
   }
 
-  ui(kind: 'move' | 'pick' | 'deny' | 'clear' | 'heal' | 'over' | 'win') {
+  ui(kind: 'move' | 'pick' | 'deny' | 'clear' | 'heal' | 'over' | 'win' | 'light') {
     if (!this.ready(`ui-${kind}`, 0.04)) return;
     const chime = (steps: number[], gap: number, gain: number, base = 72) => steps.forEach((s, i) => this.tone({ wave: 'triangle', from: note(base + s), time: 0.42, gain, at: i * gap, wet: 0.5 }));
     if (kind === 'move') this.tone({ from: 720, to: 900, time: 0.05, gain: 0.09 });
@@ -303,6 +370,7 @@ export class Audio {
     else if (kind === 'deny') this.tone({ wave: 'square', from: 190, to: 140, time: 0.13, gain: 0.12 });
     else if (kind === 'clear') chime([0, 4, 7, 12, 16], 0.075, 0.18);
     else if (kind === 'heal') chime([0, 5, 9, 12], 0.06, 0.13, 76);
+    else if (kind === 'light') { chime([0, 4, 7, 11, 14, 19], 0.045, 0.13, 74); this.tone({ from: 180, to: 720, time: 0.35, gain: 0.14, attack: 0.1 }); }
     else if (kind === 'over') chime([12, 8, 5, 0], 0.22, 0.17, 57);
     else chime([0, 4, 7, 12, 11, 12, 16, 19, 24], 0.13, 0.19, 67);
   }
@@ -330,7 +398,7 @@ export class Audio {
     const { song, pump, intensity } = this;
     const beat = step % 16;
     const bar = Math.floor(step / 16);
-    const root = song.roots[bar % 4];
+    const root = song.roots[bar % 4] + this.key;
     const chord = song.chords[bar % 4];
     const context = this.context!;
     if (beat % 4 === 0) this.lastBeat = context.currentTime + at;
@@ -339,9 +407,15 @@ export class Audio {
       this.tone({ wave: 'sawtooth', from: note(root + 12 + interval), time: span * 15, gain: 0.011, at, attack: 0.25, detune: 9 }, pump);
     }
     if (song.bass[beat]) {
-      this.tone({ wave: 'triangle', from: note(root - 12), time: span * 1.7, gain: 0.26, at, attack: 0.006 }, pump);
-      if (intensity > 1) this.tone({ wave: 'sawtooth', from: note(root), time: span, gain: 0.04, at }, pump);
+      const low = root - (song.bass[beat] === 2 ? 0 : 12);
+      this.tone({ wave: 'triangle', from: note(low), time: span * 1.5, gain: 0.26, at, attack: 0.005 }, pump);
+      if (intensity > 0) this.tone({ wave: 'sawtooth', from: note(low), time: span * 0.8, gain: 0.032 + intensity * 0.012, at }, pump);
     }
+    if (song.stab[beat] && intensity > 0 && bar % 8 > 1) for (const interval of chord) {
+      this.tone({ wave: 'sawtooth', from: note(root + 12 + interval), time: 0.13, gain: 0.024, at, detune: -7 }, pump);
+      this.tone({ wave: 'square', from: note(root + 24 + interval), time: 0.09, gain: 0.009, at }, pump);
+    }
+    if (intensity > 0 && bar % 4 === 3 && (beat === 10 || beat === 14)) this.shout(at, 0.15, this.muffle, 220 * 2 ** (this.key / 12));
     if (intensity > 0) {
       if (beat % 4 === 0) {
         this.tone({ from: 148, to: 43, time: 0.19, gain: 0.55, at }, this.muffle);
@@ -349,7 +423,8 @@ export class Audio {
         pump.gain.linearRampToValueAtTime(1, context.currentTime + at + span * 2.8);
       }
       if (beat % 8 === 4) {
-        this.hiss({ from: 1900, q: 0.8, time: 0.16, gain: 0.26, at }, this.muffle);
+        this.hiss({ from: 1900, q: 0.8, time: 0.13, gain: 0.16, at }, this.muffle);
+        this.clap(at, 0.24, this.muffle);
         this.tone({ wave: 'triangle', from: 220, to: 150, time: 0.09, gain: 0.16, at }, this.muffle);
       }
       if (beat % 2 === 0 || intensity > 1) this.hiss({ kind: 'highpass', from: 8200, time: beat % 4 === 2 ? 0.085 : 0.028, gain: 0.07, at }, this.muffle);
@@ -358,9 +433,9 @@ export class Audio {
       const arp = chord[(step * 3) % chord.length];
       if (step % 2 === 0) this.tone({ from: note(root + 24 + arp), time: span * 2.4, gain: 0.035, at }, pump);
     }
-    const degree = song.melody[(beat + (bar % 2) * 3) % 16];
+    const degree = song.melody[bar % 2][beat];
     if (degree !== null && (bar % 8 > 1 || intensity > 1)) {
-      const key = song.roots[0] + 24 + song.scale[(degree + (bar % 4 === 3 ? 1 : 0)) % 5];
+      const key = song.roots[0] + this.key + 24 + song.scale[degree % 5] + (degree > 4 ? 12 : 0);
       this.tone({ wave: song.lead, from: note(key), time: span * 3, gain: song.lead === 'sine' ? 0.1 : song.lead === 'triangle' ? 0.085 : 0.032, at, attack: 0.008 }, pump);
     }
   }

@@ -1,5 +1,8 @@
 import copy from './copy.json';
-import { biomeOf, BOSS_STAGES, CARDS, cardText, ELEMENTS, HEROES, LAST_STAGE, REWARDS, UNIT_STYLE, type Card, type ElementId, type Hero } from './data';
+import { eraOf } from './eras';
+import { setOutlineColor } from './outline';
+import { DIFFICULTIES, DIFFICULTY_IDS, recordKey } from './rules';
+import { BOSS_STAGES, CARDS, cardText, ELEMENTS, HEROES, LAST_STAGE, REWARDS, UNIT_STYLE, type Card, type ElementId, type Hero } from './data';
 import type { Game } from './game';
 import type { MonsterId } from './monsterTypes';
 import { clamp, pick } from './math';
@@ -76,6 +79,8 @@ export class Ui {
     if (this.screen === 'select') {
       if (event.code === 'ArrowRight' || event.code === 'KeyD') this.pickHero((this.selected + 1) % HEROES.length);
       if (event.code === 'ArrowLeft' || event.code === 'KeyA') this.pickHero((this.selected + HEROES.length - 1) % HEROES.length);
+      if (event.code === 'ArrowDown' || event.code === 'KeyS') this.pickLevel(DIFFICULTY_IDS.indexOf(this.save.difficulty) + 1);
+      if (event.code === 'ArrowUp' || event.code === 'KeyW') this.pickLevel(DIFFICULTY_IDS.indexOf(this.save.difficulty) - 1);
       if (event.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) this.onPlay(this.selected);
       if (event.code === 'Escape') this.title();
     } else if (this.screen === 'title' && event.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) this.root.querySelector<HTMLButtonElement>('.main')?.click();
@@ -103,14 +108,36 @@ export class Ui {
   select() {
     this.screen = 'select';
     this.root.innerHTML = '';
-    const node = this.make(`<div class="layer select"><header><h2>Choose your character</h2><button class="btn quiet" data-back>Back</button></header><div class="info"></div><div class="roster">${HEROES.map((hero, i) => `<button data-hero="${i}" style="--c:${hex(hero.color)}" aria-label="${hero.name}"><canvas width="156" height="156"></canvas>${this.save.wins[hero.id] ? ICON.crown : ''}</button>`).join('')}</div></div>`);
+    const node = this.make(`<div class="layer select"><header><h2>Choose your character</h2><button class="btn quiet" data-back>Back</button></header><div class="levels"><div role="radiogroup" aria-label="Difficulty">${DIFFICULTY_IDS.map((id) => `<button role="radio" data-level="${id}">${DIFFICULTIES[id].name}</button>`).join('')}</div><p></p></div><div class="info"></div><div class="roster">${HEROES.map((hero, i) => `<button data-hero="${i}" style="--c:${hex(hero.color)}" aria-label="${hero.name}"><canvas width="156" height="156"></canvas></button>`).join('')}</div></div>`);
     node.querySelector('[data-back]')!.addEventListener('click', () => this.title());
     node.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((button, index) => {
       void loadPlush(HEROES[index].id).then((art) => drawPortrait(button.querySelector('canvas')!, art));
       button.addEventListener('click', () => { button.blur(); this.pickHero(index); });
     });
+    node.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((button) => button.addEventListener('click', () => { button.blur(); this.pickLevel(DIFFICULTY_IDS.indexOf(button.dataset.level as Save['difficulty'])); }));
     this.onScreen('select');
+    this.pickLevel(DIFFICULTY_IDS.indexOf(this.save.difficulty));
     this.pickHero(Math.max(0, HEROES.findIndex((hero) => hero.id === this.save.hero)));
+  }
+
+  private pickLevel(index: number) {
+    const id = DIFFICULTY_IDS[(index + DIFFICULTY_IDS.length) % DIFFICULTY_IDS.length];
+    this.save.difficulty = id;
+    writeSave(this.save);
+    this.audio.ui('move');
+    this.root.querySelectorAll<HTMLElement>('[data-level]').forEach((button) => button.setAttribute('aria-checked', String(button.dataset.level === id)));
+    this.root.querySelector('.levels p')!.textContent = DIFFICULTIES[id].line;
+    this.root.querySelectorAll('[data-hero]').forEach((button, i) => {
+      button.querySelector('.won')?.remove();
+      if (this.save.wins[recordKey(HEROES[i].id, id)]) button.insertAdjacentHTML('beforeend', ICON.crown);
+    });
+    this.showBest();
+  }
+
+  private showBest() {
+    const node = this.root.querySelector('.info .best');
+    const best = this.save.best[recordKey(HEROES[this.selected].id, this.save.difficulty)];
+    if (node) node.textContent = best ? `, best stage ${best} of ${LAST_STAGE}` : '';
   }
 
   private tint(hero: Hero) {
@@ -127,15 +154,15 @@ export class Ui {
     this.audio.ui('pick');
     this.root.querySelectorAll('[data-hero]').forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
     const bar = (label: string, value: number) => `<span>${label}</span><b><i style="width:${Math.round(value * 100)}%"></i></b>`;
-    const best = this.save.best[hero.id];
     const info = this.root.querySelector<HTMLElement>('.info')!;
-    info.innerHTML = `<span class="unit">${hero.unit} unit</span><h3>${hero.name}</h3><div class="member">${hero.unit === 'Every' ? 'For all thirteen members' : `${hero.member}'s MINITEEN`}${best ? `, best stage ${best} of ${LAST_STAGE}` : ''}</div>
+    info.innerHTML = `<span class="unit">${hero.unit} unit</span><h3>${hero.name}</h3><div class="member">${hero.unit === 'Every' ? 'For all thirteen members' : `${hero.member}'s MINITEEN`}<span class="best"></span></div>
       <p class="style">${UNIT_STYLE[hero.unit].text}</p>
       <div class="bars">${bar('Health', hero.hp / 150)}${bar('Speed', (hero.speed - 0.8) / 0.34)}${bar('Power', (hero.power - 0.85) / 0.3)}</div>
       <div class="move"><i class="ico">${ICON.star}</i><div><strong>${hero.skill.name}</strong><span>${hero.skill.text}</span></div></div>
       <div class="move"><i class="ico">${ICON.gem}</i><div><strong>${hero.ultimate.name}</strong><span>${hero.ultimate.text}</span></div></div>
       <button class="btn main">Start run</button>`;
     info.querySelector('.btn')!.addEventListener('click', () => this.onPlay(this.selected), { once: true });
+    this.showBest();
     this.onSelect(index);
   }
 
@@ -155,12 +182,13 @@ export class Ui {
       <div class="route">${Array.from({ length: LAST_STAGE }, (_, i) => `<i class="${BOSS_STAGES[i + 1] ? 'boss' : ''}"></i>`).join('')}</div>
       <button class="pause-btn" aria-label="Pause">${ICON.pause}</button>
       <div class="moves"><div><div class="slot" data-r="dash"><i class="fill"></i>${ICON.dash}<span class="pips"></span></div><kbd>Space</kbd></div><div><div class="slot big" data-r="ultimate"><i class="fill"></i>${ICON.gem}</div><kbd>R</kbd></div><div><div class="slot" data-r="skill"><i class="fill"></i>${ICON.star}</div><kbd>E</kbd></div></div>
+      <div class="cheered" hidden>+25% damage, double charge</div>
       <div class="bossbar" hidden><h3></h3><div class="bar"><i class="lag"></i><i class="now"></i></div></div>
     </div>`));
     this.refs = {
       lag: hud.querySelector('.hp .lag')!, now: hud.querySelector('.hp .now')!, num: hud.querySelector('.hp .num')!, bar: hud.querySelector('.hp .bar')!,
       crystals: hud.querySelector('[data-r=crystals]')!, dash: hud.querySelector('[data-r=dash]')!, skill: hud.querySelector('[data-r=skill]')!, ultimate: hud.querySelector('[data-r=ultimate]')!,
-      pips: hud.querySelector('.pips')!, boss: hud.querySelector('.bossbar')!, bossNow: hud.querySelector('.bossbar .now')!, bossLag: hud.querySelector('.bossbar .lag')!, bossName: hud.querySelector('.bossbar h3')!, face: hud.querySelector('.face canvas')!,
+      pips: hud.querySelector('.pips')!, cheered: hud.querySelector('.cheered')!, boss: hud.querySelector('.bossbar')!, bossNow: hud.querySelector('.bossbar .now')!, bossLag: hud.querySelector('.bossbar .lag')!, bossName: hud.querySelector('.bossbar h3')!, face: hud.querySelector('.face canvas')!,
     };
     hud.querySelector('.pause-btn')!.addEventListener('click', () => this.pause(game));
     this.face(game, 'idle');
@@ -201,6 +229,7 @@ export class Ui {
     fill('ultimate', player.gauge / 100);
     fill('dash', player.dashes > 0 ? 1 : 1 - player.dashTimer / 1.15);
     this.set('pips', `${player.dashes}/${player.maxDashes}`, () => { refs.pips.innerHTML = Array.from({ length: player.maxDashes }, (_, i) => `<i class="${i < player.dashes ? 'on' : ''}"></i>`).join(''); });
+    this.set('cheered', game.cheered ? 1 : 0, () => { refs.cheered.hidden = !game.cheered; });
     const { boss } = game;
     this.set('boss', boss?.alive ? 1 : 0, () => { refs.boss.hidden = !boss?.alive; if (boss) refs.bossName.textContent = copy.monsters[boss.id].name; });
     if (boss?.alive) this.set('bossHp', Math.round((boss.hp / boss.maxHp) * 400), () => { refs.bossNow.style.transform = refs.bossLag.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`; });
@@ -230,10 +259,11 @@ export class Ui {
 
   stageStart(game: Game) {
     this.hud?.querySelectorAll('.route i').forEach((node, i) => { node.classList.toggle('done', i + 1 < game.stageNumber); node.classList.toggle('here', i + 1 === game.stageNumber); });
-    const biome = copy.biomes[biomeOf(game.stageNumber)];
-    if (game.stageNumber === 1) this.shout(biome.name, game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills', true);
-    else if (game.stageNumber === 7 || game.stageNumber === 13) this.shout(biome.name, biome.line);
-    else if (!BOSS_STAGES[game.stageNumber]) this.shout(`Stage ${game.stageNumber}`, game.reward === 'shop' ? 'Take a breath' : `Reward: ${REWARDS[game.reward].name}`);
+    const { album, line } = eraOf(game.stageNumber);
+    const { stageNumber } = game;
+    if (stageNumber === 1) this.shout(album, game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills', true);
+    else if (stageNumber === 2) this.shout(album, 'Stand by the light stick to switch it on. You hit harder inside its ring.', true);
+    else if (!BOSS_STAGES[stageNumber]) this.shout(album, game.reward === 'shop' ? 'Take a breath' : line);
   }
 
   bossIntro(id: MonsterId) { this.shout('', copy.monsters[id].title); }
@@ -320,7 +350,7 @@ export class Ui {
     const controls = game.input.device === 'touch'
       ? `<div class="controls"><b>Left thumb</b><span>Move</span><b>Big button</b><span>Attack (hold)</span><b>${ICON.dash}</b><span>Dash through attacks</span><b>${ICON.star}</b><span>${game.hero.skill.name}</span><b>${ICON.gem}</b><span>${game.hero.ultimate.name}</span></div>`
       : `<div class="controls"><b>WASD</b><span>Move</span><b>Click or J</b><span>Attack (hold)</span><b>Space or Shift</b><span>Dash through attacks</span><b>E or right click</b><span>${game.hero.skill.name}</span><b>R or F</b><span>${game.hero.ultimate.name}</span></div>`;
-    const node = this.openModal(`<div class="sheet"><h2>Paused</h2>
+    const node = this.openModal(`<div class="sheet"><h2>Paused</h2><p>${eraOf(game.stageNumber).album}, stage ${game.stageNumber} of ${LAST_STAGE} on ${DIFFICULTIES[game.difficulty].name}</p>
       ${owned.length ? `<div class="owned">${owned.map((card) => `<span style="--c:${card.element ? hex(ELEMENTS[card.element].color) : '#cbbdf0'}">${card.name}${game.cards.get(card.id)! > 1 ? ` x${game.cards.get(card.id)}` : ''}</span>`).join('')}</div>` : ''}
       ${controls}
       <div class="row"><button class="btn main" data-resume>Resume</button><button class="btn quiet" data-set>Settings</button><button class="btn quiet" data-quit>End run</button></div></div>`);
@@ -344,12 +374,14 @@ export class Ui {
       <label>Music<input type="range" min="0" max="1" step="0.05" value="${save.music}" data-k="music"></label>
       <label>Screen shake<input type="range" min="0" max="1" step="0.1" value="${save.shake}" data-k="shake"></label>
       <label>Quality<select data-k="quality">${['auto', 'high', 'medium', 'low'].map((q) => `<option ${save.quality === q ? 'selected' : ''} value="${q}">${q[0].toUpperCase()}${q.slice(1)}</option>`).join('')}</select></label>
+      <label>Enemy outline<select data-k="outline">${['red', 'purple'].map((color) => `<option ${save.outline === color ? 'selected' : ''} value="${color}">${color[0].toUpperCase()}${color.slice(1)}</option>`).join('')}</select></label>
       <label>Vibration<input type="checkbox" ${save.rumble ? 'checked' : ''} data-k="rumble"></label>
       <label>Show FPS<input type="checkbox" ${save.showFps ? 'checked' : ''} data-k="showFps"></label>
       <button class="btn main" data-back>Done</button></div>`);
     node.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-k]').forEach((input) => input.addEventListener('input', () => {
       const key = input.dataset.k!;
       if (key === 'quality') save.quality = input.value as Save['quality'];
+      else if (key === 'outline') save.outline = input.value as Save['outline'];
       else if (key === 'rumble' || key === 'showFps') save[key] = (input as HTMLInputElement).checked;
       else save[key as 'sfx' | 'music' | 'shake'] = Number(input.value);
       writeSave(save);
@@ -362,7 +394,7 @@ export class Ui {
     writeSave(this.save);
     const { runLog } = game;
     const minutes = `${Math.floor(runLog.seconds / 60)}:${String(Math.floor(runLog.seconds % 60)).padStart(2, '0')}`;
-    const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Caratland is loud again' : `Stopped at stage ${game.stageNumber}`}</h2><p>${pick(victory ? copy.victory : copy.defeat)}</p>
+    const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Caratland is loud again' : `Stopped at stage ${game.stageNumber}`}</h2><p><b>${eraOf(game.stageNumber).album}, ${DIFFICULTIES[game.difficulty].name}.</b> ${pick(victory ? copy.victory : copy.defeat)}</p>
       <div class="tally"><div><strong>${runLog.kills}</strong>Hush cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>
       <div class="row"><button class="btn main" data-again>Run again</button><button class="btn quiet" data-home>Change character</button></div></div>`);
     node.querySelector('[data-again]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
@@ -380,6 +412,7 @@ export function applySettings(save: Save, audio: Audio, stage: Stage) {
   audio.musicVolume = save.music;
   audio.applyVolume();
   stage.shakeScale = save.shake;
+  setOutlineColor(save.outline);
   if (save.quality === 'auto') stage.autoQuality = true;
   else stage.setQuality(save.quality);
   document.getElementById('fps')!.hidden = !save.showFps;

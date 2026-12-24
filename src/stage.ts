@@ -1,3 +1,4 @@
+import { sizeOutline } from './outline';
 import * as THREE from 'three';
 import { clamp, damp, rand } from './math';
 
@@ -131,6 +132,7 @@ export class Stage {
     const ratio = Math.min(window.devicePixelRatio || 1, ratioCap, Math.sqrt(pixelCap / (width * height)));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
+    sizeOutline(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.target?.dispose();
@@ -139,6 +141,7 @@ export class Stage {
     const h = Math.max(2, Math.floor(height * ratio));
     this.target = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
+      stencilBuffer: true,
       samples: { high: 4, medium: 2, low: 0 }[this.quality],
     });
     this.down = [];

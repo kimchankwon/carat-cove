@@ -48,7 +48,8 @@ input.onPause = () => ui.togglePause(game);
 
 function showLineup() {
   game.leaveRun();
-  game.world.build('garden', false, true);
+  game.world.build('garden', false, 1, 0, true);
+  game.world.cheer(1, 0xffffff, 0);
   lineup.forEach((figure) => { figure.root.visible = true; });
   input.enabled = false;
   audio.play('title', 0);
@@ -111,12 +112,12 @@ function animateLineup(dt: number, time: number) {
   });
   const spanX = (portrait ? 12.8 : 26) / Math.max(0.5, stage.camera.aspect);
   stage.focus.x = damp(stage.focus.x, wide || portrait ? 0 : 2.5, 5, dt);
-  stage.focus.y = damp(stage.focus.y, wide ? 1.7 : portrait ? 0.1 : 1.25, 5, dt);
+  stage.focus.y = damp(stage.focus.y, wide ? 1.7 : portrait ? -0.75 : 1.25, 5, dt);
   stage.focus.z = damp(stage.focus.z, wide ? 0 : 1.4, 5, dt);
   stage.distance = damp(stage.distance, wide ? Math.min(44, 5 + spanX * 1.45) : 12, 4, dt);
   shared.uFogRange.value.set(stage.distance + 6, stage.distance + 42);
   stage.pitch = damp(stage.pitch, wide ? 0.2 : 0.24, 4, dt);
-  stage.zoom = damp(stage.zoom, portrait ? 0.76 : 1, 4, dt);
+  stage.zoom = damp(stage.zoom, portrait ? 0.92 : 1, 4, dt);
   game.fx.update(dt);
   game.world.update(dt, time);
 }

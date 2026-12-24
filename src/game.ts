@@ -13,6 +13,10 @@ import { GhostMaterial, shared } from './shading';
 import type { Stage } from './stage';
 import { warmBiome, World } from './world';
 import { monsterArt } from './art';
+import { Outline } from './outline';
+import { DIFFICULTIES, recordKey, type Difficulty, type Rules } from './rules';
+import { eraOf } from './eras';
+import { LIGHT_REACH, LIGHT_SPAN } from './lightstick';
 
 export interface StrikeOptions {
   source: 'basic' | 'skill' | 'ultimate' | 'proc' | 'tick';
@@ -55,6 +59,9 @@ export class Game {
   stageNumber = 1;
   reward: RewardId = 'card';
   heroIndex = 0;
+  rules: Rules = DIFFICULTIES.easy;
+  difficulty: Difficulty = 'easy';
+  cheered = false;
   crystals = 0;
   cards = new Map<string, number>();
   stats: Stats = baseStats();
@@ -109,7 +116,7 @@ export class Game {
     const total = MONSTER_IDS.length + 4;
     let done = 0;
     for (const biome of ['garden', 'night', 'stage'] as const) { warmBiome(biome); progress(++done / total); await pause(); }
-    for (const id of MONSTER_IDS) { holder.add(monsterArt[id]().root); progress(++done / total); await pause(); }
+    for (const id of MONSTER_IDS) { const body = monsterArt[id](); new Outline(body); holder.add(body.root); progress(++done / total); await pause(); }
     const ghost = new THREE.Mesh(art.geometries.idle, new GhostMaterial(art.texture));
     holder.add(ghost);
     holder.position.set(0, 0, -3);
@@ -189,7 +196,7 @@ export class Game {
   foeMayAttack(foe: Foe) {
     if (foe.boss) return true;
     const active = this.foes.reduce((sum, other) => sum + (other.alive && (other.phase === 'windup' || other.phase === 'strike') ? 1 : 0), 0);
-    return active < 3 + Math.floor(this.stageNumber / 3);
+    return active < 3 + Math.floor(this.stageNumber / 3) + this.rules.pack;
   }
 
   async startRunWith(heroIndex: number, ready: () => void) {
@@ -199,6 +206,8 @@ export class Game {
     await this.hooks.curtain(true);
     if (token !== this.runToken) return;
     this.dropRun();
+    this.difficulty = this.save.difficulty;
+    this.rules = DIFFICULTIES[this.difficulty];
     this.stats = baseStats();
     this.cards.clear();
     this.resonances.clear();
@@ -245,7 +254,8 @@ export class Game {
     this.reward = reward;
     const bossId = BOSS_STAGES[stage];
     const biome = biomeOf(stage);
-    this.world.build(biome, !!bossId);
+    this.world.build(biome, !!bossId, stage, bossId ? 2 : reward === 'shop' ? 0 : 1);
+    this.cheered = false;
     const { player } = this;
     player.x = 0;
     player.z = this.world.halfZ - 2.2;
@@ -258,16 +268,16 @@ export class Game {
     this.phase = 'fight';
     this.input.release();
     if (bossId) {
-      this.audio.play('boss', 2);
+      this.audio.play('boss', 2, eraOf(stage).key);
       this.arrive(0.9, () => { this.boss = this.spawnFoe(bossId, 0, -2.5); this.hooks.bossIntro(bossId); });
       this.waves = [];
       this.waveTimer = 3;
     } else if (reward === 'shop') {
-      this.audio.play(biome, 0);
+      this.audio.play(biome, 0, eraOf(stage).key);
       this.phase = 'cleared';
       this.after(0.9, () => void this.runShop());
     } else {
-      this.audio.play(biome, stage % 6 > 2 ? 2 : 1);
+      this.audio.play(biome, stage % 6 > 2 ? 2 : 1, eraOf(stage).key);
       this.planWaves(stage, reward === 'elite');
       this.waveTimer = 0.7;
     }
@@ -277,11 +287,11 @@ export class Game {
   private planWaves(stage: number, elite: boolean) {
     const choices = MONSTER_IDS.filter((id) => !FOES[id].boss && FOES[id].from <= stage);
     const count = stage < 3 ? 2 : stage < 9 ? 3 : 4;
-    const budget = (6.5 + stage * 1.95) * (elite ? 0.72 : 1);
+    const budget = (6.5 + stage * 1.95) * (elite ? 0.72 : 1) * this.rules.crowd;
     this.waves = Array.from({ length: count }, (_, index) => {
       let left = (budget / count) * (0.85 + index * 0.2) + 1.2;
       const wave: MonsterId[] = [];
-      while (left > 0.6 && wave.length < 10) {
+      while (left > 0.6 && wave.length < 10 + this.rules.pack) {
         const id = weightedPick(choices, (candidate) => (FOES[candidate].cost > left + 0.8 ? 0.02 : FOES[candidate].from === stage ? 3 : 1.4 / Math.sqrt(FOES[candidate].cost)));
         wave.push(id);
         left -= FOES[id].cost;
@@ -367,7 +377,7 @@ export class Game {
     const { source, color = 0xffffff, force = 5, heavy = 0.6, angle = 0 } = options;
     const direct = source === 'basic' || source === 'skill' || source === 'ultimate';
     const critical = source !== 'tick' && Math.random() < stats.crit;
-    let amount = base * player.power * (source === 'skill' || source === 'ultimate' ? stats.skillPower : 1);
+    let amount = base * player.power * this.rules.dealt * (this.cheered ? 1.25 : 1) * (source === 'skill' || source === 'ultimate' ? stats.skillPower : 1);
     if (critical) amount *= stats.critPower;
     if (foe.chill > 0 || foe.frozen > 0) amount *= 1 + stats.brittle;
     if (foe.boss || foe.elite) amount *= stats.bossDamage;
@@ -472,7 +482,7 @@ export class Game {
     this.stage.shake(large ? 0.4 : 0.13);
     if (large) this.freeze(0.1);
     this.player.addGauge(2);
-    if (this.stats.killHeal) this.player.heal(this.stats.killHeal);
+    if (this.stats.killHeal) this.player.heal(this.stats.killHeal * this.rules.heal);
     const crystals = Math.round(spec.crystals * this.stats.fortune * (foe.elite ? 4 : 1));
     for (let i = 0; i < crystals; i++) this.dropPickup(x, y, z, false);
     if (Math.random() < (large ? 0.35 : 0.045)) this.dropPickup(x, y, z, true);
@@ -512,17 +522,23 @@ export class Game {
     const scale = large ? 2 : 1;
     fx.shockwave(x, z, 2 + radius * 1.6, spec.colors[1], 0.42);
     fx.burst({ x, y, z, count: 1, color: 0xffffff, speed: 0, size: 3.4 * scale, life: 0.16, shape: Shape.star, jitter: 0 });
-    if (spec.voice === 'goo') {
+    if (spec.voice === 'bucket') {
       fx.burst({ x, y, z, count: 20 * scale, color: spec.colors, speed: 8, up: 6, gravity: 20, drag: 1, size: 0.42, life: 0.7, angle, spread: 3.4 });
       fx.burst({ x, y: 0.1, z, count: 8, color: spec.colors[0], speed: 4, size: 0.9, life: 0.6, shape: Shape.smoke });
-    } else if (spec.voice === 'static') {
-      fx.burst({ x, y, z, count: 22 * scale, color: spec.colors, speed: 11, size: 0.5, life: 0.35, shape: Shape.bolt });
+    } else if (spec.voice === 'cloud' || spec.voice === 'storm') {
+      fx.burst({ x, y, z, count: 16 * scale, color: [0xffffff, 0xf7cac9, 0xa9bce6], speed: 5.5, up: 2, size: 1.1, life: 0.6, shape: Shape.smoke, alpha: 0.75 });
+      if (large) fx.burst({ x, y, z, count: 26, color: 0xffe14d, speed: 13, size: 0.6, life: 0.4, shape: Shape.bolt });
+    } else if (spec.voice === 'radio') {
+      fx.burst({ x, y, z, count: 14 * scale, color: [0xf5a3b4, 0x92a8d1, 0xf3bd4a], speed: 7, up: 5, gravity: 7, size: 0.5, life: 0.9, shape: Shape.note });
+      fx.shatter(x, y, z, spec.colors, 16, 9, 0.18);
+    } else if (spec.voice === 'tape') {
+      fx.burst({ x, y, z, count: 22 * scale, color: [0x7a5a4c, 0x4a3630, 0xf3bd4a], speed: 9, up: 6, gravity: 9, size: 0.24, life: 0.9, shape: Shape.spark, stretch: 3 });
       fx.shatter(x, y, z, spec.colors, 16, 9, 0.16);
-    } else if (spec.voice === 'metal') {
+    } else if (spec.voice === 'speaker') {
       fx.burst({ x, y, z, count: 26 * scale, color: [0xffd070, 0xffffff, spec.colors[0]], speed: 16, up: 5, gravity: 18, drag: 1, size: 0.2, life: 0.7, shape: Shape.spark, stretch: 1.8 });
       fx.shatter(x, y, z, spec.colors, 18 * scale, 12, 0.18);
-    } else if (spec.voice === 'wing') {
-      fx.burst({ x, y: y + 0.6, z, count: 26, color: spec.colors, speed: 5, up: 3, gravity: 3, size: 0.34, life: 1.3, shape: Shape.petal });
+    } else if (spec.voice === 'sun') {
+      fx.burst({ x, y: y + 0.6, z, count: 24, color: [0xff7a2a, 0xffd45c], speed: 8, up: 2, gravity: 4, size: 0.4, life: 0.9, shape: Shape.petal });
     } else if (spec.voice === 'glass') {
       fx.shatter(x, y, z, [...spec.colors, 0xffffff], 26 * scale, 10, 0.2);
       fx.burst({ x, y, z, count: 16, color: [spec.colors[1], 0xffffff], speed: 6, size: 0.45, life: 0.6, shape: Shape.star });
@@ -547,6 +563,7 @@ export class Game {
   enemyShot(x: number, z: number, angle: number, speed: number, damage: number) {
     if (this.shots.length > 420) return;
     this.audio.enemyShot();
+    speed *= this.rules.shotSpeed;
     this.shots.push({ x: x + Math.cos(angle) * 0.6, z: z + Math.sin(angle) * 0.6, vx: Math.cos(angle) * speed, vz: Math.sin(angle) * speed, angle, speed, damage, radius: 0.27, life: 5, pierce: 0, homing: 0, color: 0xff3d73, glow: 0xff3d73, shape: Shape.soft, source: 'basic', force: 0, heavy: 0, hostile: true, trail: Shape.soft, seen: new Set(), age: 0 });
   }
 
@@ -560,11 +577,13 @@ export class Game {
   }
 
   danger(x: number, z: number, radius: number, delay: number, damage: number, color: number, owner: Foe | null) {
+    delay *= this.rules.windup;
     const decal = this.fx.warnCircle(x, z, radius, delay);
     this.hazards.push({ age: 0, span: delay, owner, decal, fire: () => this.quake(x, z, radius, damage, color, 0.4) });
   }
 
   dangerLine(x: number, z: number, angle: number, length: number, half: number, delay: number, damage: number, color: number, owner: Foe | null) {
+    delay *= this.rules.windup;
     const decal = this.fx.warnLine(x, z, angle, length, half, delay);
     this.hazards.push({ age: 0, span: delay, owner, decal, fire: () => {
       this.fx.beam(x, z, angle, length, half * 1.25, 0.3, color);
@@ -635,6 +654,11 @@ export class Game {
     return drawn;
   }
 
+  private recordBest(stage: number) {
+    const key = recordKey(this.hero.id, this.difficulty);
+    this.save.best[key] = Math.max(this.save.best[key] ?? 0, stage);
+  }
+
   private async clearStage() {
     this.phase = 'cleared';
     const token = this.runToken;
@@ -642,15 +666,17 @@ export class Game {
     this.clearEnemyShots();
     if (!bossCleared) this.slowMotion(0.5, 0.3);
     this.audio.ui('clear');
+    this.audio.cheer(1);
     this.audio.intensity = 0;
     this.player.celebrate(1.5);
     this.hooks.cleared(this);
-    this.save.best[this.hero.id] = Math.max(this.save.best[this.hero.id] ?? 0, this.stageNumber);
+    this.recordBest(this.stageNumber);
     await this.wait(bossCleared ? 3.4 : 1.35);
     if (token !== this.runToken || !this.player.alive) return;
     if (this.stageNumber >= LAST_STAGE) {
       this.phase = 'victory';
-      this.save.wins[this.hero.id] = (this.save.wins[this.hero.id] ?? 0) + 1;
+      const key = recordKey(this.hero.id, this.difficulty);
+      this.save.wins[key] = (this.save.wins[key] ?? 0) + 1;
       this.audio.ui('win');
       this.audio.play('title', 1);
       this.player.celebrate(600);
@@ -659,9 +685,9 @@ export class Game {
     }
     const { reward } = this;
     if (bossCleared) {
-      this.player.heal(this.player.maxHp * 0.4);
+      this.player.heal(this.player.maxHp * 0.4 * this.rules.heal);
       await this.offer(this.drawCards(3, null, true), 'Boss cleared. Take a rare card.');
-    } else if (reward === 'heal') this.player.heal(this.player.maxHp * 0.35);
+    } else if (reward === 'heal') this.player.heal(this.player.maxHp * 0.35 * this.rules.heal);
     else if (reward === 'crystals') for (let i = 0; i < Math.round(28 * this.stats.fortune); i++) this.dropPickup(this.player.x + rand(-2, 2), 4, this.player.z - 2, false);
     else await this.offer(this.drawCards(3, reward in ELEMENTS ? (reward as ElementId) : null, reward === 'elite'), reward === 'elite' ? 'Rare find. Pick one.' : 'Pick a card.');
     if (token === this.runToken) this.openPortals();
@@ -731,7 +757,7 @@ export class Game {
     this.stage.distort(player.x, 1, player.z, 0.05);
     this.fx.burst({ x: player.x, y: 1, z: player.z, count: 50, color: [player.hero.color, 0xffffff], speed: 9, up: 4, size: 0.34, life: 1.4, shape: Shape.star });
     this.fx.shatter(player.x, 1, player.z, [player.hero.color, player.hero.accent], 22, 8);
-    this.save.best[this.hero.id] = Math.max(this.save.best[this.hero.id] ?? 0, this.stageNumber - 1);
+    this.recordBest(this.stageNumber - 1);
     this.after(1.1, () => this.hooks.ended(this, false));
   }
 
@@ -779,6 +805,7 @@ export class Game {
       this.processes = this.processes.filter((process) => process.age < process.span);
       finished.forEach((process) => process.done?.());
     }
+    this.updateLights(dt);
     this.player.update(dt);
     for (const foe of [...this.foes]) foe.update(dt);
     this.separate();
@@ -796,13 +823,39 @@ export class Game {
       this.waveTimer -= dt;
       const standing = this.foes.filter((foe) => foe.alive).length + this.arrivals;
       if (this.waveTimer <= 0) {
-        if (this.waves.length && standing <= 1 + Math.floor(this.stageNumber / 5)) this.nextWave();
+        if (this.waves.length && standing <= 1 + Math.floor(this.stageNumber / 5) + Math.floor(this.rules.pack / 2)) this.nextWave();
         else if (!this.waves.length && standing === 0) void this.clearStage();
       }
     } else if (this.phase === 'portals') {
       const portal = this.world.portals.find((candidate) => candidate.age > 0.6 && Math.hypot(candidate.x - this.player.x, candidate.z - this.player.z) < 1.25);
       if (portal) void this.travel(portal.reward);
     }
+  }
+
+  private updateLights(dt: number) {
+    const { player, fx, world } = this;
+    this.cheered = false;
+    for (const stick of world.sticks) {
+      const before = stick.lit;
+      stick.update(dt, this.time);
+      if (stick.ready && this.phase === 'fight' && player.alive && Math.hypot(player.x - stick.x, player.z - stick.z) < 1.9) {
+        stick.light();
+        this.audio.ui('light');
+        this.audio.cheer(0.5);
+        fx.seal(stick.x, stick.z, LIGHT_REACH, LIGHT_SPAN, 0xf7a8b4);
+        fx.shockwave(stick.x, stick.z, LIGHT_REACH, 0xffffff, 0.5);
+        fx.burst({ x: stick.x, y: 2.3, z: stick.z, count: 26, color: [0xf7cac9, 0x92a8d1, 0xffffff], speed: 7, up: 3, size: 0.32, life: 0.8, shape: Shape.gem });
+      }
+      if (stick.lit > 0) {
+        const glow = Math.min(1, stick.lit);
+        fx.glow(stick.x, 2.35, stick.z, 3.2, 0xf7a8b4, 0.5 * glow);
+        fx.holdLight(stick.x, 1.2, stick.z, LIGHT_REACH, 0xf7b4bc, 0.75 * glow);
+        if (Math.random() < dt * 14) fx.burst({ x: stick.x + rand(-3, 3), y: 0.2, z: stick.z + rand(-3, 3), count: 1, color: [0xf7cac9, 0x92a8d1], speed: 0.3, up: 2.4, size: 0.2, life: 1, shape: Shape.gem });
+      } else if (before > 0) fx.shockwave(stick.x, stick.z, 2, 0x92a8d1, 0.4);
+      else if (stick.ready && this.phase === 'fight') fx.glow(stick.x, 2.35, stick.z, 1.5 + Math.sin(this.time * 4) * 0.2, 0xffffff, 0.28);
+      if (stick.reaches(player.x, player.z)) this.cheered = true;
+    }
+    world.cheer(this.phase === 'fight' ? player.gauge / 100 : 1, this.hero.color, dt);
   }
 
   private separate() {
@@ -911,7 +964,7 @@ export class Game {
       this.world.confine(item, 0.2);
       if (magnet && distance < 0.85) {
         this.pickups.splice(i, 1);
-        if (item.heart) player.heal(player.maxHp * 0.12);
+        if (item.heart) player.heal(player.maxHp * 0.12 * this.rules.heal);
         else { this.crystals++; player.addGauge(0.25); }
         this.chainTimer = 0.6;
         this.audio.pickup(this.chainPickup++);
@@ -940,15 +993,15 @@ export class Game {
     const { stage, player, world } = this;
     let x = player.x;
     let z = player.z;
-    if (this.boss?.alive) { x = x * 0.68 + this.boss.x * 0.32; z = z * 0.68 + this.boss.z * 0.32; }
+    if (this.boss?.alive) { x = x * 0.68 + this.boss.x * 0.32; z = z * 0.6 + (this.boss.z - 2.4) * 0.4; }
     else if (this.input.device === 'mouse' && this.controllable) { x += Math.cos(player.aim) * 0.9; z += Math.sin(player.aim) * 0.7; }
     const lead = world.portals.length ? 3.6 : 0;
-    const nearest = world.portals.length ? 3 : 5;
+    const nearest = world.portals.length || this.boss?.alive ? 3 : 5;
     const roomX = Math.max(0, world.halfX - 7 * stage.camera.aspect * 0.8);
     stage.focus.x = damp(stage.focus.x, clamp(x, -roomX, roomX), 6, dt);
     stage.focus.z = damp(stage.focus.z, clamp(z - lead, -world.halfZ + nearest, world.halfZ - 3.4), 6, dt);
     stage.focus.y = damp(stage.focus.y, 0.8, 6, dt);
-    const zoom = this.phase === 'over' ? 0.62 : this.phase === 'victory' ? 0.6 : this.boss?.alive ? 1.14 : player.giant > 0 ? 1.12 : world.portals.length ? 1.08 : this.phase === 'cleared' ? 0.9 : 1;
+    const zoom = this.phase === 'over' ? 0.62 : this.phase === 'victory' ? 0.6 : this.boss?.alive ? 1.2 + clamp((Math.hypot(player.x - this.boss.x, player.z - this.boss.z) - 8) / 8, 0, 1) * 0.28 : player.giant > 0 ? 1.12 : world.portals.length ? 1.08 : this.phase === 'cleared' ? 0.9 : 1;
     stage.zoom = damp(stage.zoom, zoom, 2.6, dt);
     stage.pitch = damp(stage.pitch, this.phase === 'victory' ? 0.42 : 0.86, 3, dt);
     stage.distance = damp(stage.distance, 21, 3, dt);

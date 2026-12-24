@@ -98,7 +98,7 @@ export class Player {
     const taken = Math.max(1, Math.round(amount * (1 - Math.min(0.6, this.stats.armor)) * (this.giant > 0 ? 0.5 : 1)));
     this.hp -= taken;
     game.runLog.taken += taken;
-    this.invulnerable = 0.75;
+    this.invulnerable = 0.75 * game.rules.mercy;
     this.hurtFlash = 1;
     this.sorrow = 0.35;
     this.stretchVelocity -= 7;
@@ -132,9 +132,9 @@ export class Player {
   addGauge(amount: number) {
     if (this.frenzy > 0 || this.giant > 0) amount *= 0.3;
     const before = this.gauge;
-    this.gauge = clamp(this.gauge + amount * this.stats.ultGain, 0, 100);
+    this.gauge = clamp(this.gauge + amount * this.stats.ultGain * this.game.rules.gauge * (this.game.cheered ? 2 : 1), 0, 100);
     if (before < 100 && this.gauge >= 100) {
-      this.game.audio.ui('pick');
+      this.game.audio.chant();
       this.game.fx.shockwave(this.x, this.z, 2.5, this.hero.color);
     }
   }

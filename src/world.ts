@@ -2,19 +2,22 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { obstacleArt, sceneryArt } from './art';
 import { REWARDS, type RewardId } from './data';
-import { clamp, pick, rand, rgb, TAU } from './math';
+import { clamp, damp, pick, rand, rgb, TAU } from './math';
 import type { Biome } from './propsNeon';
 import { ActorMaterial, lightingChunk, RIPPLE_COUNT, shared } from './shading';
 import { forms, Sculpt } from './sculpt';
 import type { Fx } from './fx';
 import { Shape } from './fx';
+import { eraOf } from './eras';
+import { cloudBank, landmark } from './landmarks';
+import { LightStick } from './lightstick';
 
 interface Look { base: number; line: number; edge: number; ground: number; fog: number; sky: number; shade: number; lit: number; rim: number; crowd: number[]; motes: number[]; style: number }
 
 export const LOOKS: Record<Biome, Look> = {
-  garden: { base: 0xd992ad, line: 0xf5c4d2, edge: 0xff8fb6, ground: 0x8f7fc4, fog: 0x9c8cd2, sky: 0xffd9e4, shade: 0x8a78bc, lit: 0xfffaf4, rim: 0xffe0ee, crowd: [0xffd0e0, 0xfff2c8, 0xc8dcff], motes: [0xffc0d4, 0xffffff, 0xffe0ea], style: 0 },
-  night: { base: 0x3a549c, line: 0x9fc6ff, edge: 0x8fe0ff, ground: 0x2b3a7c, fog: 0x2f3f86, sky: 0x6f8fe0, shade: 0x5a62b0, lit: 0xe6eeff, rim: 0xa0d0ff, crowd: [0x9fe0ff, 0xc0c8ff, 0xffc8e8], motes: [0x9fe8ff, 0xd8f0ff], style: 1 },
-  stage: { base: 0x5c4f98, line: 0xff9fd0, edge: 0xffb8e0, ground: 0x1c1838, fog: 0x2a2152, sky: 0x6a4fb0, shade: 0x6a5aa8, lit: 0xfff0fa, rim: 0xffd0f0, crowd: [0xffb0d0, 0xb0c8ff, 0xffffff], motes: [0xffd0f0, 0xd0d8ff], style: 2 },
+  garden: { base: 0xe2a4ae, line: 0xfde8e4, edge: 0xf7cac9, ground: 0x8399cc, fog: 0x9fb2de, sky: 0xffd9e4, shade: 0x8087bf, lit: 0xfffaf4, rim: 0xffe0ee, crowd: [0xf7b4bc, 0x92a8f0, 0xffe4e4], motes: [0xf7cac9, 0xffffff, 0xb8c8ec], style: 0 },
+  night: { base: 0x3a549c, line: 0x9fc6ff, edge: 0x8fe0ff, ground: 0x364a88, fog: 0x3f5598, sky: 0x6f8fe0, shade: 0x5a62b0, lit: 0xe6eeff, rim: 0xa0d0ff, crowd: [0xf7b4bc, 0x9ab4ff, 0xe4ecff], motes: [0x9fe8ff, 0xd8f0ff], style: 1 },
+  stage: { base: 0x5c4f98, line: 0xff9fd0, edge: 0xffb8e0, ground: 0x20264e, fog: 0x2b3364, sky: 0x6a4fb0, shade: 0x6a5aa8, lit: 0xfff0fa, rim: 0xffd0f0, crowd: [0xffb0bc, 0x9ab4ff, 0xffffff], motes: [0xffd0f0, 0xd0d8ff], style: 2 },
 };
 
 const floorFragment = `
@@ -75,20 +78,28 @@ void main(){
 }`;
 
 const crowdVertex = `
-attribute vec4 aSeat; attribute vec3 aHue;
-uniform float uTime; uniform float uBeat; varying vec3 vHue; varying float vTip; varying float vDepth;
+attribute vec4 aSeat; attribute vec3 aHue; attribute float aPart;
+uniform float uTime; uniform float uBeat; uniform float uCheer; varying vec3 vHue; varying float vPart; varying float vDepth; varying float vLit; varying float vHeight;
 void main(){
-  float lean = sin(uTime * 2.6 + aSeat.w * 0.5) * 0.38;
+  vLit = smoothstep(0.0, 0.04, uCheer - fract(aSeat.w * 1.61));
+  float wave = uTime * (uCheer > 0.99 ? 5.2 : 2.6);
+  float lean = sin(wave + aSeat.x * 0.35) * mix(0.1, 0.42, vLit);
   vec3 p = position; float h = p.y;
-  p.x += lean * h; p.y += abs(sin(uTime * 2.6 + aSeat.w)) * 0.16;
+  p.x += lean * h; p.y += abs(sin(wave + aSeat.w)) * 0.18 * vLit;
   vec4 view = viewMatrix * vec4(p + aSeat.xyz, 1.0);
-  vHue = aHue; vTip = smoothstep(0.62, 0.7, h); vDepth = -view.z;
+  vHue = aHue; vPart = aPart; vHeight = h; vDepth = -view.z;
   gl_Position = projectionMatrix * view;
 }`;
 const crowdFragment = `
 ${lightingChunk}
-varying vec3 vHue; varying float vTip; varying float vDepth;
-void main(){ vec3 c = mix(uFog * 0.45, vHue * (0.9 + uBeat * 0.4), vTip); gl_FragColor = vec4(mix(c, uFog, smoothstep(uFogRange.x + 6.0, uFogRange.y + 16.0, vDepth)), 1.0); }`;
+uniform float uCheer; uniform vec3 uCheerColor;
+varying vec3 vHue; varying float vPart; varying float vDepth; varying float vLit; varying float vHeight;
+void main(){
+  vec3 stone = mix(vHue, uCheerColor, uCheer > 0.99 ? 0.45 : 0.0);
+  vec3 lamp = mix(uFog * 1.12 + 0.05, mix(stone, vec3(1.0), smoothstep(0.78, 1.02, vHeight) * 0.5) * (0.95 + uBeat * 0.35), vLit);
+  vec3 c = mix(mix(uFog * 0.8, vec3(0.86, 0.88, 1.0), 0.12 + vLit * 0.3 + vHeight * 0.25), lamp, vPart);
+  gl_FragColor = vec4(mix(c, uFog, smoothstep(uFogRange.x + 6.0, uFogRange.y + 16.0, vDepth)), 1.0);
+}`;
 
 export interface Rock { x: number; z: number; r: number }
 
@@ -108,6 +119,8 @@ export class World {
   biome: Biome = 'garden';
   rocks: Rock[] = [];
   portals: Portal[] = [];
+  sticks: LightStick[] = [];
+  private cheerUniforms = { uCheer: { value: 1 }, uCheerColor: { value: new THREE.Vector3(1, 1, 1) } };
   private floor: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private set: THREE.Mesh | null = null;
   private crowd: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null = null;
@@ -152,13 +165,14 @@ export class World {
     this.shadowMesh.setMatrixAt(this.shadowCount++, this.dummy.matrix);
   }
 
-  setLook(biome: Biome) {
+  setLook(biome: Biome, stage: number) {
     this.biome = biome;
     const look = LOOKS[biome];
+    const era = eraOf(stage);
     const uniforms = this.floor.material.uniforms;
-    uniforms.uBase.value.set(...rgb(look.base));
-    uniforms.uLine.value.set(...rgb(look.line));
-    uniforms.uEdge.value.set(...rgb(look.edge));
+    uniforms.uBase.value.set(...rgb(era.base));
+    uniforms.uLine.value.set(...rgb(era.tile));
+    uniforms.uEdge.value.set(...rgb(era.edge));
     uniforms.uGround.value.set(...rgb(look.ground));
     uniforms.uStyle.value = look.style;
     shared.uFog.value.set(...rgb(look.fog));
@@ -168,9 +182,11 @@ export class World {
     this.scene.background = new THREE.Color(look.fog);
   }
 
-  build(biome: Biome, boss: boolean, open = false) {
-    this.setLook(biome);
+  build(biome: Biome, boss: boolean, stage = 1, lights = 0, open = false) {
+    this.setLook(biome, stage);
     this.closePortals();
+    this.sticks.forEach((stick) => stick.dispose());
+    this.sticks = [];
     this.halfX = boss ? 15 : pick([11.5, 13, 14.5]);
     this.halfZ = boss ? 10.5 : pick([8, 9, 10]);
     if (open) { this.halfX = 13; this.halfZ = 5.5; }
@@ -198,6 +214,17 @@ export class World {
       this.rocks.push({ x, z, r: scale });
       place(pick(obstacles), x, z, scale, rand(0, TAU));
     }
+    for (let tries = 0; this.sticks.length < lights && tries < 200; tries++) {
+      const side = lights > 1 ? (this.sticks.length ? 1 : -1) : pick([-1, 1]);
+      const x = side * rand(3.6, this.halfX - 2.6);
+      const z = rand(-this.halfZ + 4.8, this.halfZ - 3);
+      if (this.rocks.some((rock) => Math.hypot(rock.x - x, rock.z - z) < rock.r + 2)) continue;
+      const stick = new LightStick(x, z, biome);
+      this.sticks.push(stick);
+      this.scene.add(stick.root);
+      this.rocks.push({ x, z, r: 0.42 });
+    }
+    for (const side of [-1, 1]) place(landmark(stage), side * this.halfX * 0.6, -this.halfZ - 2.3, 0.95, -side * 0.25);
     const around = 26;
     for (let i = 0; i < around; i++) {
       const angle = (i / around) * TAU + rand(-0.07, 0.07);
@@ -205,6 +232,8 @@ export class World {
       const x = Math.cos(angle) * (this.halfX + rand(4, 7.5));
       const z = Math.sin(angle) * (this.halfZ + rand(4, 7));
       if (front && Math.abs(x) < this.halfX - 1) continue;
+      if (!front && Math.abs(Math.abs(x) - this.halfX * 0.6) < 3.6 && z < 0) continue;
+      if (i % 2) { place(cloudBank(), x, z, rand(0.9, 1.6), rand(-0.4, 0.4)); continue; }
       place(pick(scenery), x, z, rand(0.85, 1.25), front ? rand(-0.4, 0.4) : rand(-0.5, 0.5));
     }
     this.set?.geometry.dispose();
@@ -222,11 +251,14 @@ export class World {
       this.crowd.material.dispose();
       this.crowd.removeFromParent();
     }
-    const stem = new THREE.CylinderGeometry(0.045, 0.06, 0.64, 5).translate(0, 0.32, 0).toNonIndexed();
-    const tip = new THREE.OctahedronGeometry(0.17, 0).translate(0, 0.84, 0);
-    const model = mergeGeometries([stem, tip])!;
+    const stem = new THREE.CylinderGeometry(0.06, 0.05, 0.56, 5, 1, true).translate(0, 0.28, 0).toNonIndexed();
+    const cup = new THREE.CylinderGeometry(0.17, 0.06, 0.12, 6, 1, true).translate(0, 0.62, 0).toNonIndexed();
+    const lamp = new THREE.IcosahedronGeometry(0.19, 0).translate(0, 0.82, 0);
+    const model = mergeGeometries([stem, cup, lamp])!;
+    const lampFrom = stem.attributes.position.count + cup.attributes.position.count;
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.setAttribute('position', model.attributes.position);
+    geometry.setAttribute('aPart', new THREE.BufferAttribute(Float32Array.from({ length: model.attributes.position.count }, (_, i) => (i < lampFrom ? 0 : 1)), 1));
     const seats = new Float32Array(count * 4);
     const hues = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -242,9 +274,15 @@ export class World {
     geometry.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seats, 4));
     geometry.setAttribute('aHue', new THREE.InstancedBufferAttribute(hues, 3));
     geometry.instanceCount = count;
-    this.crowd = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: { ...shared }, vertexShader: crowdVertex, fragmentShader: crowdFragment }));
+    this.crowd = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: { ...shared, ...this.cheerUniforms }, vertexShader: crowdVertex, fragmentShader: crowdFragment }));
     this.crowd.frustumCulled = false;
     this.scene.add(this.crowd);
+  }
+
+  cheer(amount: number, color: number, dt: number) {
+    const { uCheer, uCheerColor } = this.cheerUniforms;
+    uCheer.value = amount >= 1 ? 1 : damp(uCheer.value, amount * 0.96, 6, dt);
+    uCheerColor.value.set(...rgb(color));
   }
 
   confine(body: { x: number; z: number }, radius: number) {

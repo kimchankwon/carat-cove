@@ -266,7 +266,7 @@ export class Ui {
     const owned = game.cards.get(card.id) ?? 0;
     const count = card.element ? game.elementCount(card.element) : 0;
     const progress = card.element ? (count >= 3 ? `${ELEMENTS[card.element].name}` : `${ELEMENTS[card.element].name} ${Math.min(3, count + 1)}/3`) : 'Any';
-    return `<button class="card r${card.rarity}" data-card="${card.id}" style="--c:${color}">${elementIcon(card.element)}<h3>${card.name}${owned ? ` +${owned}` : ''}</h3><p>${card.text}</p><footer><span class="rar${card.rarity}">${RARITY[card.rarity]}</span><span ${price ? 'class="price"' : ''}>${price ? `${price} crystals` : progress}</span></footer></button>`;
+    return `<button class="card r${card.rarity}" data-card="${card.id}" style="--c:${color}">${elementIcon(card.element)}<h3>${card.name}${owned ? ` +${owned}` : ''}</h3><p>${card.text}</p><footer><span class="rar${card.rarity}">${RARITY[card.rarity]}${price && card.element ? ` · ${progress}` : ''}</span><span ${price ? 'class="price"' : ''}>${price ? `${ICON.gem}${price}` : progress}</span></footer></button>`;
   }
 
   private resonanceHint(cards: Card[], game: Game) {
@@ -295,8 +295,8 @@ export class Ui {
       const line = pick(copy.shop);
       const price = (card: Card) => [22, 38, 60][card.rarity];
       const render = () => {
-        const node = this.openModal(`<h2>Crystal shop</h2><p class="hint">${line}</p><div class="cards">${stock.map((card) => this.cardHtml(card, game, price(card))).join('') || '<p class="hint">Sold out.</p>'}</div>
-          <div class="row"><button class="btn" data-heal ${healed || game.crystals < 20 || game.player.hp >= game.player.maxHp ? 'disabled' : ''}>Heal 40% for 20</button><button class="btn" data-roll ${game.crystals < reroll ? 'disabled' : ''}>New cards for ${reroll}</button><button class="btn main" data-leave>Leave</button></div><p class="hint">You have ${game.crystals} crystals</p>`);
+        const node = this.openModal(`<h2>Crystal shop</h2><p class="hint">${line}</p><p class="purse balance">${ICON.gem}${game.crystals} crystals</p><div class="cards">${stock.map((card) => this.cardHtml(card, game, price(card))).join('') || '<p class="hint">Sold out.</p>'}</div>
+          <div class="row"><button class="btn" data-heal ${healed || game.crystals < 20 || game.player.hp >= game.player.maxHp ? 'disabled' : ''}>${healed ? 'Healed' : game.player.hp >= game.player.maxHp ? 'Health full' : 'Heal 40% for 20'}</button><button class="btn" data-roll ${game.crystals < reroll ? 'disabled' : ''}>New cards for ${reroll}</button><button class="btn main" data-leave>Leave</button></div>`);
         node.querySelectorAll<HTMLButtonElement>('[data-card]').forEach((button) => {
           const card = stock.find((candidate) => candidate.id === button.dataset.card)!;
           button.disabled = game.crystals < price(card);
@@ -318,7 +318,7 @@ export class Ui {
     const owned = CARDS.filter((card) => game.cards.has(card.id));
     const resume = () => { this.closeModal(); game.paused = false; game.input.enabled = true; game.input.release(); this.audio.setMuffled(false); this.onResume(); };
     const controls = game.input.device === 'touch'
-      ? `<div class="controls"><b>Left thumb</b><span>Move</span><b>Big button</b><span>Attack (hold)</span><b>Arrows</b><span>Dash through attacks</span><b>Star</b><span>${game.hero.skill.name}</span><b>Diamond</b><span>${game.hero.ultimate.name}</span></div>`
+      ? `<div class="controls"><b>Left thumb</b><span>Move</span><b>Big button</b><span>Attack (hold)</span><b>${ICON.dash}</b><span>Dash through attacks</span><b>${ICON.star}</b><span>${game.hero.skill.name}</span><b>${ICON.gem}</b><span>${game.hero.ultimate.name}</span></div>`
       : `<div class="controls"><b>WASD</b><span>Move</span><b>Click or J</b><span>Attack (hold)</span><b>Space or Shift</b><span>Dash through attacks</span><b>E or right click</b><span>${game.hero.skill.name}</span><b>R or F</b><span>${game.hero.ultimate.name}</span></div>`;
     const node = this.openModal(`<div class="sheet"><h2>Paused</h2>
       ${owned.length ? `<div class="owned">${owned.map((card) => `<span style="--c:${card.element ? hex(ELEMENTS[card.element].color) : '#cbbdf0'}">${card.name}${game.cards.get(card.id)! > 1 ? ` x${game.cards.get(card.id)}` : ''}</span>`).join('')}</div>` : ''}

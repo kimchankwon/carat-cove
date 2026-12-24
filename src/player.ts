@@ -111,8 +111,9 @@ export class Player {
     game.freeze(0.075);
     game.audio.hurt();
     game.rumble(0.6, 160);
-    game.fx.label(`-${taken}`, this.x, 2.4, this.z, 0xff6b81, 0.62);
-    game.fx.burst({ x: this.x, y: 1.1, z: this.z, count: 16, color: [0xff5a78, 0xffffff], speed: 9, size: 0.2, life: 0.4, shape: Shape.spark, angle, spread: 2.2 });
+    game.fx.label(`-${taken}`, this.x, 1.6, this.z, 0xff8fa3, 0.8);
+    game.fx.burst({ x: this.x, y: 1.1, z: this.z, count: 16, color: [0xb01840, 0xffffff], speed: 9, size: 0.32, life: 0.4, shape: Shape.spark, angle, spread: 2.2 });
+    game.fx.shockwave(this.x, this.z, 2.4, 0xffffff, 0.3);
     if (this.hp > 0) return;
     if (this.stats.revive > 0) {
       this.stats.revive--;

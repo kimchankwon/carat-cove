@@ -14,7 +14,7 @@ interface Look { base: number; line: number; edge: number; ground: number; fog: 
 export const LOOKS: Record<Biome, Look> = {
   garden: { base: 0xd992ad, line: 0xf5c4d2, edge: 0xff8fb6, ground: 0x8f7fc4, fog: 0x9c8cd2, sky: 0xffd9e4, shade: 0x8a78bc, lit: 0xfffaf4, rim: 0xffe0ee, crowd: [0xffd0e0, 0xfff2c8, 0xc8dcff], motes: [0xffc0d4, 0xffffff, 0xffe0ea], style: 0 },
   night: { base: 0x3a549c, line: 0x9fc6ff, edge: 0x8fe0ff, ground: 0x2b3a7c, fog: 0x2f3f86, sky: 0x6f8fe0, shade: 0x5a62b0, lit: 0xe6eeff, rim: 0xa0d0ff, crowd: [0x9fe0ff, 0xc0c8ff, 0xffc8e8], motes: [0x9fe8ff, 0xd8f0ff], style: 1 },
-  stage: { base: 0x443b74, line: 0xff9fd0, edge: 0xffb8e0, ground: 0x1c1838, fog: 0x2a2152, sky: 0x6a4fb0, shade: 0x6a5aa8, lit: 0xfff0fa, rim: 0xffb0e0, crowd: [0xffb0d0, 0xb0c8ff, 0xffffff], motes: [0xffd0f0, 0xd0d8ff], style: 2 },
+  stage: { base: 0x5c4f98, line: 0xff9fd0, edge: 0xffb8e0, ground: 0x1c1838, fog: 0x2a2152, sky: 0x6a4fb0, shade: 0x6a5aa8, lit: 0xfff0fa, rim: 0xffd0f0, crowd: [0xffb0d0, 0xb0c8ff, 0xffffff], motes: [0xffd0f0, 0xd0d8ff], style: 2 },
 };
 
 const floorFragment = `
@@ -26,7 +26,7 @@ float roundBox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(
 void main(){
   vec2 p = vWorld.xz;
   float edge = roundBox(p, uHalf, 3.0);
-  vec3 color;
+  vec3 color; float tileEdge = 0.0;
   if (edge < 0.0) {
     if (uStyle < 0.5) {
       vec2 g = p / 2.0; vec2 cell = floor(g); vec2 f = fract(g) - 0.5;
@@ -34,6 +34,7 @@ void main(){
       float shade = hash21(cell);
       color = uBase * (0.93 + shade * 0.1);
       color = mix(color, uLine, smoothstep(0.03, 0.0, abs(diamond - 0.5)) * 0.65);
+      tileEdge = smoothstep(0.05, 0.0, abs(diamond - 0.5));
       float flower = length(f) - 0.15 - 0.05 * cos(atan(f.y, f.x) * 5.0);
       if (shade > 0.72) color = mix(color, uLine, smoothstep(0.02, 0.0, flower) * 0.7);
       color *= 0.95 + 0.07 * noise2(p * 1.3);
@@ -45,10 +46,12 @@ void main(){
       vec2 b = mod(h - vec2(0.5, 0.866), vec2(1.0, 1.732)) - vec2(0.5, 0.866);
       vec2 hex = dot(a, a) < dot(b, b) ? a : b; hex = abs(hex);
       float rim = max(hex.x, dot(hex, vec2(0.5, 0.866)));
-      color += uLine * smoothstep(0.47, 0.5, rim) * 0.24;
+      tileEdge = smoothstep(0.46, 0.5, rim);
+      color += uLine * tileEdge * 0.24;
     } else {
       vec2 g = p / 1.5; vec2 cell = floor(g); vec2 f = abs(fract(g) - 0.5);
       float seam = smoothstep(0.46, 0.49, max(f.x, f.y));
+      tileEdge = seam;
       float wave = sin(length(cell) * 0.9 - uTime * 3.2) * 0.5 + 0.5;
       float flick = step(0.8, hash21(cell + floor(uTime * 1.6)));
       vec3 led = mix(uLine, vec3(0.5, 0.62, 1.0), hash21(cell * 1.7));
@@ -66,8 +69,7 @@ void main(){
     float age = uRipple[i].z; if (age <= 0.0) continue;
     float d = distance(p, uRipple[i].xy); float front = age * 13.0;
     float band = smoothstep(1.7, 0.0, abs(d - front)) * exp(-age * 2.8) * uRipple[i].w;
-    vec2 tile = abs(fract(p) - 0.5);
-    color += uRippleCol[i] * band * (0.35 + 0.75 * smoothstep(0.36, 0.48, max(tile.x, tile.y)));
+    color += uRippleCol[i] * band * (0.35 + 0.75 * tileEdge);
   }
   gl_FragColor = vec4(applyFog(color, vDepth), 1.0);
 }`;

@@ -129,7 +129,7 @@ export const REWARDS: Record<RewardId, { name: string; color: number }> = {
   frost: { name: 'Frost card', color: 0x7fdcff },
   bloom: { name: 'Bloom card', color: 0xff8fc4 },
   bass: { name: 'Bass card', color: 0xa98bff },
-  elite: { name: 'Elite: rare card', color: 0xff5a6e },
+  elite: { name: 'Elite card', color: 0xff5a6e },
   heal: { name: 'Rest', color: 0x8cf0a4 },
   crystals: { name: 'Crystals', color: 0x9fe8ff },
   shop: { name: 'Shop', color: 0xffb45a },

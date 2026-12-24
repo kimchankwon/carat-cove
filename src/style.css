@@ -75,7 +75,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .purse .res i { width: 13px; height: 13px; border-radius: 4px; rotate: 45deg; background: var(--c); opacity: .35; }
 .purse .res i.on { opacity: 1; box-shadow: 0 0 10px var(--c); }
 .route { position: absolute; top: max(24px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; display: flex; gap: 6px; align-items: center; }
-.route i { width: 9px; height: 9px; border-radius: 3px; rotate: 45deg; background: rgba(23, 14, 52, .55); }
+.route i { width: 9px; height: 9px; border-radius: 3px; rotate: 45deg; background: rgba(23, 14, 52, .45); box-shadow: inset 0 0 0 1.5px rgba(255, 246, 239, .5); }
 .route i.boss { width: 14px; height: 14px; border-radius: 4px; }
 .route i.done { background: var(--rose); }
 .route i.here { background: #fff; scale: 1.5; box-shadow: 0 0 12px #fff; }
@@ -90,9 +90,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .slot.big svg { width: 38px; }
 .slot.big.ready { animation: glow .6s infinite alternate; }
 @keyframes glow { to { box-shadow: 0 0 0 4px #fff, 0 0 34px var(--hero); } }
-.covered .moves, .covered .route, .covered .portal-tag, .covered .shout, .covered .pause-btn, .covered .bossbar { visibility: hidden; }
+.covered .title .logo, .covered .title nav, .covered .moves, .covered .route, .covered .portal-tag, .covered .shout, .covered .pause-btn, .covered .bossbar { visibility: hidden; }
 .moves div { text-align: center; }
-.moves kbd { font: 800 12px 'Nunito Variable'; display: block; margin-top: 5px; opacity: .85; text-shadow: 0 1px 4px rgba(20, 8, 60, .9); }
+.moves kbd { font: 800 12px 'Nunito Variable'; display: block; width: max-content; margin: 5px auto 0; padding: 1px 8px; border-radius: 7px; background: rgba(23, 14, 52, .78); }
 .pips { position: absolute; bottom: 6px; display: flex; gap: 3px; z-index: 1; }
 .pips i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, .3); }
 .pips i.on { background: #fff; }
@@ -147,7 +147,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .owned { display: flex; flex-wrap: wrap; gap: 8px; max-height: 190px; overflow-y: auto; }
 .owned span { font-weight: 700; font-size: 14.5px; padding: 6px 12px; border-radius: 11px; background: var(--c); color: var(--ink); }
 .controls { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; font-size: 15px; }
-.controls b { font-weight: 800; }
+.controls b { font-weight: 800; } .controls b svg { width: 20px; height: 20px; fill: #fff; color: #fff; display: block; }
+.price { white-space: nowrap; } .price svg { width: 14px; height: 14px; fill: #6d8be0; margin-right: 5px; vertical-align: -1px; }
+.balance { margin: 0; gap: 2px; font-size: 20px; }
 .tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 12px; }
 .tally div { font-weight: 700; font-size: 14.5px; }
 .tally strong { display: block; font: 400 32px 'Jua'; font-variant-numeric: tabular-nums; }
@@ -167,7 +169,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .tb { position: absolute; border-radius: 50%; background: rgba(28, 20, 60, .5); border: 3px solid rgba(255, 255, 255, .55); display: grid; place-items: center; width: 64px; height: 64px; touch-action: none; }
 .tb svg { width: 45%; fill: #fff; color: #fff; }
 .tb:active { background: rgba(255, 179, 205, .75); scale: .94; }
-.tb.attack { width: 92px; height: 92px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(78px + env(safe-area-inset-bottom)); }
+.tb.attack { background: rgba(240, 98, 143, .88); border-color: rgba(255, 255, 255, .9); width: 92px; height: 92px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(78px + env(safe-area-inset-bottom)); }
 .tb.dash { right: calc(126px + env(safe-area-inset-right)); bottom: calc(74px + env(safe-area-inset-bottom)); }
 .tb.skill { right: calc(112px + env(safe-area-inset-right)); bottom: calc(152px + env(safe-area-inset-bottom)); }
 .tb.ultimate { right: calc(28px + env(safe-area-inset-right)); bottom: calc(186px + env(safe-area-inset-bottom)); }
@@ -200,6 +202,7 @@ body.touch .slot[data-r=ultimate] { right: calc(28px + env(safe-area-inset-right
   .info { padding: 12px 16px; } .info h3 { font-size: 24px; margin: 3px 0; } .info .style, .bars { display: none; } .move { padding: 4px 0; } .move span { font-size: 13px; } .info .btn { margin-top: 6px; padding: 8px; }
   .roster { flex-wrap: nowrap; } .roster button { width: 36px; border-radius: 11px; } .select { gap: 6px; } .select header h2 { font-size: 22px; } .select header .btn { padding: 7px 18px; font-size: 16px; }
   .logo h1 { font-size: 74px; } .cards { flex-direction: row; flex-wrap: nowrap; max-width: none; } .card { display: flex; min-height: 0; width: 214px; padding: 12px 15px; } .card .gem { width: 34px; height: 34px; } .modal { gap: 10px; }
+  .hint:has(+ .balance) { display: none; }
   .bossbar { top: 12px; width: min(38vw, 420px); } .bossbar h3 { font-size: 16px; } .hud .face { width: 52px; height: 52px; } .purse { margin-left: 14px; } .shout.boss { bottom: 11%; }
   .select header { justify-content: flex-start; gap: 16px; } .select header, .roster { grid-column: 1; } .info { grid-row: 1 / 4; } .roster { grid-row: 3; align-self: end; flex-wrap: wrap; justify-content: flex-start; max-width: 320px; gap: 5px; } .roster button { width: 38px; } .roster button[aria-pressed=true] { transform: translateY(-3px) scale(1.06); }
 }

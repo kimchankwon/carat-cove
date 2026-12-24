@@ -151,12 +151,12 @@ export class Foe {
     root.position.set(this.x + Math.cos(this.punchAngle) * push + shake, 0, this.z + Math.sin(this.punchAngle) * push);
     root.rotation.set(Math.sin(this.punchAngle) * this.hitPunch * 0.35, Math.PI / 2 - this.facing, -Math.cos(this.punchAngle) * this.hitPunch * 0.35, 'XZY');
     const fade = this.alive || this.boss ? 0 : this.phaseTime / this.phaseSpan;
-    const s = this.scale * (1 + 0.38 * Math.sin(Math.min(1, fade / 0.4) * Math.PI));
+    const s = this.scale * (fade < 0.35 ? 1 + 0.38 * Math.sin((fade / 0.35) * Math.PI) : 1 - ((fade - 0.35) / 0.65) * 0.7);
     root.scale.set(s * (1 + this.hitPunch * 0.18), s * (1 - this.hitPunch * 0.2), s * (1 + this.hitPunch * 0.18));
     this.body.animate({ phase: this.phase, progress: clamp(this.phaseTime / this.phaseSpan, 0, 1), time: this.clock, speed: Math.hypot(this.vx, this.vz) }, 0.016);
     const frost = this.frozen > 0 ? 1 : this.chill > 0 ? 0.4 : 0;
     for (const { own } of this.body.materials) {
-      own.uFlash.value = Math.max(this.flash * 0.85, fade > 0 ? 1 - fade * 2.2 : 0);
+      own.uFlash.value = Math.max(this.flash * 0.85, fade > 0 ? Math.max(0.5, 1 - fade * 0.6) : 0);
       own.uStatus.value.set(0.1 + 0.1 * frost + (this.elite ? 0.4 : 0) + (this.enraged ? 0.35 : 0), 0.05 + 0.55 * frost + (this.elite ? 0.05 : 0), 0.16 + 0.95 * frost + (this.elite ? 0.2 : 0) + (this.enraged ? 0.1 : 0));
     }
     if (this.alive || this.phaseTime < 0.3) this.game.world.shadow(this.x, this.z, this.radius * 1.5, this.id === 'moth' ? 1.5 : 0);

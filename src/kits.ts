@@ -467,8 +467,9 @@ const ULTIMATES: Record<string, Move> = {
         if (now > launch(i)) continue;
         const angle = now * 3.2 + (i / lights) * TAU;
         const radius = 2.6 * Math.min(1, now * 3);
-        game.fx.glow(player.x + Math.cos(angle) * radius, 1.3 + Math.sin(now * 6 + i) * 0.2, player.z + Math.sin(angle) * radius, 0.62, colorOf(i), 1, Shape.gem, angle);
-        game.fx.glow(player.x + Math.cos(angle) * radius, 1.3, player.z + Math.sin(angle) * radius, 1.2, colorOf(i), 0.35);
+        game.fx.glow(player.x + Math.cos(angle) * radius, 1.3 + Math.sin(now * 6 + i) * 0.2, player.z + Math.sin(angle) * radius, 0.9, colorOf(i), 1, Shape.gem, angle);
+        game.fx.glow(player.x + Math.cos(angle) * radius, 1.3 + Math.sin(now * 6 + i) * 0.2, player.z + Math.sin(angle) * radius, 1.4, 0xffffff, 0.8, Shape.star, angle);
+        game.fx.glow(player.x + Math.cos(angle) * radius, 1.3, player.z + Math.sin(angle) * radius, 1.9, colorOf(i), 0.5);
       }
     });
     for (let i = 0; i < lights; i++) game.after(launch(i), () => {

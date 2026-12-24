@@ -394,7 +394,7 @@ export class Fx {
     if (this.labels.length > 60) this.labels.shift();
     const big = size > 0.7;
     const lane = big ? 0 : (this.labelLane = (this.labelLane + 1) % 5) - 2;
-    this.labels.push({ text, x: x + lane * 0.6, y: y + (big ? 1.1 : (lane + 2) * 0.28), z, vy: 4.2, vx: lane * 1.2, life: big ? 0.8 : 0.55, span: big ? 0.8 : 0.55, size, color: tone(color) });
+    this.labels.push({ text, x: x + lane * 0.6, y: y + (big ? 1.8 : (lane + 2) * 0.28), z, vy: 4.2, vx: lane * 1.2, life: big ? 0.8 : 0.55, span: big ? 0.8 : 0.55, size, color: tone(color) });
   }
 
   update(dt: number) {

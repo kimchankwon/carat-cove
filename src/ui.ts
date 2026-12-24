@@ -1,0 +1,380 @@
+import copy from './copy.json';
+import { biomeOf, BOSS_STAGES, CARDS, ELEMENTS, HEROES, LAST_STAGE, REWARDS, UNIT_STYLE, type Card, type ElementId, type Hero } from './data';
+import type { Game } from './game';
+import type { MonsterId } from './monsterTypes';
+import { clamp, pick } from './math';
+import { drawPortrait, loadPlush, type Pose } from './plush';
+import { writeSave, type Save } from './save';
+import type { Audio } from './audio';
+import type { Stage } from './stage';
+
+const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+const ICON = {
+  gem: '<svg viewBox="0 0 24 24"><path d="M12 2 22 10 12 22 2 10z"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><path d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z"/></svg>',
+  dash: '<svg viewBox="0 0 24 24"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  crown: '<svg class="won" viewBox="0 0 24 24"><path d="M2 7l5 4 5-8 5 8 5-4-2 13H4z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg>',
+};
+const ELEMENT_ART: Record<ElementId | 'none', string> = {
+  spark: '<path d="M34 4 12 36h15l-5 24 24-34H31z"/>',
+  frost: '<path d="M32 4v56M8 18l48 28M56 18 8 46M24 10l8 8 8-8M24 54l8-8 8 8" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>',
+  bloom: '<g><ellipse cx="32" cy="15" rx="9" ry="13"/><ellipse cx="32" cy="49" rx="9" ry="13"/><ellipse cx="15" cy="32" rx="13" ry="9"/><ellipse cx="49" cy="32" rx="13" ry="9"/><circle cx="32" cy="32" r="8" fill="#fff"/></g>',
+  bass: '<path d="M6 32c6-26 10-26 13 0s7 26 13 0 9-26 13 0 7 26 13 0" fill="none" stroke-width="7" stroke-linecap="round"/>',
+  none: '<path d="M32 4 58 24 32 60 6 24z"/><path d="M32 4 44 24 32 60 20 24z" fill="#fff" opacity=".55" stroke="none"/>',
+};
+const elementIcon = (element: ElementId | null) => {
+  const color = element ? hex(ELEMENTS[element].color) : '#b7a6dd';
+  return `<svg class="gem" viewBox="0 0 64 64" fill="${color}" stroke="${element === 'frost' || element === 'bass' ? color : '#241c4a'}" stroke-width="${element === 'bloom' || !element || element === 'spark' ? 3 : 0}">${ELEMENT_ART[element ?? 'none']}</svg>`;
+};
+const RARITY = ['Common', 'Rare', 'Star'];
+
+export class Ui {
+  private root = document.getElementById('ui')!;
+  private curtainNode = document.getElementById('curtain')!;
+  private touch = document.getElementById('touch')!;
+  private hud: HTMLElement | null = null;
+  private refs: Record<string, HTMLElement> = {};
+  private last: Record<string, string | number> = {};
+  private modal: HTMLElement | null = null;
+  private tags: HTMLElement[] = [];
+  onPlay: (index: number) => void = () => undefined;
+  onSelect: (index: number) => void = () => undefined;
+  onScreen: (screen: 'title' | 'select') => void = () => undefined;
+  onResume: () => void = () => undefined;
+  onQuit: () => void = () => undefined;
+  onRetry: () => void = () => undefined;
+  selected = 0;
+  screen: 'title' | 'select' | 'run' = 'title';
+
+  constructor(private save: Save, private audio: Audio, private stage: Stage) {
+    this.root.addEventListener('pointerover', (event) => { if ((event.target as HTMLElement).closest('button')) this.audio.ui('move'); });
+    this.root.addEventListener('pointerdown', () => this.audio.unlock());
+    window.addEventListener('keydown', (event) => this.key(event));
+  }
+
+  private make(html: string, parent: HTMLElement = this.root) {
+    const template = document.createElement('template');
+    template.innerHTML = html.trim();
+    const node = template.content.firstElementChild as HTMLElement;
+    parent.append(node);
+    return node;
+  }
+
+  private key(event: KeyboardEvent) {
+    if (this.modal) {
+      const index = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(event.code);
+      if (index >= 0) this.modal.querySelectorAll<HTMLButtonElement>('.card:not([disabled])')[index]?.click();
+      if (event.code.startsWith('Arrow') && !(event.target instanceof HTMLInputElement)) {
+        const buttons = [...this.modal.querySelectorAll<HTMLElement>('button:not([disabled])')];
+        const step = event.code === 'ArrowRight' || event.code === 'ArrowDown' ? 1 : -1;
+        const at = buttons.indexOf(document.activeElement as HTMLElement);
+        buttons[(at + step + buttons.length) % buttons.length]?.focus();
+      }
+      return;
+    }
+    if (this.screen === 'select') {
+      if (event.code === 'ArrowRight' || event.code === 'KeyD') this.pickHero((this.selected + 1) % HEROES.length);
+      if (event.code === 'ArrowLeft' || event.code === 'KeyA') this.pickHero((this.selected + HEROES.length - 1) % HEROES.length);
+      if (event.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) this.onPlay(this.selected);
+      if (event.code === 'Escape') this.title();
+    } else if (this.screen === 'title' && event.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) this.root.querySelector<HTMLButtonElement>('.main')?.click();
+  }
+
+  loading() {
+    this.root.innerHTML = '';
+    const node = this.make(`<div class="layer title"><div class="logo"><h1>${[...'Hushfall'].map((letter, i) => `<span style="animation-delay:${i * 0.05}s,${i * 0.16}s">${letter}</span>`).join('')}</h1><p>${copy.tagline}</p></div><div class="load"><i></i></div></div>`);
+    const bar = node.querySelector<HTMLElement>('.load i')!;
+    return (progress: number) => { bar.style.transform = `scaleX(${progress})`; };
+  }
+
+  title() {
+    this.screen = 'title';
+    this.closeModal();
+    this.hud = null;
+    this.touch.hidden = true;
+    this.root.innerHTML = '';
+    const node = this.make(`<div class="layer title"><div class="logo"><h1>${[...'Hushfall'].map((letter, i) => `<span style="animation-delay:${i * 0.05}s,${i * 0.16}s">${letter}</span>`).join('')}</h1><p>${copy.tagline}</p></div><nav><button class="btn main" data-go>Play</button><button class="btn quiet" data-set>Settings</button></nav></div>`);
+    node.querySelector('[data-go]')!.addEventListener('click', () => { this.audio.ui('pick'); this.select(); });
+    node.querySelector('[data-set]')!.addEventListener('click', () => this.settings());
+    this.onScreen('title');
+  }
+
+  select() {
+    this.screen = 'select';
+    this.root.innerHTML = '';
+    const node = this.make(`<div class="layer select"><header><h2>Choose your MINITEEN</h2><button class="btn quiet" data-back>Back</button></header><div class="info"></div><div class="roster">${HEROES.map((hero, i) => `<button data-hero="${i}" style="--c:${hex(hero.color)}" aria-label="${hero.name}"><canvas width="156" height="156"></canvas>${this.save.wins[hero.id] ? ICON.crown : ''}</button>`).join('')}</div></div>`);
+    node.querySelector('[data-back]')!.addEventListener('click', () => this.title());
+    node.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((button, index) => {
+      void loadPlush(HEROES[index].id).then((art) => drawPortrait(button.querySelector('canvas')!, art));
+      button.addEventListener('click', () => { button.blur(); this.pickHero(index); });
+    });
+    this.onScreen('select');
+    this.pickHero(Math.max(0, HEROES.findIndex((hero) => hero.id === this.save.hero)));
+  }
+
+  private tint(hero: Hero) {
+    document.documentElement.style.setProperty('--hero', hex(hero.color));
+    document.documentElement.style.setProperty('--accent', hex(hero.accent));
+  }
+
+  pickHero(index: number) {
+    this.selected = index;
+    const hero = HEROES[index];
+    this.save.hero = hero.id;
+    writeSave(this.save);
+    this.tint(hero);
+    this.audio.ui('pick');
+    this.root.querySelectorAll('[data-hero]').forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    const bar = (label: string, value: number) => `<span>${label}</span><b><i style="width:${Math.round(value * 100)}%"></i></b>`;
+    const best = this.save.best[hero.id];
+    const info = this.root.querySelector<HTMLElement>('.info')!;
+    info.innerHTML = `<span class="unit">${hero.unit} unit</span><h3>${hero.name}</h3><div class="member">${hero.member}'s MINITEEN${best ? `, best stage ${best} of ${LAST_STAGE}` : ''}</div>
+      <p class="style">${UNIT_STYLE[hero.unit].text}</p>
+      <div class="bars">${bar('Health', hero.hp / 150)}${bar('Speed', (hero.speed - 0.8) / 0.34)}${bar('Power', (hero.power - 0.85) / 0.3)}</div>
+      <div class="move"><i class="ico">${ICON.star}</i><div><strong>${hero.skill.name}</strong><span>${hero.skill.text}</span></div></div>
+      <div class="move"><i class="ico">${ICON.gem}</i><div><strong>${hero.ultimate.name}</strong><span>${hero.ultimate.text}</span></div></div>
+      <button class="btn main">Start run</button>`;
+    info.querySelector('.btn')!.addEventListener('click', () => this.onPlay(this.selected), { once: true });
+    this.onSelect(index);
+  }
+
+  beginRun(game: Game) {
+    this.screen = 'run';
+    this.root.innerHTML = '';
+    this.closeModal();
+    this.last = {};
+    this.tint(game.hero);
+    const touchDevice = game.input.device === 'touch' || matchMedia('(pointer: coarse)').matches;
+    if (touchDevice) game.input.device = 'touch';
+    document.body.classList.toggle('touch', touchDevice);
+    this.touch.hidden = !touchDevice;
+    const hud = (this.hud = this.make(`<div class="hud">
+      <div class="vital"><div class="face"><canvas width="140" height="140"></canvas></div><div class="hp"><div class="bar"><i class="lag"></i><i class="now"></i><span class="num"></span></div>
+        <div class="purse"><span>${ICON.gem}<b data-r="crystals">0</b></span><span class="res">${(Object.keys(ELEMENTS) as ElementId[]).map((id) => `<i data-el="${id}" style="--c:${hex(ELEMENTS[id].color)}"></i>`).join('')}</span></div></div></div>
+      <div class="route">${Array.from({ length: LAST_STAGE }, (_, i) => `<i class="${BOSS_STAGES[i + 1] ? 'boss' : ''}"></i>`).join('')}</div>
+      <button class="pause-btn" aria-label="Pause">${ICON.pause}</button>
+      <div class="moves"><div><div class="slot" data-r="dash"><i class="fill"></i>${ICON.dash}<span class="pips"></span></div><kbd>Space</kbd></div><div><div class="slot big" data-r="ultimate"><i class="fill"></i>${ICON.gem}</div><kbd>R</kbd></div><div><div class="slot" data-r="skill"><i class="fill"></i>${ICON.star}</div><kbd>E</kbd></div></div>
+      <div class="bossbar" hidden><h3></h3><div class="bar"><i class="lag"></i><i class="now"></i></div></div>
+    </div>`));
+    this.refs = {
+      lag: hud.querySelector('.hp .lag')!, now: hud.querySelector('.hp .now')!, num: hud.querySelector('.hp .num')!, bar: hud.querySelector('.hp .bar')!,
+      crystals: hud.querySelector('[data-r=crystals]')!, dash: hud.querySelector('[data-r=dash]')!, skill: hud.querySelector('[data-r=skill]')!, ultimate: hud.querySelector('[data-r=ultimate]')!,
+      pips: hud.querySelector('.pips')!, boss: hud.querySelector('.bossbar')!, bossNow: hud.querySelector('.bossbar .now')!, bossLag: hud.querySelector('.bossbar .lag')!, bossName: hud.querySelector('.bossbar h3')!, face: hud.querySelector('.face canvas')!,
+    };
+    hud.querySelector('.pause-btn')!.addEventListener('click', () => this.pause(game));
+    this.face(game, 'idle');
+  }
+
+  private face(game: Game, pose: Pose) {
+    void loadPlush(game.hero.id).then((art) => { if (this.refs.face) drawPortrait(this.refs.face as HTMLCanvasElement, art, pose); });
+  }
+
+  private set(key: string, value: string | number, apply: () => void) {
+    if (this.last[key] === value) return;
+    this.last[key] = value;
+    apply();
+  }
+
+  update(game: Game) {
+    if (!this.hud || !game.player) return;
+    const { player } = game;
+    const { refs } = this;
+    const hp = Math.ceil(player.hp);
+    const ratio = Math.max(0, player.hp / player.maxHp);
+    this.set('hp', `${hp}/${player.maxHp}`, () => {
+      refs.now.style.transform = refs.lag.style.transform = `scaleX(${ratio})`;
+      refs.num.textContent = `${hp} / ${player.maxHp}`;
+      refs.bar.classList.toggle('low', ratio < 0.3);
+    });
+    this.set('mood', ratio < 0.3 ? 'sad' : 'idle', () => this.face(game, ratio < 0.3 ? 'sad' : 'idle'));
+    this.set('crystals', game.crystals, () => { refs.crystals.textContent = String(game.crystals); });
+    this.set('res', [...game.resonances].join(), () => this.hud!.querySelectorAll<HTMLElement>('[data-el]').forEach((node) => node.classList.toggle('on', game.resonances.has(node.dataset.el as ElementId))));
+    const fill = (key: 'dash' | 'skill' | 'ultimate', amount: number) => {
+      const rounded = Math.round(amount * 60) / 60;
+      this.set(key, rounded, () => {
+        (refs[key].firstElementChild as HTMLElement).style.transform = `scaleY(${rounded})`;
+        refs[key].classList.toggle('ready', rounded >= 1);
+      });
+    };
+    fill('skill', 1 - Math.min(1, player.skillTimer / player.skillCooldown));
+    fill('ultimate', player.gauge / 100);
+    fill('dash', player.dashes > 0 ? 1 : 1 - player.dashTimer / 1.15);
+    this.set('pips', `${player.dashes}/${player.maxDashes}`, () => { refs.pips.innerHTML = Array.from({ length: player.maxDashes }, (_, i) => `<i class="${i < player.dashes ? 'on' : ''}"></i>`).join(''); });
+    const { boss } = game;
+    this.set('boss', boss?.alive ? 1 : 0, () => { refs.boss.hidden = !boss?.alive; if (boss) refs.bossName.textContent = copy.monsters[boss.id].name; });
+    if (boss?.alive) this.set('bossHp', Math.round((boss.hp / boss.maxHp) * 400), () => { refs.bossNow.style.transform = refs.bossLag.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`; });
+    this.set('portals', game.world.portals.map((portal) => portal.reward).join(), () => {
+      this.tags.forEach((tag) => tag.remove());
+      this.tags = game.world.portals.map((portal) => this.make(`<div class="portal-tag" style="--c:${hex(REWARDS[portal.reward].color)}">${REWARDS[portal.reward].name}</div>`, this.hud!));
+    });
+    game.world.portals.forEach((portal, i) => {
+      const point = this.stage.toScreen(portal.x, 3.5, portal.z);
+      const narrow = window.innerWidth <= 760;
+      const x = clamp(point.x * window.innerWidth, 58, window.innerWidth - 58);
+      const y = Math.max((1 - point.y) * window.innerHeight, narrow ? 138 : 74);
+      this.tags[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    });
+  }
+
+  private shout(title: string, line = '') {
+    this.hud?.querySelector('.shout')?.remove();
+    if (!this.hud) return;
+    const node = this.make(`<div class="shout"><h2>${title}</h2>${line ? `<p>${line}</p>` : ''}</div>`, this.hud);
+    node.addEventListener('animationend', () => node.remove());
+  }
+
+  stageStart(game: Game) {
+    this.hud?.querySelectorAll('.route i').forEach((node, i) => { node.classList.toggle('done', i + 1 < game.stageNumber); node.classList.toggle('here', i + 1 === game.stageNumber); });
+    const biome = copy.biomes[biomeOf(game.stageNumber)];
+    if (game.stageNumber === 1) this.shout(biome.name, game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills');
+    else if (game.stageNumber === 7 || game.stageNumber === 13) this.shout(biome.name, biome.line);
+    else if (!BOSS_STAGES[game.stageNumber]) this.shout(`Stage ${game.stageNumber}`, game.reward === 'shop' ? 'Take a breath' : `Reward: ${REWARDS[game.reward].name}`);
+  }
+
+  bossIntro(id: MonsterId) { this.shout(copy.monsters[id].name, copy.monsters[id].title); }
+  cleared() { this.shout(pick(copy.clear)); }
+
+  ultimate(game: Game) {
+    if (!this.hud) return;
+    const node = this.make(`<div class="cutin"><div class="band"></div><canvas width="512" height="512"></canvas><h2>${game.hero.ultimate.name}</h2></div>`, this.hud);
+    void loadPlush(game.hero.id).then((art) => drawPortrait(node.querySelector('canvas')!, art, 'happy'));
+    window.setTimeout(() => node.remove(), 800);
+  }
+
+  private openModal(html: string) {
+    this.closeModal();
+    this.touch.hidden = true;
+    this.modal = this.make(`<div class="layer modal">${html}</div>`);
+    return this.modal;
+  }
+
+  private closeModal() {
+    this.modal?.remove();
+    this.modal = null;
+    if (this.screen === 'run') this.touch.hidden = !document.body.classList.contains('touch');
+  }
+
+  private cardHtml(card: Card, game: Game, price?: number) {
+    const color = card.element ? hex(ELEMENTS[card.element].color) : '#cbbdf0';
+    const owned = game.cards.get(card.id) ?? 0;
+    const count = card.element ? game.elementCount(card.element) : 0;
+    const progress = card.element ? (count >= 3 ? `${ELEMENTS[card.element].name}` : `${ELEMENTS[card.element].name} ${Math.min(3, count + 1)}/3`) : 'Any';
+    return `<button class="card r${card.rarity}" data-card="${card.id}" style="--c:${color}">${elementIcon(card.element)}<h3>${card.name}${owned ? ` +${owned}` : ''}</h3><p>${card.text}</p><footer><span class="rar${card.rarity}">${RARITY[card.rarity]}</span><span ${price ? 'class="price"' : ''}>${price ? `${price} crystals` : progress}</span></footer></button>`;
+  }
+
+  private resonanceHint(cards: Card[], game: Game) {
+    const close = cards.find((card) => card.element && game.elementCount(card.element) === 2);
+    return close?.element ? `Third ${ELEMENTS[close.element].name} card unlocks its resonance: ${ELEMENTS[close.element].resonance}` : pick(copy.tips);
+  }
+
+  chooseCard(cards: Card[], title: string, game: Game) {
+    return new Promise<Card | null>((resolve) => {
+      const node = this.openModal(`<h2>${title}</h2><div class="cards">${cards.map((card) => this.cardHtml(card, game)).join('')}</div><p class="hint">${this.resonanceHint(cards, game)}</p>`);
+      node.querySelectorAll<HTMLButtonElement>('[data-card]').forEach((button) => button.addEventListener('click', () => {
+        const card = CARDS.find((candidate) => candidate.id === button.dataset.card)!;
+        const unlocks = card.element && game.elementCount(card.element) === 2 ? card.element : null;
+        this.closeModal();
+        resolve(card);
+        if (unlocks) window.setTimeout(() => this.shout(`${ELEMENTS[unlocks].name} resonance`, ELEMENTS[unlocks].resonance), 200);
+      }));
+    });
+  }
+
+  shop(game: Game) {
+    return new Promise<void>((resolve) => {
+      let stock = game.drawCards(3, null, false);
+      let healed = false;
+      let reroll = 8;
+      const line = pick(copy.shop);
+      const price = (card: Card) => [22, 38, 60][card.rarity];
+      const render = () => {
+        const node = this.openModal(`<h2>Crystal shop</h2><p class="hint">${line}</p><div class="cards">${stock.map((card) => this.cardHtml(card, game, price(card))).join('') || '<p class="hint">Sold out.</p>'}</div>
+          <div class="row"><button class="btn" data-heal ${healed || game.crystals < 20 || game.player.hp >= game.player.maxHp ? 'disabled' : ''}>Heal 40% for 20</button><button class="btn" data-roll ${game.crystals < reroll ? 'disabled' : ''}>New cards for ${reroll}</button><button class="btn main" data-leave>Leave</button></div><p class="hint">You have ${game.crystals} crystals</p>`);
+        node.querySelectorAll<HTMLButtonElement>('[data-card]').forEach((button) => {
+          const card = stock.find((candidate) => candidate.id === button.dataset.card)!;
+          button.disabled = game.crystals < price(card);
+          button.addEventListener('click', () => { game.crystals -= price(card); game.addCard(card); stock = stock.filter((candidate) => candidate !== card); this.audio.ui('pick'); render(); });
+        });
+        node.querySelector('[data-heal]')!.addEventListener('click', () => { game.crystals -= 20; healed = true; game.player.heal(game.player.maxHp * 0.4, true); this.audio.ui('heal'); render(); });
+        node.querySelector('[data-roll]')!.addEventListener('click', () => { game.crystals -= reroll; reroll += 6; stock = game.drawCards(3, null, false); this.audio.ui('pick'); render(); });
+        node.querySelector('[data-leave]')!.addEventListener('click', () => { this.closeModal(); resolve(); });
+      };
+      render();
+    });
+  }
+
+  pause(game: Game) {
+    if (this.modal || game.paused || !game.controllable) return;
+    game.paused = true;
+    game.input.enabled = false;
+    this.audio.setMuffled(true);
+    const owned = CARDS.filter((card) => game.cards.has(card.id));
+    const resume = () => { this.closeModal(); game.paused = false; game.input.enabled = true; game.input.release(); this.audio.setMuffled(false); this.onResume(); };
+    const controls = game.input.device === 'touch'
+      ? `<div class="controls"><b>Left thumb</b><span>Move</span><b>Big button</b><span>Attack (hold)</span><b>Arrows</b><span>Dash through attacks</span><b>Star</b><span>${game.hero.skill.name}</span><b>Diamond</b><span>${game.hero.ultimate.name}</span></div>`
+      : `<div class="controls"><b>WASD</b><span>Move</span><b>Click or J</b><span>Attack (hold)</span><b>Space or Shift</b><span>Dash through attacks</span><b>E or right click</b><span>${game.hero.skill.name}</span><b>R or F</b><span>${game.hero.ultimate.name}</span></div>`;
+    const node = this.openModal(`<div class="sheet"><h2>Paused</h2>
+      ${owned.length ? `<div class="owned">${owned.map((card) => `<span style="--c:${card.element ? hex(ELEMENTS[card.element].color) : '#cbbdf0'}">${card.name}${game.cards.get(card.id)! > 1 ? ` x${game.cards.get(card.id)}` : ''}</span>`).join('')}</div>` : ''}
+      ${controls}
+      <div class="row"><button class="btn main" data-resume>Resume</button><button class="btn quiet" data-set>Settings</button><button class="btn quiet" data-quit>End run</button></div></div>`);
+    node.querySelector('[data-resume]')!.addEventListener('click', resume);
+    node.querySelector('[data-set]')!.addEventListener('click', () => this.settings(() => { game.paused = false; this.closeModal(); this.pause(game); }));
+    node.querySelector('[data-quit]')!.addEventListener('click', () => { game.paused = false; this.audio.setMuffled(false); this.closeModal(); this.onQuit(); });
+    this.resumeAction = resume;
+  }
+
+  private resumeAction: (() => void) | null = null;
+
+  togglePause(game: Game) {
+    if (game.paused && this.modal?.querySelector('[data-resume]')) this.resumeAction?.();
+    else if (this.screen === 'run') this.pause(game);
+  }
+
+  settings(back: () => void = () => this.closeModal()) {
+    const { save, audio, stage } = this;
+    const node = this.openModal(`<div class="sheet"><h2>Settings</h2>
+      <label>Sound<input type="range" min="0" max="1" step="0.05" value="${save.sfx}" data-k="sfx"></label>
+      <label>Music<input type="range" min="0" max="1" step="0.05" value="${save.music}" data-k="music"></label>
+      <label>Screen shake<input type="range" min="0" max="1" step="0.1" value="${save.shake}" data-k="shake"></label>
+      <label>Quality<select data-k="quality">${['auto', 'high', 'medium', 'low'].map((q) => `<option ${save.quality === q ? 'selected' : ''} value="${q}">${q[0].toUpperCase()}${q.slice(1)}</option>`).join('')}</select></label>
+      <label>Vibration<input type="checkbox" ${save.rumble ? 'checked' : ''} data-k="rumble"></label>
+      <label>Show FPS<input type="checkbox" ${save.showFps ? 'checked' : ''} data-k="showFps"></label>
+      <button class="btn main" data-back>Done</button></div>`);
+    node.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-k]').forEach((input) => input.addEventListener('input', () => {
+      const key = input.dataset.k!;
+      if (key === 'quality') save.quality = input.value as Save['quality'];
+      else if (key === 'rumble' || key === 'showFps') save[key] = (input as HTMLInputElement).checked;
+      else save[key as 'sfx' | 'music' | 'shake'] = Number(input.value);
+      writeSave(save);
+      applySettings(save, audio, stage);
+    }));
+    node.querySelector('[data-back]')!.addEventListener('click', back);
+  }
+
+  ended(game: Game, victory: boolean) {
+    writeSave(this.save);
+    const { runLog } = game;
+    const minutes = `${Math.floor(runLog.seconds / 60)}:${String(Math.floor(runLog.seconds % 60)).padStart(2, '0')}`;
+    const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Caratland is loud again' : `Stopped at stage ${game.stageNumber}`}</h2><p>${pick(victory ? copy.victory : copy.defeat)}</p>
+      <div class="tally"><div><strong>${runLog.kills}</strong>Hush cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>
+      <div class="row"><button class="btn main" data-again>Run again</button><button class="btn quiet" data-home>Change MINITEEN</button></div></div>`);
+    node.querySelector('[data-again]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
+    node.querySelector('[data-home]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onQuit(); }, { once: true });
+  }
+
+  curtain(closed: boolean) {
+    this.curtainNode.classList.toggle('open', !closed);
+    return new Promise<void>((resolve) => window.setTimeout(resolve, closed ? 520 : 120));
+  }
+}
+
+export function applySettings(save: Save, audio: Audio, stage: Stage) {
+  audio.sfxVolume = save.sfx;
+  audio.musicVolume = save.music;
+  audio.applyVolume();
+  stage.shakeScale = save.shake;
+  if (save.quality === 'auto') stage.autoQuality = true;
+  else stage.setQuality(save.quality);
+  document.getElementById('fps')!.hidden = !save.showFps;
+}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2b2456">
+<meta name="description" content="Hushfall: a fast 3D action roguelike in Caratland, starring all 13 MINITEEN.">
+<title>Hushfall: a MINITEEN roguelike</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 28 12 16 30 4 12Z' fill='%23f7b6cc'/><path d='M16 2 28 12H4Z' fill='%239fb9f0'/></svg>">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="touch" hidden>
+  <div class="stick-zone"></div>
+  <div class="stick"><i class="knob"></i></div>
+  <button class="tb attack" data-action="attack" aria-label="Attack"><svg viewBox="0 0 24 24"><path d="M4 20 16 4l4 4L8 20z"/></svg></button>
+  <button class="tb dash" data-action="dash" aria-label="Dash"><svg viewBox="0 0 24 24"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg></button>
+  <button class="tb skill" data-action="skill" aria-label="Skill"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z"/></svg></button>
+  <button class="tb ultimate" data-action="ultimate" aria-label="Ultimate"><svg viewBox="0 0 24 24"><path d="M12 2 22 10 12 22 2 10z"/></svg></button>
+</div>
+<div id="ui"></div>
+<div id="curtain" class="open"><i></i><i></i><i></i><i></i><i></i></div>
+<div id="fps" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+{
+  "tagline": "Small plush heroes bring sound back to Caratland.",
+  "intro": "The Hush crept into Caratland and swallowed every note and lantern. Only the small plush heroes stayed awake. Grab a beat, light the path, and wake the park.",
+  "monsters": {
+    "hushling": {
+      "name": "Hushling",
+      "title": "Nibbler of Stray Notes"
+    },
+    "echo": {
+      "name": "Echo",
+      "title": "Copies Every Footstep Wrong"
+    },
+    "static": {
+      "name": "Static Fuzz",
+      "title": "Tangled Cloud of Radio Buzz"
+    },
+    "feedback": {
+      "name": "Feedback Imp",
+      "title": "Stands Too Close to Mics"
+    },
+    "moth": {
+      "name": "Felt Moth",
+      "title": "Hungry for Lamps and Thread"
+    },
+    "muffler": {
+      "name": "Padded Muffler",
+      "title": "Wraps Every Drum in Wool"
+    },
+    "lantern": {
+      "name": "Doused Lantern",
+      "title": "Hoarder of Stolen Park Glow"
+    },
+    "warden": {
+      "name": "Hush Warden",
+      "title": "Hands Out Fines for Singing"
+    },
+    "metronome": {
+      "name": "Broken Metronome",
+      "title": "Keeps Time One Beat Late"
+    },
+    "hollow": {
+      "name": "The Hollow",
+      "title": "Swallower of the Final Note"
+    }
+  },
+  "biomes": {
+    "garden": {
+      "name": "Quartz Garden",
+      "line": "Glass petals wait for one bright note to open."
+    },
+    "night": {
+      "name": "Serenity Lagoon",
+      "line": "The water is still here. Even the ripples went quiet."
+    },
+    "stage": {
+      "name": "Diamond Stage",
+      "line": "Empty seats and cold spotlights wait for the chorus."
+    }
+  },
+  "defeat": [
+    "A loose stitch slowed you down. Patch up and try again.",
+    "The Hush won this round, not the whole show.",
+    "Torn seams heal fast after a short bench nap.",
+    "Brush off your stuffing. Caratland still needs that beat.",
+    "Quiet swung hard that time. Come back louder next run.",
+    "Your lantern only dimmed. Shake it twice and head back in.",
+    "Bad timing happens. Even steady drummers drop a stick sometimes.",
+    "Rest your plush paws. The stage doors stay unlocked for you."
+  ],
+  "victory": [
+    "Every lantern in Caratland clicked back on at once, and the crowd found its voice.",
+    "The Hush packed up its heavy blankets and slipped out the back alley for good.",
+    "Not bad for a small plush hero with button eyes and pockets full of crystals.",
+    "The speakers hummed awake, the spotlights warmed up, and Caratland sang into the night."
+  ],
+  "clear": [
+    "Lights back on!",
+    "Sound is back!",
+    "Stage all clear!",
+    "Clean little sweep!",
+    "Beat restored!",
+    "Lanterns lit!",
+    "Right on cue!",
+    "Quiet sent packing!",
+    "Loud and clear!",
+    "Keep the rhythm!"
+  ],
+  "shop": [
+    "Fresh cards, warm snacks, and spare thread. Crystals on the counter.",
+    "No refunds if you drop a card in the dark.",
+    "Take a look around. Everything here still hums a little.",
+    "Got shiny crystals burning a hole in your plush pocket?",
+    "I sweep up whatever the Hush drops, then sell it back.",
+    "Pick wisely. The next room sounds taller than this one."
+  ],
+  "tips": [
+    "Dash right through incoming attacks to stay safe and slip behind heavy enemies.",
+    "Save your dash for sudden swings instead of spending it to cross empty floors.",
+    "Red zones on the floor warn where an attack lands. Step out before they fill.",
+    "When red zones overlap, wait a heartbeat and dash cleanly out the nearest side.",
+    "Cards come in four elements: Spark, Frost, Bloom, and Bass. Watch the corner badge.",
+    "Collect three cards of the same element to unlock a resonance for your run.",
+    "Holding two matching cards puts you one pick away from unlocking a resonance.",
+    "Once you unlock one resonance, start building a second element with leftover card picks.",
+    "Enemies drop crystals on defeat. Spend crystals at the shop between rooms for upgrades.",
+    "Keep some crystals in your pocket so you never walk past a needed shop card.",
+    "Every hit you land fills your ultimate gauge. Keep attacking to charge it faster.",
+    "Wait until your ultimate gauge is full, then use it to clear crowded rooms."
+  ]
+}

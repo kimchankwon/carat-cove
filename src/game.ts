@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Audio } from './audio';
-import { PETAL, baseStats, biomeOf, BOSS_STAGES, CARDS, ELEMENTS, FOES, HEROES, LAST_STAGE, type Card, type ElementId, type RewardId, type Stats } from './data';
+import { PETAL, baseStats, BOSS_STAGES, CARDS, ELEMENTS, FOES, HEROES, LAST_STAGE, type Card, type ElementId, type RewardId, type Stats } from './data';
 import { Foe } from './foe';
 import { Fx, Shape, type ShapeId } from './fx';
 import type { Input } from './input';
@@ -11,11 +11,13 @@ import { loadPlush } from './plush';
 import type { Save } from './save';
 import { GhostMaterial, shared } from './shading';
 import type { Stage } from './stage';
-import { warmBiome, World } from './world';
+import { warmStage } from './props';
+import copy from './copy.json';
+import { SetPieces } from './setpieces';
+import { World } from './world';
 import { monsterArt } from './art';
 import { Outline } from './outline';
 import { DIFFICULTIES, recordKey, type Difficulty, type Rules } from './rules';
-import { eraOf } from './eras';
 import { LIGHT_REACH, LIGHT_SPAN } from './lightstick';
 
 export interface StrikeOptions {
@@ -48,6 +50,8 @@ export interface Hooks {
   curtain(closed: boolean): Promise<void>;
   bossIntro(id: MonsterId): void;
   ultimate(game: Game): void;
+  caption(text: string, big: boolean): void;
+  tape(song: string): void;
 }
 
 export class Game {
@@ -85,6 +89,7 @@ export class Game {
   private slowPower = 1;
   private waves: MonsterId[][] = [];
   private waveTimer = 0;
+  private flipAt = 0;
   private arrivals = 0;
   private hitCount = 0;
   private chainPickup = 0;
@@ -96,6 +101,8 @@ export class Game {
   private gems: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private dummy = new THREE.Object3D();
   private runToken = 0;
+  private pieces = new SetPieces(this);
+  private quick = { kills: 0, until: 0 };
 
   constructor(readonly stage: Stage, readonly audio: Audio, readonly input: Input, readonly save: Save, private hooks: Hooks) {
     this.fx = new Fx(stage);
@@ -113,9 +120,9 @@ export class Game {
     const pause = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
     const art = await loadPlush(HEROES[0].id);
     const holder = new THREE.Group();
-    const total = MONSTER_IDS.length + 4;
+    const total = MONSTER_IDS.length + LAST_STAGE + 1;
     let done = 0;
-    for (const biome of ['garden', 'night', 'stage'] as const) { warmBiome(biome); progress(++done / total); await pause(); }
+    for (let stage = 1; stage <= LAST_STAGE; stage++) { warmStage(stage); progress(++done / total); await pause(); }
     for (const id of MONSTER_IDS) { const body = monsterArt[id](); new Outline(body); holder.add(body.root); progress(++done / total); await pause(); }
     const ghost = new THREE.Mesh(art.geometries.idle, new GhostMaterial(art.texture));
     holder.add(ghost);
@@ -201,6 +208,7 @@ export class Game {
 
   async startRunWith(heroIndex: number, ready: () => void) {
     const token = ++this.runToken;
+    this.lastRemark = -20;
     this.heroIndex = heroIndex;
     const art = await loadPlush(HEROES[heroIndex].id);
     await this.hooks.curtain(true);
@@ -253,9 +261,9 @@ export class Game {
     this.stageNumber = stage;
     this.reward = reward;
     const bossId = BOSS_STAGES[stage];
-    const biome = biomeOf(stage);
-    this.world.build(biome, !!bossId, stage, bossId ? 2 : reward === 'shop' ? 0 : 1);
+    this.world.build(!!bossId, stage, bossId ? 2 : reward === 'shop' ? 0 : 1);
     this.cheered = false;
+    this.pieces.reset(!!bossId);
     const { player } = this;
     player.x = 0;
     player.z = this.world.halfZ - 2.2;
@@ -268,16 +276,16 @@ export class Game {
     this.phase = 'fight';
     this.input.release();
     if (bossId) {
-      this.audio.play('boss', 2, eraOf(stage).key);
+      this.audio.play(stage, 2);
       this.arrive(0.9, () => { this.boss = this.spawnFoe(bossId, 0, -2.5); this.hooks.bossIntro(bossId); });
       this.waves = [];
       this.waveTimer = 3;
     } else if (reward === 'shop') {
-      this.audio.play(biome, 0, eraOf(stage).key);
+      this.audio.play(stage, 0, 1);
       this.phase = 'cleared';
       this.after(0.9, () => void this.runShop());
     } else {
-      this.audio.play(biome, stage % 6 > 2 ? 2 : 1, eraOf(stage).key);
+      this.audio.play(stage, stage % 6 > 2 ? 2 : 1);
       this.planWaves(stage, reward === 'elite');
       this.waveTimer = 0.7;
     }
@@ -288,6 +296,7 @@ export class Game {
     const choices = MONSTER_IDS.filter((id) => !FOES[id].boss && FOES[id].from <= stage);
     const count = stage < 3 ? 2 : stage < 9 ? 3 : 4;
     const budget = (6.5 + stage * 1.95) * (elite ? 0.72 : 1) * this.rules.crowd;
+    this.flipAt = Math.ceil(count / 2) - 1;
     this.waves = Array.from({ length: count }, (_, index) => {
       let left = (budget / count) * (0.85 + index * 0.2) + 1.2;
       const wave: MonsterId[] = [];
@@ -298,6 +307,7 @@ export class Game {
       }
       return wave;
     });
+    if (elite) this.after(1.2, () => this.remark('elite'));
     if (elite) this.arrive(0.8, () => this.spawnFoe(pick(choices.filter((id) => FOES[id].cost >= (stage > 5 ? 2 : 1))), 0, -this.world.halfZ * 0.4, true));
   }
 
@@ -314,8 +324,14 @@ export class Game {
     return foe;
   }
 
+  flipTape() {
+    const name = this.audio.flip();
+    if (name) this.hooks.tape(name);
+  }
+
   private nextWave() {
     const wave = this.waves.shift()!;
+    if (this.waves.length === this.flipAt) this.flipTape();
     wave.forEach((id, index) => this.arrive(index * 0.13, () => {
       let x = 0;
       let z = 0;
@@ -467,6 +483,9 @@ export class Game {
   private killFoe(foe: Foe, angle: number, power: number) {
     foe.die();
     this.runLog.kills++;
+    this.quick.kills = this.time < this.quick.until ? this.quick.kills + 1 : 1;
+    this.quick.until = this.time + 0.9;
+    if (this.quick.kills === 4 && this.phase === 'fight') this.remark('spree');
     const { x, z, spec } = foe;
     const large = foe.boss || foe.elite || spec.weight > 3;
     const y = foe.height * 0.45;
@@ -820,6 +839,7 @@ export class Game {
     this.moveShots(dt);
     this.movePickups(dt);
     if (this.phase === 'fight') {
+      this.pieces.update(dt);
       this.waveTimer -= dt;
       const standing = this.foes.filter((foe) => foe.alive).length + this.arrivals;
       if (this.waveTimer <= 0) {
@@ -832,6 +852,20 @@ export class Game {
     }
   }
 
+  private lastRemark = -20;
+
+  remark(kind: 'spree' | 'dodge' | 'low' | 'elite' | 'light' | 'cleared') {
+    if (this.time - this.lastRemark < (kind === 'low' ? 3 : 7)) return;
+    this.lastRemark = this.time;
+    this.announce(pick(copy.captions[kind]));
+  }
+
+  announce(text: string, big = false) { this.hooks.caption(text, big); }
+
+  dropCrystal(x: number, z: number) { this.dropPickup(x, 0.8, z, false); }
+
+  heartDrop(x: number, z: number) { this.dropPickup(x, 5, z, true); }
+
   private updateLights(dt: number) {
     const { player, fx, world } = this;
     this.cheered = false;
@@ -840,6 +874,7 @@ export class Game {
       stick.update(dt, this.time);
       if (stick.ready && this.phase === 'fight' && player.alive && Math.hypot(player.x - stick.x, player.z - stick.z) < 1.9) {
         stick.light();
+        this.remark('light');
         this.audio.ui('light');
         this.audio.cheer(0.5);
         fx.seal(stick.x, stick.z, LIGHT_REACH, LIGHT_SPAN, 0xf7a8b4);

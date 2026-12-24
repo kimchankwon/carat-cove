@@ -85,6 +85,7 @@ export class Player {
 
   hurt(amount: number, angle: number) {
     const { game } = this;
+    if (this.alive && this.dashing > 0 && game.phase === 'fight') game.remark('dodge');
     if (!this.alive || this.invulnerable > 0 || this.dashing > 0 || this.airborne > 0 || game.phase !== 'fight') return;
     if (this.shieldReady > 0) {
       this.shieldReady--;
@@ -114,6 +115,7 @@ export class Player {
     game.fx.label(`-${taken}`, this.x, 1.6, this.z, 0xff8fa3, 0.8);
     game.fx.burst({ x: this.x, y: 1.1, z: this.z, count: 16, color: [0xb01840, 0xffffff], speed: 9, size: 0.32, life: 0.4, shape: Shape.spark, angle, spread: 2.2 });
     game.fx.shockwave(this.x, this.z, 2.4, 0xffffff, 0.3);
+    if (this.hp > 0 && this.hp < this.maxHp * 0.3) game.remark('low');
     if (this.hp > 0) return;
     if (this.stats.revive > 0) {
       this.stats.revive--;

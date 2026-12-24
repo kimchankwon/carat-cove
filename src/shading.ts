@@ -183,7 +183,8 @@ varying vec3 vWorld;
 varying float vDepth;
 void main() {
   vec4 art = texture2D(uMap, vUv);
-  if (art.a < 0.5) discard;
+  float cover = clamp((art.a - 0.5) / max(fwidth(art.a), 0.0001) + 0.5, 0.0, 1.0);
+  if (cover < 0.02) discard;
   float grain = noise2(vUv * 60.0);
   if (uDissolve > 0.0 && grain < uDissolve * 1.1) discard;
   vec3 n = normalize(vNormal2);
@@ -193,11 +194,11 @@ void main() {
   float band = smoothstep(0.1, 0.8, lambert);
   vec3 shade = mix(uShade, vec3(1.0), 0.78);
   vec3 color = art.rgb * mix(shade, mix(uLit, vec3(1.0), 0.6) * 1.03, band);
-  color += art.rgb * pointLights(vWorld) * 0.22;
+  color += art.rgb * pointLights(vWorld) * 0.1;
   color += uAura * 0.05;
   color = mix(color, uFlashColor, uFlash);
   if (uDissolve > 0.0) color += vec3(1.0, 0.7, 0.9) * smoothstep(0.16, 0.0, grain - uDissolve * 1.1) * 2.0;
-  gl_FragColor = vec4(applyFog(color, vDepth), 1.0);
+  gl_FragColor = vec4(applyFog(color, vDepth), cover);
 }`;
 
 const ghostFragment = `
@@ -223,7 +224,7 @@ export class PlushMaterial extends THREE.ShaderMaterial {
       uDissolve: { value: 0 },
       uAura: { value: new THREE.Vector3() },
     };
-    super({ uniforms: { ...shared, ...own }, vertexShader: plushVertex, fragmentShader: plushFragment, side: THREE.DoubleSide });
+    super({ uniforms: { ...shared, ...own }, vertexShader: plushVertex, fragmentShader: plushFragment, side: THREE.DoubleSide, alphaToCoverage: true });
     this.own = own;
   }
 }

@@ -32,6 +32,8 @@ const game = new Game(stage, audio, input, save, {
   curtain: (closed) => ui.curtain(closed),
   bossIntro: (id) => ui.bossIntro(id),
   ultimate: (g) => ui.ultimate(g),
+  caption: (text, big) => ui.caption(text, big),
+  tape: (song) => ui.tape(song),
 });
 applySettings(save, audio, stage);
 if (coarse) game.fx.density = 0.6;
@@ -48,7 +50,7 @@ input.onPause = () => ui.togglePause(game);
 
 function showLineup() {
   game.leaveRun();
-  game.world.build('garden', false, 1, 0, true);
+  game.world.build(false, 1, 0, true);
   game.world.cheer(1, 0xffffff, 0);
   lineup.forEach((figure) => { figure.root.visible = true; });
   input.enabled = false;

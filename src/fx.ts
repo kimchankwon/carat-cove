@@ -122,6 +122,14 @@ void main(){
   a *= uAlpha;
   if (a < 0.004) discard;
   a = min(a, 1.35);
+  if (uMode > 1.5 && uMode < 3.5) {
+    float pixel = fwidth(vUv.y);
+    float border = uMode < 2.5 ? smoothstep(0.075, 0.03, abs(r - 0.93)) : smoothstep(1.0 - pixel * 6.0, 1.0 - pixel * 4.0, abs(vUv.y));
+    vec3 body = mix(vec3(0.82, 0.0, 0.2), color, 0.25);
+    float cover = min(0.86, a * 1.35 + 0.16);
+    gl_FragColor = vec4(mix(body * cover, vec3(1.0, 0.95, 0.92), border * 0.92), mix(cover, 1.0, border * 0.92));
+    return;
+  }
   gl_FragColor = vec4(color * a, min(1.0, a * 0.72));
 }`;
 

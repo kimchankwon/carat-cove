@@ -47,11 +47,11 @@ void main(){
     : texture2D(uSource, uv).rgb;
   color += texture2D(uBloom, uv).rgb * uBloomPower;
   float edge = length((vUv - 0.5) * vec2(1.0, 0.9));
-  color *= 1.0 - smoothstep(0.42, 0.86, edge) * 0.42;
+  color *= 1.0 - smoothstep(0.5, 0.95, edge) * 0.2;
   color = mix(color, vec3(1.0, 0.16, 0.34), smoothstep(0.28, 0.72, edge) * uHurt * 0.6);
   color = mix(color, vec3(dot(color, vec3(0.3, 0.55, 0.15))) * vec3(0.72, 0.74, 0.95), uDrain);
   float peak = max(color.r, max(color.g, color.b));
-  float held = peak < 0.8 ? peak : 0.8 + 0.2 * (1.0 - exp(-(peak - 0.8) * 1.7));
+  float held = peak < 0.9 ? peak : 0.9 + 0.1 * (1.0 - exp(-(peak - 0.9) * 7.0));
   color = mix(color * (held / max(peak, 0.001)), vec3(held), smoothstep(2.5, 7.0, peak) * 0.4);
   gl_FragColor = vec4(color, 1.0);
 }`;

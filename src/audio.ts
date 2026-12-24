@@ -1,4 +1,5 @@
 import { clamp, rand } from './math';
+import { SIDES, TITLE, type Comp, type Song } from './songs';
 
 type Wave = OscillatorType;
 interface Tone { wave?: Wave; from: number; to?: number; time: number; gain?: number; at?: number; attack?: number; wet?: number; detune?: number }
@@ -7,37 +8,6 @@ interface Hiss { kind?: BiquadFilterType; from: number; to?: number; q?: number;
 export type HitVoice = 'cloud' | 'storm' | 'tape' | 'radio' | 'cone' | 'sun' | 'speaker' | 'bucket' | 'glass';
 
 const note = (semitone: number) => 440 * 2 ** ((semitone - 69) / 12);
-
-interface Song { tempo: number; roots: number[]; chords: number[][]; scale: number[]; lead: Wave; bass: number[]; stab: number[]; melody: (number | null)[][] }
-
-const SONGS: Record<string, Song> = {
-  garden: {
-    tempo: 118, roots: [53, 57, 50, 55], chords: [[0, 4, 7, 11], [0, 3, 7, 10], [0, 3, 7, 10], [0, 4, 7, 10]], scale: [0, 2, 4, 7, 9], lead: 'triangle',
-    bass: [1, 0, 0, 1, 0, 0, 2, 0, 1, 0, 1, 0, 0, 2, 0, 1], stab: [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0],
-    melody: [[4, null, 3, null, 4, null, null, 2, null, 3, null, null, 0, null, null, null], [2, null, 2, 3, null, null, 4, null, null, 5, null, 4, null, 2, null, null]],
-  },
-  night: {
-    tempo: 124, roots: [50, 46, 53, 48], chords: [[0, 3, 7, 10], [0, 4, 7, 11], [0, 4, 7, 14], [0, 4, 7, 9]], scale: [0, 3, 5, 7, 10], lead: 'triangle',
-    bass: [1, 0, 1, 0, 0, 2, 0, 1, 0, 1, 0, 2, 0, 0, 1, 0], stab: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0],
-    melody: [[0, null, null, 3, null, null, 4, null, 3, null, null, 2, null, null, null, null], [5, null, 4, null, null, 3, null, null, 2, null, 3, null, 0, null, null, null]],
-  },
-  stage: {
-    tempo: 130, roots: [52, 48, 55, 50], chords: [[0, 3, 7, 10], [0, 4, 7, 11], [0, 4, 7, 9], [0, 4, 7, 14]], scale: [0, 3, 5, 7, 10], lead: 'square',
-    bass: [1, 0, 1, 2, 0, 1, 0, 2, 1, 0, 1, 2, 0, 1, 2, 0], stab: [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
-    melody: [[4, null, 4, null, null, 5, null, 4, null, null, 3, null, 2, null, 3, null], [0, null, 2, null, 3, null, null, 4, null, 3, null, null, null, 2, null, 0]],
-  },
-  boss: {
-    tempo: 142, roots: [50, 50, 53, 51], chords: [[0, 3, 7], [0, 3, 10], [0, 4, 7], [0, 4, 7]], scale: [0, 1, 3, 7, 8], lead: 'sawtooth',
-    bass: [1, 1, 0, 1, 2, 0, 1, 1, 0, 1, 1, 0, 2, 1, 1, 2], stab: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
-    melody: [[0, null, null, 0, 1, null, 0, null, null, 3, null, null, 2, null, 1, null], [4, null, 3, null, null, 3, null, 2, null, null, 0, null, 1, null, 0, null]],
-  },
-  title: {
-    tempo: 96, roots: [53, 55, 52, 57], chords: [[0, 4, 7, 11], [0, 4, 7, 9], [0, 3, 7, 10], [0, 3, 7, 14]], scale: [0, 2, 4, 7, 9], lead: 'sine',
-    bass: [1, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0], stab: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    melody: [[4, null, null, 3, null, null, 2, null, null, null, 4, null, null, null, null, null], [5, null, null, 4, null, null, 2, null, 3, null, null, null, 0, null, null, null]],
-  },
-};
-export type SongName = keyof typeof SONGS;
 
 export class Audio {
   private context: AudioContext | null = null;
@@ -48,9 +18,9 @@ export class Audio {
   private muffle!: BiquadFilterNode;
   private noise!: AudioBuffer;
   private recent = new Map<string, number>();
-  private song: Song = SONGS.title;
+  private song: Song = TITLE;
+  private queued: Song | null = null;
   private step = 0;
-  private key = 0;
   private nextStep = 0;
   private lastBeat = 0;
   private streak = 0;
@@ -102,20 +72,35 @@ export class Audio {
   applyVolume() {
     if (!this.context) return;
     this.sfx.gain.setTargetAtTime(this.sfxVolume, this.context.currentTime, 0.02);
-    this.music.gain.setTargetAtTime(this.musicVolume * 0.62, this.context.currentTime, 0.05);
+    this.music.gain.setTargetAtTime(this.musicVolume * 0.62 * this.song.level, this.context.currentTime, 0.05);
   }
 
   setMuffled(muffled: boolean) {
     if (this.context) this.muffle.frequency.setTargetAtTime(muffled ? 520 : 18000, this.context.currentTime, 0.12);
   }
 
-  play(name: SongName, intensity = 1, key = 0) {
+  play(name: 'title' | number, intensity = 1, side: 0 | 1 = 0) {
     this.intensity = intensity;
-    this.key = key;
-    if (this.song === SONGS[name]) return;
-    this.song = SONGS[name];
+    this.queued = null;
+    const song = name === 'title' ? TITLE : SIDES[(name - 1) % SIDES.length][side];
+    if (this.song === song) return;
+    this.song = song;
     this.step = 0;
+    this.applyVolume();
   }
+
+  flip() {
+    const album = SIDES.find(([first]) => first === this.song);
+    if (!album) return null;
+    this.queued = album[1];
+    if (this.context?.state === 'running') {
+      this.hiss({ from: 3200, to: 260, q: 3, time: 0.5, gain: 0.22, attack: 0.03 }, this.muffle);
+      this.hiss({ from: 2400, q: 5, time: 0.05, gain: 0.4, at: 0.5 }, this.muffle);
+    }
+    return album[1].name;
+  }
+
+  get bar() { return 240 / this.song.tempo; }
 
   get beat() {
     if (!this.context) return 0;
@@ -246,6 +231,25 @@ export class Audio {
 
   private clap(at: number, gain: number, bus: AudioNode = this.sfx) {
     for (const [late, share] of [[0, 0.6], [0.012, 0.7], [0.026, 1]]) this.hiss({ from: 1350, q: 1.1, time: 0.03 + share * 0.09, gain: gain * share, at: at + late }, bus);
+  }
+
+  clapNow() {
+    if (this.ready('clap-now', 0.1)) { this.clap(0, 0.7); this.clap(0.02, 0.5); this.hiss({ from: 1800, to: 700, time: 0.4, gain: 0.25, wet: 0.6 }); }
+  }
+
+  crack() {
+    if (!this.ready('crack', 0.1)) return;
+    this.hiss({ from: 2600, q: 2, time: 0.05, gain: 0.7, wet: 0.3 });
+    this.tone({ wave: 'triangle', from: 980, to: 620, time: 0.09, gain: 0.4 });
+  }
+
+  strum() {
+    if (!this.ready('strum', 0.2)) return;
+    [40, 47, 52, 56, 59, 64].forEach((step, i) => this.tone({ wave: 'sawtooth', from: note(step), time: 1.1, gain: 0.09, at: i * 0.035, wet: 0.3 }));
+  }
+
+  pop() {
+    if (this.ready('pop', 0.1)) { this.tone({ from: 420, to: 980, time: 0.07, gain: 0.2 }); this.tone({ wave: 'square', from: 1180, time: 0.04, gain: 0.05, at: 0.06 }); }
   }
 
   private shout(at: number, gain: number, bus: AudioNode = this.sfx, pitch = 220) {
@@ -386,57 +390,92 @@ export class Audio {
     const context = this.context!;
     if (context.state !== 'running') return;
     if (this.nextStep < context.currentTime - 0.3) this.nextStep = context.currentTime + 0.05;
-    const span = 60 / this.song.tempo / 4;
     while (this.nextStep < context.currentTime + 0.16) {
+      if (this.queued && this.step % 8 === 0) {
+        this.song = this.queued;
+        this.queued = null;
+        this.step = 0;
+        this.applyVolume();
+      }
+      const span = 60 / this.song.tempo / 4;
       this.playStep(this.step, this.nextStep - context.currentTime, span);
       this.step = (this.step + 1) % 256;
       this.nextStep += span;
     }
   }
 
-  private playStep(step: number, at: number, span: number) {
+  private comp(kind: Comp, pitch: number, at: number, index: number) {
+    const { pump } = this;
+    if (kind === 'brass') {
+      this.tone({ wave: 'sawtooth', from: note(pitch) * 0.97, to: note(pitch), time: 0.19, gain: 0.034, at, attack: 0.012, detune: index * 5 }, pump);
+      this.tone({ wave: 'square', from: note(pitch + 12), time: 0.12, gain: 0.011, at, attack: 0.014 }, pump);
+    } else if (kind === 'keys') {
+      this.tone({ from: note(pitch), time: 0.5, gain: 0.046, at, attack: 0.006 }, pump);
+      this.tone({ from: note(pitch) * 4, time: 0.12, gain: 0.012, at }, pump);
+    } else if (kind === 'guitar') {
+      this.tone({ wave: 'sawtooth', from: note(pitch), time: 0.1, gain: 0.03, at: at + index * 0.007, detune: -6 }, pump);
+      this.tone({ wave: 'triangle', from: note(pitch + 12), time: 0.14, gain: 0.022, at: at + index * 0.007 }, pump);
+      if (!index) this.hiss({ from: 3400, q: 2, time: 0.03, gain: 0.05, at }, pump);
+    } else if (kind === 'rock') {
+      this.tone({ wave: 'sawtooth', from: note(pitch - 12), time: 0.26, gain: 0.034, at, attack: 0.004, detune: index * 9 - 9 }, pump);
+      this.tone({ wave: 'square', from: note(pitch - 12), time: 0.2, gain: 0.014, at, attack: 0.004, detune: 7 }, pump);
+    } else if (kind === 'strings') {
+      this.tone({ wave: 'sawtooth', from: note(pitch), time: 0.34, gain: 0.02, at, attack: 0.045, detune: -8 }, pump);
+      this.tone({ wave: 'sawtooth', from: note(pitch + 12), time: 0.3, gain: 0.014, at, attack: 0.05, detune: 8 }, pump);
+    } else if (kind === 'piano') {
+      this.tone({ wave: 'triangle', from: note(pitch), time: 0.36, gain: 0.06, at }, pump);
+      this.tone({ from: note(pitch + 12), time: 0.22, gain: 0.03, at }, pump);
+      this.tone({ wave: 'triangle', from: note(pitch + 24), time: 0.05, gain: 0.014, at }, pump);
+    } else if (kind === 'clav') {
+      this.tone({ wave: 'square', from: note(pitch), time: 0.075, gain: 0.028, at }, pump);
+      this.tone({ wave: 'sawtooth', from: note(pitch + 12), time: 0.05, gain: 0.018, at }, pump);
+    } else if (kind === 'pluck') this.tone({ wave: 'triangle', from: note(pitch + 12), time: 0.24, gain: 0.05, at: at + index * 0.012, wet: 0.2 }, pump);
+    else this.tone({ wave: 'sawtooth', from: note(pitch), to: note(pitch) * 0.995, time: 0.24, gain: 0.03, at, detune: index % 2 ? 11 : -11 }, pump);
+  }
+
+  private playStep(step: number, onGrid: number, span: number) {
     const { song, pump, intensity } = this;
     const beat = step % 16;
     const bar = Math.floor(step / 16);
-    const root = song.roots[bar % 4] + this.key;
+    const at = onGrid + (beat % 2 ? span * song.swing * 2 : 0);
+    const root = song.roots[bar % 4];
     const chord = song.chords[bar % 4];
     const context = this.context!;
+    const playing = intensity > 0;
     if (beat % 4 === 0) this.lastBeat = context.currentTime + at;
     if (beat === 0) for (const interval of chord) {
-      this.tone({ wave: 'triangle', from: note(root + 12 + interval), time: span * 17, gain: 0.05, at, attack: 0.16 }, pump);
-      this.tone({ wave: 'sawtooth', from: note(root + 12 + interval), time: span * 15, gain: 0.011, at, attack: 0.25, detune: 9 }, pump);
+      this.tone({ wave: 'triangle', from: note(root + 12 + interval), time: span * 17, gain: 0.045 * song.pad, at, attack: 0.16 }, pump);
+      this.tone({ wave: 'sawtooth', from: note(root + 12 + interval), time: span * 15, gain: 0.01 * song.pad, at, attack: 0.25, detune: 9 }, pump);
     }
     if (song.bass[beat]) {
       const low = root - (song.bass[beat] === 2 ? 0 : 12);
       this.tone({ wave: 'triangle', from: note(low), time: span * 1.5, gain: 0.26, at, attack: 0.005 }, pump);
-      if (intensity > 0) this.tone({ wave: 'sawtooth', from: note(low), time: span * 0.8, gain: 0.032 + intensity * 0.012, at }, pump);
+      if (playing) this.tone({ wave: 'sawtooth', from: note(low), time: span * 0.8, gain: 0.032 + intensity * 0.012, at }, pump);
     }
-    if (song.stab[beat] && intensity > 0 && bar % 8 > 1) for (const interval of chord) {
-      this.tone({ wave: 'sawtooth', from: note(root + 12 + interval), time: 0.13, gain: 0.024, at, detune: -7 }, pump);
-      this.tone({ wave: 'square', from: note(root + 24 + interval), time: 0.09, gain: 0.009, at }, pump);
-    }
-    if (intensity > 0 && bar % 4 === 3 && (beat === 10 || beat === 14)) this.shout(at, 0.15, this.muffle, 220 * 2 ** (this.key / 12));
-    if (intensity > 0) {
-      if (beat % 4 === 0) {
+    if (song.stab[beat] && playing && (bar % 8 > 1 || intensity > 1)) chord.forEach((interval, index) => this.comp(song.comp, root + 12 + interval, at, index));
+    if (playing && bar % 4 === 3 && (beat === 10 || beat === 14)) this.shout(at, 0.15, this.muffle, note(root + 9));
+    if (playing) {
+      if (song.kick[beat]) {
         this.tone({ from: 148, to: 43, time: 0.19, gain: 0.55, at }, this.muffle);
         pump.gain.setValueAtTime(0.5, context.currentTime + at);
-        pump.gain.linearRampToValueAtTime(1, context.currentTime + at + span * 2.8);
+        pump.gain.linearRampToValueAtTime(1, context.currentTime + at + span * 1.8);
       }
-      if (beat % 8 === 4) {
+      if (song.snare[beat]) {
         this.hiss({ from: 1900, q: 0.8, time: 0.13, gain: 0.16, at }, this.muffle);
         this.clap(at, 0.24, this.muffle);
         this.tone({ wave: 'triangle', from: 220, to: 150, time: 0.09, gain: 0.16, at }, this.muffle);
       }
-      if (beat % 2 === 0 || intensity > 1) this.hiss({ kind: 'highpass', from: 8200, time: beat % 4 === 2 ? 0.085 : 0.028, gain: 0.07, at }, this.muffle);
+      if (song.hat[beat]) this.hiss({ kind: 'highpass', from: 8200, time: song.hat[beat] === 2 ? 0.1 : 0.028, gain: 0.07, at }, this.muffle);
+      if (bar % 8 === 7 && beat > 11) this.tone({ wave: 'triangle', from: 260 - (beat - 12) * 36, to: 110, time: 0.13, gain: 0.24, at }, this.muffle);
     }
-    if (intensity > 0 || song === SONGS.title) {
+    if (song === TITLE) {
       const arp = chord[(step * 3) % chord.length];
       if (step % 2 === 0) this.tone({ from: note(root + 24 + arp), time: span * 2.4, gain: 0.035, at }, pump);
     }
-    const degree = song.melody[bar % 2][beat];
-    if (degree !== null && (bar % 8 > 1 || intensity > 1)) {
-      const key = song.roots[0] + this.key + 24 + song.scale[degree % 5] + (degree > 4 ? 12 : 0);
-      this.tone({ wave: song.lead, from: note(key), time: span * 3, gain: song.lead === 'sine' ? 0.1 : song.lead === 'triangle' ? 0.085 : 0.032, at, attack: 0.008 }, pump);
+    const pitch = song.melody[bar % 4][beat];
+    if (pitch !== null && (bar % 8 > 1 || intensity > 1)) {
+      if (bar % 16 > 7 && playing) this.tone({ from: note(pitch + 12), time: span * 2, gain: 0.022, at, attack: 0.01 }, pump);
+      this.tone({ wave: song.lead, from: note(pitch), time: span * 3, gain: song.lead === 'sine' ? 0.1 : song.lead === 'triangle' ? 0.085 : 0.032, at, attack: 0.008 }, pump);
     }
   }
 }

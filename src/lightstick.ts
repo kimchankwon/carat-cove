@@ -1,19 +1,21 @@
 import * as THREE from 'three';
-import type { Biome } from './propsNeon';
 import { forms, Sculpt } from './sculpt';
 import { ActorMaterial } from './shading';
 
+type Version = 'garden' | 'night' | 'stage';
+const versionOf = (stage: number): Version => (stage <= 6 ? 'garden' : stage <= 12 ? 'night' : 'stage');
+
 interface Finish { handle: number; handleTop: number; collar: number; plate: number; stone: number; stoneTop: number }
 
-const FINISHES: Record<Biome, Finish> = {
+const FINISHES: Record<Version, Finish> = {
   garden: { handle: 0xe8e2ee, handleTop: 0xffffff, collar: 0xffffff, plate: 0x92a8d1, stone: 0xf08c9c, stoneTop: 0xffd8d8 },
   night: { handle: 0xb4c2e4, handleTop: 0xeef2ff, collar: 0xd8e0f4, plate: 0xf7cac9, stone: 0x7f9ce0, stoneTop: 0xdce6ff },
   stage: { handle: 0x181b2e, handleTop: 0x3a4060, collar: 0x23273f, plate: 0x4a5072, stone: 0xf2b4bc, stoneTop: 0xffffff },
 };
 
-const cache = new Map<Biome, { handle: THREE.BufferGeometry; lamp: THREE.BufferGeometry }>();
+const cache = new Map<Version, { handle: THREE.BufferGeometry; lamp: THREE.BufferGeometry }>();
 
-function parts(biome: Biome) {
+function parts(biome: Version) {
   const known = cache.get(biome);
   if (known) return known;
   const look = FINISHES[biome];
@@ -45,8 +47,8 @@ export class LightStick {
   private handleMaterial = new ActorMaterial();
   private lamp: THREE.Mesh;
 
-  constructor(readonly x: number, readonly z: number, biome: Biome) {
-    const { handle, lamp } = parts(biome);
+  constructor(readonly x: number, readonly z: number, stage: number) {
+    const { handle, lamp } = parts(versionOf(stage));
     this.lamp = new THREE.Mesh(lamp, this.lampMaterial);
     this.root.add(new THREE.Mesh(handle, this.handleMaterial), this.lamp);
     this.root.position.set(x, 0, z);

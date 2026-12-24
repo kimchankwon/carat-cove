@@ -34,7 +34,7 @@ const hero = (id: string, name: string, member: string, unit: Unit, color: numbe
 });
 
 export const HEROES: Hero[] = [
-  hero('choitcherry', 'CHOITCHERRY', 'S.Coups', 'Hip-Hop', 0xff4d6d, 0xffc2cc, 125, 1, 1.05, ['Cherry Drop', 'Leap to your aim and land hard. Six cherries pop around you.', 5.5], ['Hundred Hops', 'Hop onto seven foes in a row, slamming each landing.']),
+  hero('choitcherry', 'CHOITCHERRY', 'S.Coups', 'Hip-Hop', 0xff4d6d, 0xffc2cc, 125, 1, 1.05, ['Cherry Drop', 'Leap where you aim and land hard. Six cherries pop around you.', 5.5], ['Hundred Hops', 'Hop onto seven foes in a row, slamming each landing.']),
   hero('jjongtoram', 'JJONGTORAM', 'Jeonghan', 'Vocal', 0xff8fc0, 0xffe08a, 95, 1.05, 1, ['Double or Nothing', 'Throw three acorns. Each rolls for one to four times the damage.', 4.5], ['House Always Wins', 'Forty acorns rain on the room and every one can hit big.']),
   hero('shuasumi', 'SHUASUMI', 'Joshua', 'Vocal', 0x7fd8ff, 0xffd9b0, 105, 1, 0.98, ['Clean Rinse', 'A rolling wave shoves foes back and heals you a little.', 6], ['Third Bath Today', 'A warm spring that heals you and scalds everything in it.']),
   hero('ocl', 'O.C.L', 'Jun', 'Performance', 0xb9a8ff, 0xff9fc4, 95, 1.08, 1, ['Open, Close, Lock', 'Blink through three foes and hold them in place.', 5.5], ['All Three Keys', 'Freeze the whole room, then crack it open.']),
@@ -107,7 +107,7 @@ export const CARDS: Card[] = [
   { id: 'thunder', name: 'Clap', text: 'Every eighth hit drops a lightning bolt.', element: 'spark', rarity: 2, max: 2, apply: (s) => { s.thunder += 1; }, upgrade: (n) => `Your eighth-hit bolts deal ${harder(n)}.` },
   { id: 'coldopen', name: 'Don\'t Wanna Cry', text: 'Hits have a 25% chance to chill, slowing foes.', element: 'frost', rarity: 0, max: 3, apply: (s) => { s.chill += 0.25; }, upgrade: (n) => `This card's chill chance rises to ${raised(25, n)}.` },
   { id: 'blackice', name: 'Snap Shoot', text: 'Move 9% faster.', element: 'frost', rarity: 0, max: 3, apply: (s) => { s.speed += 0.09; }, upgrade: (n) => `Move speed bonus rises to ${raised(9, n)}.` },
-  { id: 'icebreaker', name: 'Fear', text: '+30% damage to chilled foes. Adds a little chill.', element: 'frost', rarity: 1, max: 3, apply: (s) => { s.brittle += 0.3; s.chill += 0.08; }, upgrade: (n) => `Bonus damage to chilled foes rises to ${raised(30, n)}. Adds a little more chill.` },
+  { id: 'icebreaker', name: 'Fear', text: '+30% damage to chilled foes. Hits get an 8% chance to chill.', element: 'frost', rarity: 1, max: 3, apply: (s) => { s.brittle += 0.3; s.chill += 0.08; }, upgrade: (n) => `Bonus damage to chilled foes rises to ${raised(30, n)}. Hits get another 8% chance to chill.` },
   { id: 'nova', name: 'Rocket', text: 'Every dash ends in a ring of frost.', element: 'frost', rarity: 1, max: 3, apply: (s) => { s.dashNova += 1; }, upgrade: (n) => `Your frost rings deal ${harder(n)}.` },
   { id: 'globe', name: 'Shining Diamond', text: 'Block one hit. Refills after 11 seconds.', element: 'frost', rarity: 2, max: 2, apply: (s) => { s.shield += 1; }, upgrade: (n) => `Block ${n + 1} hits, up from ${n}. One refills every 11 seconds.` },
   { id: 'sap', name: 'Healing', text: '+22 maximum health, and heal that much.', element: 'bloom', rarity: 0, max: 5, apply: (s) => { s.maxHp += 22; }, upgrade: (n) => `+22 more maximum health, ${22 * (n + 1)} in total. Heals 22 too.` },
@@ -126,7 +126,7 @@ export const CARDS: Card[] = [
   { id: 'extrastep', name: 'Run to You', text: '+1 dash.', element: null, rarity: 1, max: 2, apply: (s) => { s.dashes += 1; }, upgrade: (n) => `Hold ${n + 3} dashes, up from ${n + 2}.` },
   { id: 'giant', name: 'God of Music', text: '+25% damage to bosses and elites.', element: null, rarity: 1, max: 2, apply: (s) => { s.bossDamage += 0.25; }, upgrade: (n) => `Bonus damage to bosses and elites rises to ${raised(25, n)}.` },
   { id: 'risky', name: 'Hot', text: '+35% damage, but 20 less maximum health.', element: null, rarity: 1, max: 2, apply: (s) => { s.damage += 0.35; s.maxHp -= 20; }, upgrade: (n) => `This card's damage bonus rises to ${raised(35, n)}. Costs 20 more maximum health.` },
-  { id: 'harmony', name: 'Together', text: 'Every attack is doubled by a softer copy.', element: null, rarity: 2, max: 2, apply: (s) => { s.echo += 1; }, upgrade: (n) => `The softer copy of each attack deals ${harder(n)}.` },
+  { id: 'harmony', name: 'Together', text: 'Every attack repeats as a weaker echo.', element: null, rarity: 2, max: 2, apply: (s) => { s.echo += 1; }, upgrade: (n) => `The echo of each attack deals ${harder(n)}.` },
   { id: 'encore', name: 'To You', text: 'Come back once with half your health.', element: null, rarity: 2, max: 1, apply: (s) => { s.revive += 1; } },
 ];
 
@@ -146,4 +146,3 @@ export const REWARDS: Record<RewardId, { name: string; color: number }> = {
 
 export const LAST_STAGE = 17;
 export const BOSS_STAGES: Record<number, MonsterId> = { 6: 'warden', 12: 'metronome', 17: 'hollow' };
-export const biomeOf = (stage: number) => (stage <= 6 ? 'garden' : stage <= 12 ? 'night' : 'stage') as 'garden' | 'night' | 'stage';

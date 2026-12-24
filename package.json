@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "sprites": "python3 tools/clean_sprites.py",
+    "sprites": "node tools/render_sprites.mjs",
     "playtest": "node tools/playtest.mjs",
     "capture": "tsc --noEmit && node tools/capture.mjs"
   },

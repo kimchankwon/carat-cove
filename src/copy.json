@@ -1,6 +1,6 @@
 {
-  "tagline": "Seventeen stages. Thirteen MINITEEN. One missing light.",
-  "intro": "The Hush crept into Caratland and turned its own props against it. Clouds sulk, tapes chew themselves up and the light sticks went dark. Pick a plush, get loud and light them again.",
+  "tagline": "Seventeen releases. Thirteen MINITEEN. One light stick that won't come on.",
+  "intro": "The Hush crept into Caratland and turned its own props against it. Clouds sulk, tapes chew themselves up and the light sticks have gone dark. Pick a plush, get loud and light them again.",
   "monsters": {
     "hushling": {
       "name": "Sulky Cloud",
@@ -16,7 +16,7 @@
     },
     "feedback": {
       "name": "Runaway Cone",
-      "title": "Quit traffic for contact sport"
+      "title": "Quit traffic for contact sports"
     },
     "moth": {
       "name": "Cranky Sun",
@@ -61,8 +61,8 @@
     "A loose stitch slowed you down. Patch up and try again.",
     "The Hush won this round, not the whole show.",
     "Torn seams heal fast after a short bench nap.",
-    "Brush off your stuffing. Caratland still needs that beat.",
-    "Quiet swung hard that time. Come back louder next run.",
+    "Tuck your stuffing back in. Caratland still needs that beat.",
+    "The Hush hit hard that time. Come back louder next run.",
     "Bad timing happens. Even steady drummers drop a stick sometimes.",
     "Rest your plush paws. The stage doors stay unlocked for you.",
     "Your light only dimmed. Shake it twice and head back in."
@@ -91,7 +91,7 @@
     "Take a look around. Everything here still hums a little.",
     "Got shiny crystals burning a hole in your plush pocket?",
     "I sweep up whatever the Hush drops, then sell it back.",
-    "Pick wisely. The next room sounds taller than this one."
+    "Pick wisely. The next room sounds a lot louder than this one."
   ],
   "tips": [
     "Dash right through incoming attacks to stay safe and slip behind heavy enemies.",
@@ -103,11 +103,44 @@
     "Holding two matching cards puts you one pick away from unlocking a resonance.",
     "Once you unlock one resonance, start building a second element with leftover card picks.",
     "Enemies drop crystals on defeat. Spend crystals at the shop between rooms for upgrades.",
-    "Keep some crystals in your pocket so you never walk past a needed shop card.",
+    "Keep some crystals in your pocket so you never miss a card you need.",
     "Every hit you land fills your ultimate gauge. Keep attacking to charge it faster.",
     "Wait until your ultimate gauge is full, then use it to clear crowded rooms.",
     "Stand by a glowing light stick to switch it on. Inside its ring you deal 25% more damage and charge your ultimate twice as fast.",
     "The crowd is your ultimate gauge. When every light stick in the seats is lit, it is ready.",
     "A spent light stick needs a rest before it glows again. Save it for a boss that is about to charge."
-  ]
+  ],
+  "captions": {
+    "spree": [
+      "Four at once?!",
+      "Somebody give them an award",
+      "That was not in the script",
+      "The editor had to rewind that"
+    ],
+    "dodge": [
+      "Did you see that dodge?",
+      "Not today",
+      "(did not rehearse that)",
+      "Clean. Very clean."
+    ],
+    "low": [
+      "The producers are worried",
+      "*nervous laughter*",
+      "This is fine. (It is not fine)",
+      "Someone find a snack!"
+    ],
+    "elite": [
+      "A special guest?",
+      "This one asked for more screen time",
+      "Nobody invited this one"
+    ],
+    "light": [
+      "Light stick: on",
+      "The crowd noticed",
+      "+25% louder"
+    ],
+    "cleared": [
+      "Cut! That's a wrap"
+    ]
+  }
 }

@@ -4,8 +4,11 @@ import { GhostMaterial, PlushMaterial } from './shading';
 export const POSES = ['idle', 'walk1', 'walk2', 'jump', 'happy', 'sad'] as const;
 export type Pose = (typeof POSES)[number];
 
-const CELL = 256;
-const GRID = 56;
+const CELL = 512;
+const GRID = 72;
+const STEP = 2;
+const FINE = CELL / STEP;
+const ROUNDING = 14;
 export const PLUSH_HEIGHT = 2.1;
 
 export interface PlushArt {
@@ -47,18 +50,29 @@ function distanceToEdge(solid: Uint8Array, size: number) {
 
 function inflate(data: Uint8ClampedArray, stride: number, offsetX: number, offsetY: number) {
   const size = GRID + 1;
+  const mask = new Uint8Array(FINE * FINE);
+  for (let y = 0; y < FINE; y++)
+    for (let x = 0; x < FINE; x++) mask[y * FINE + x] = data[((y * STEP + offsetY) * stride + x * STEP + offsetX) * 4 + 3] > 127 ? 1 : 0;
+  const fine = distanceToEdge(mask, FINE);
+  const field = new Float32Array(size * size);
   const solid = new Uint8Array(size * size);
   for (let gy = 0; gy < size; gy++)
     for (let gx = 0; gx < size; gx++) {
-      const px = Math.min(CELL - 1, Math.round((gx / GRID) * CELL)) + offsetX;
-      const py = Math.min(CELL - 1, Math.round((gy / GRID) * CELL)) + offsetY;
-      solid[gy * size + gx] = data[(py * stride + px) * 4 + 3] > 127 ? 1 : 0;
+      const px = Math.min(FINE - 2, (gx / GRID) * FINE);
+      const py = Math.min(FINE - 2, (gy / GRID) * FINE);
+      const x = Math.floor(px);
+      const y = Math.floor(py);
+      const at = y * FINE + x;
+      const top = fine[at] + (fine[at + 1] - fine[at]) * (px - x);
+      const bottom = fine[at + FINE] + (fine[at + FINE + 1] - fine[at + FINE]) * (px - x);
+      const i = gy * size + gx;
+      field[i] = ((top + (bottom - top) * (py - y)) / FINE) * GRID;
+      solid[i] = field[i] > 0 ? 1 : 0;
     }
-  const field = distanceToEdge(solid, size);
   let depth: Float32Array = new Float32Array(field.length);
   for (let i = 0; i < field.length; i++) {
-    const t = Math.min(field[i], 13) / 13;
-    depth[i] = Math.sqrt(1 - (1 - t) ** 2) * 0.16;
+    const t = Math.min(field[i], ROUNDING) / ROUNDING;
+    depth[i] = Math.sin((t * Math.PI) / 2) * 0.16;
   }
   for (let pass = 0; pass < 3; pass++) {
     const next = new Float32Array(depth.length);
@@ -69,6 +83,16 @@ function inflate(data: Uint8ClampedArray, stride: number, offsetX: number, offse
       }
     depth = next;
   }
+  const near = new Uint8Array(size * size);
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) {
+      for (let dy = -1; dy <= 2 && !near[y * size + x]; dy++)
+        for (let dx = -1; dx <= 2; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < size && ny < size && solid[ny * size + nx]) near[y * size + x] = 1;
+        }
+    }
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -88,7 +112,7 @@ function inflate(data: Uint8ClampedArray, stride: number, offsetX: number, offse
     for (let gy = 0; gy < GRID; gy++)
       for (let gx = 0; gx < GRID; gx++) {
         const a = gy * size + gx;
-        if (!(solid[a] || solid[a + 1] || solid[a + size] || solid[a + size + 1])) continue;
+        if (!near[a]) continue;
         const v = start + a;
         if (side === 1) indices.push(v, v + size, v + 1, v + 1, v + size, v + size + 1);
         else indices.push(v, v + 1, v + size, v + 1, v + size + 1, v + size);
@@ -124,7 +148,7 @@ async function build(id: string): Promise<PlushArt> {
   const texture = new THREE.Texture(image);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   return { image, texture, geometries };
 }

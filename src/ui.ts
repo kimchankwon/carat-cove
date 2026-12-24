@@ -1,4 +1,5 @@
 import copy from './copy.json';
+import { cloudLettering } from './lettering';
 import { eraOf } from './eras';
 import { setOutlineColor } from './outline';
 import { DIFFICULTIES, DIFFICULTY_IDS, recordKey } from './rules';
@@ -48,6 +49,7 @@ export class Ui {
   onQuit: () => void = () => undefined;
   onRetry: () => void = () => undefined;
   selected = 0;
+  private stageNumber = 1;
   screen: 'title' | 'select' | 'run' = 'title';
 
   constructor(private save: Save, private audio: Audio, private stage: Stage) {
@@ -86,9 +88,17 @@ export class Ui {
     } else if (this.screen === 'title' && event.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) this.root.querySelector<HTMLButtonElement>('.main')?.click();
   }
 
+  private logo(node: HTMLElement) {
+    const heading = node.querySelector('.logo h1');
+    if (!heading || heading.childElementCount) return;
+    const size = Math.min(150, window.innerWidth * (window.innerWidth < 760 ? 0.21 : 0.12), window.innerHeight * (window.innerWidth < 760 ? 0.2 : 0.18));
+    for (const word of ['Carat', 'Land']) { const art = cloudLettering(word, size); art.style.margin = `${-size * 0.16}px ${-size * 0.2}px`; heading.append(art); }
+  }
+
   loading() {
     this.root.innerHTML = '';
-    const node = this.make(`<div class="layer title"><div class="logo"><h1>${[...'Hushfall'].map((letter, i) => `<span style="animation-delay:${i * 0.05}s,${i * 0.16}s">${letter}</span>`).join('')}</h1><p>${copy.tagline}</p></div><div class="load"><i></i></div></div>`);
+    const node = this.make(`<div class="layer title"><div class="logo"><b>MINITEEN in</b><h1></h1></div><div class="load"><i></i></div></div>`);
+    void document.fonts.load('80px Jua', 'Carat Land').then(() => this.logo(node));
     const bar = node.querySelector<HTMLElement>('.load i')!;
     return (progress: number) => { bar.style.transform = `scaleX(${progress})`; };
   }
@@ -99,7 +109,8 @@ export class Ui {
     this.hud = null;
     this.touch.hidden = true;
     this.root.innerHTML = '';
-    const node = this.make(`<div class="layer title"><div class="logo"><h1>${[...'Hushfall'].map((letter, i) => `<span style="animation-delay:${i * 0.05}s,${i * 0.16}s">${letter}</span>`).join('')}</h1><p>${copy.tagline}</p></div><nav><button class="btn main" data-go>Play</button><button class="btn quiet" data-set>Settings</button></nav></div>`);
+    const node = this.make(`<div class="layer title"><div class="logo"><b>MINITEEN in</b><h1></h1></div><nav><p>${copy.tagline}</p><button class="btn main" data-go>Play</button><button class="btn quiet" data-set>Settings</button></nav></div>`);
+    this.logo(node);
     node.querySelector('[data-go]')!.addEventListener('click', () => { this.audio.ui('pick'); this.select(); });
     node.querySelector('[data-set]')!.addEventListener('click', () => this.settings());
     this.onScreen('title');
@@ -180,6 +191,7 @@ export class Ui {
       <div class="vital"><div class="face"><canvas width="140" height="140"></canvas></div><div class="hp"><div class="bar"><i class="lag"></i><i class="now"></i><span class="num"></span></div>
         <div class="purse"><span>${ICON.gem}<b data-r="crystals">0</b></span><span class="res">${(Object.keys(ELEMENTS) as ElementId[]).map((id) => `<i data-el="${id}" style="--c:${hex(ELEMENTS[id].color)}"></i>`).join('')}</span></div></div></div>
       <div class="route">${Array.from({ length: LAST_STAGE }, (_, i) => `<i class="${BOSS_STAGES[i + 1] ? 'boss' : ''}"></i>`).join('')}</div>
+      <div class="rec"><i></i>REC <span>00:00</span></div>
       <button class="pause-btn" aria-label="Pause">${ICON.pause}</button>
       <div class="moves"><div><div class="slot" data-r="dash"><i class="fill"></i>${ICON.dash}<span class="pips"></span></div><kbd>Space</kbd></div><div><div class="slot big" data-r="ultimate"><i class="fill"></i>${ICON.gem}</div><kbd>R</kbd></div><div><div class="slot" data-r="skill"><i class="fill"></i>${ICON.star}</div><kbd>E</kbd></div></div>
       <div class="cheered" hidden>+25% damage, double charge</div>
@@ -188,7 +200,7 @@ export class Ui {
     this.refs = {
       lag: hud.querySelector('.hp .lag')!, now: hud.querySelector('.hp .now')!, num: hud.querySelector('.hp .num')!, bar: hud.querySelector('.hp .bar')!,
       crystals: hud.querySelector('[data-r=crystals]')!, dash: hud.querySelector('[data-r=dash]')!, skill: hud.querySelector('[data-r=skill]')!, ultimate: hud.querySelector('[data-r=ultimate]')!,
-      pips: hud.querySelector('.pips')!, cheered: hud.querySelector('.cheered')!, boss: hud.querySelector('.bossbar')!, bossNow: hud.querySelector('.bossbar .now')!, bossLag: hud.querySelector('.bossbar .lag')!, bossName: hud.querySelector('.bossbar h3')!, face: hud.querySelector('.face canvas')!,
+      pips: hud.querySelector('.pips')!, cheered: hud.querySelector('.cheered')!, boss: hud.querySelector('.bossbar')!, bossNow: hud.querySelector('.bossbar .now')!, bossLag: hud.querySelector('.bossbar .lag')!, bossName: hud.querySelector('.bossbar h3')!, face: hud.querySelector('.face canvas')!, clock: hud.querySelector('.rec span')!,
     };
     hud.querySelector('.pause-btn')!.addEventListener('click', () => this.pause(game));
     this.face(game, 'idle');
@@ -216,6 +228,8 @@ export class Ui {
       refs.bar.classList.toggle('low', ratio < 0.3);
     });
     this.set('mood', ratio < 0.3 ? 'sad' : 'idle', () => this.face(game, ratio < 0.3 ? 'sad' : 'idle'));
+    const seconds = Math.floor(game.runLog.seconds);
+    this.set('clock', seconds, () => { refs.clock.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`; });
     this.set('crystals', game.crystals, () => { refs.crystals.textContent = String(game.crystals); });
     this.set('res', [...game.resonances].join(), () => this.hud!.querySelectorAll<HTMLElement>('[data-el]').forEach((node) => node.classList.toggle('on', game.resonances.has(node.dataset.el as ElementId))));
     const fill = (key: 'dash' | 'skill' | 'ultimate', amount: number) => {
@@ -257,13 +271,39 @@ export class Ui {
     node.addEventListener('animationend', () => node.remove());
   }
 
+  tape(song: string) {
+    if (!this.hud) return;
+    this.hud.querySelector('.tape')?.remove();
+    const node = this.make(`<div class="tape"><b>Side B</b>${song}</div>`, this.hud);
+    node.addEventListener('animationend', () => node.remove());
+  }
+
+  caption(text: string, big: boolean) {
+    if (!this.hud) return;
+    const kind = big ? 'song' : 'aside';
+    this.hud.querySelectorAll(`.caption.${kind}`).forEach((node) => node.remove());
+    const node = this.make(`<div class="caption ${kind}"><span>${text}</span></div>`, this.hud);
+    if (big) node.append(this.make(`<small>${eraOf(this.stageNumber).cue}</small>`, node));
+    else node.style.setProperty('--tilt', `${(Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 3)}deg`);
+    this.audio.pop();
+    node.addEventListener('animationend', (event) => { if (event.target === node) node.remove(); });
+  }
+
+  private episode(album: string, song: string, stage: number, line: string, long: boolean) {
+    this.hud?.querySelector('.episode')?.remove();
+    if (!this.hud) return;
+    const boss = BOSS_STAGES[stage] ? ' finale' : '';
+    const node = this.make(`<div class="episode${long ? ' long' : ''}${boss}"><i class="reel"></i><div class="label"><b>EP.${String(stage).padStart(2, '0')}</b><h2>${song}</h2><span>${album}</span></div><i class="reel"></i><p>${line}</p></div>`, this.hud);
+    node.addEventListener('animationend', (event) => { if (event.target === node) node.remove(); });
+  }
+
   stageStart(game: Game) {
     this.hud?.querySelectorAll('.route i').forEach((node, i) => { node.classList.toggle('done', i + 1 < game.stageNumber); node.classList.toggle('here', i + 1 === game.stageNumber); });
-    const { album, line } = eraOf(game.stageNumber);
+    const { album, song, line } = eraOf(game.stageNumber);
     const { stageNumber } = game;
-    if (stageNumber === 1) this.shout(album, game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills', true);
-    else if (stageNumber === 2) this.shout(album, 'Stand by the light stick to switch it on. You hit harder inside its ring.', true);
-    else if (!BOSS_STAGES[stageNumber]) this.shout(album, game.reward === 'shop' ? 'Take a breath' : line);
+    this.stageNumber = stageNumber;
+    const teach = stageNumber === 1 ? (game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills') : stageNumber === 2 ? 'Stand by the light stick to switch it on. You hit harder inside its ring.' : '';
+    this.episode(album, song, stageNumber, teach || (game.reward === 'shop' ? 'Take a breath' : line), !!teach);
   }
 
   bossIntro(id: MonsterId) { this.shout('', copy.monsters[id].title); }

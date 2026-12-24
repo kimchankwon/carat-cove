@@ -1,86 +1,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { obstacleArt, sceneryArt } from './art';
 import { REWARDS, type RewardId } from './data';
 import { clamp, damp, pick, rand, rgb, TAU } from './math';
-import type { Biome } from './propsNeon';
-import { ActorMaterial, lightingChunk, RIPPLE_COUNT, shared } from './shading';
+import { floorFragment } from './floors';
+import { FAIR_COUNT, fairground, obstacle, warmStage } from './props';
+import { ActorMaterial, lightingChunk, shared } from './shading';
 import { forms, Sculpt } from './sculpt';
+import { paintSky } from './sky';
 import type { Fx } from './fx';
 import { Shape } from './fx';
-import { eraOf } from './eras';
+import { eraOf, type Era } from './eras';
 import { cloudBank, landmark } from './landmarks';
 import { LightStick } from './lightstick';
 
-interface Look { base: number; line: number; edge: number; ground: number; fog: number; sky: number; shade: number; lit: number; rim: number; crowd: number[]; motes: number[]; style: number }
-
-export const LOOKS: Record<Biome, Look> = {
-  garden: { base: 0xe2a4ae, line: 0xfde8e4, edge: 0xf7cac9, ground: 0x8399cc, fog: 0x9fb2de, sky: 0xffd9e4, shade: 0x8087bf, lit: 0xfffaf4, rim: 0xffe0ee, crowd: [0xf7b4bc, 0x92a8f0, 0xffe4e4], motes: [0xf7cac9, 0xffffff, 0xb8c8ec], style: 0 },
-  night: { base: 0x3a549c, line: 0x9fc6ff, edge: 0x8fe0ff, ground: 0x364a88, fog: 0x3f5598, sky: 0x6f8fe0, shade: 0x5a62b0, lit: 0xe6eeff, rim: 0xa0d0ff, crowd: [0xf7b4bc, 0x9ab4ff, 0xe4ecff], motes: [0x9fe8ff, 0xd8f0ff], style: 1 },
-  stage: { base: 0x5c4f98, line: 0xff9fd0, edge: 0xffb8e0, ground: 0x20264e, fog: 0x2b3364, sky: 0x6a4fb0, shade: 0x6a5aa8, lit: 0xfff0fa, rim: 0xffd0f0, crowd: [0xffb0bc, 0x9ab4ff, 0xffffff], motes: [0xffd0f0, 0xd0d8ff], style: 2 },
-};
-
-const floorFragment = `
-${lightingChunk}
-uniform vec3 uBase; uniform vec3 uLine; uniform vec3 uEdge; uniform vec3 uGround; uniform vec2 uHalf; uniform float uStyle;
-uniform vec4 uRipple[${RIPPLE_COUNT}]; uniform vec3 uRippleCol[${RIPPLE_COUNT}];
-varying vec3 vWorld; varying float vDepth;
-float roundBox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-void main(){
-  vec2 p = vWorld.xz;
-  float edge = roundBox(p, uHalf, 3.0);
-  vec3 color; float tileEdge = 0.0;
-  if (edge < 0.0) {
-    if (uStyle < 0.5) {
-      vec2 g = p / 2.0; vec2 cell = floor(g); vec2 f = fract(g) - 0.5;
-      float diamond = abs(f.x) + abs(f.y);
-      float shade = hash21(cell);
-      color = uBase * (0.93 + shade * 0.1);
-      color = mix(color, uLine, smoothstep(0.03, 0.0, abs(diamond - 0.5)) * 0.65);
-      tileEdge = smoothstep(0.05, 0.0, abs(diamond - 0.5));
-      float flower = length(f) - 0.15 - 0.05 * cos(atan(f.y, f.x) * 5.0);
-      if (shade > 0.72) color = mix(color, uLine, smoothstep(0.02, 0.0, flower) * 0.7);
-      color *= 0.95 + 0.07 * noise2(p * 1.3);
-    } else if (uStyle < 1.5) {
-      float w1 = noise2(p * 0.55 + uTime * 0.13); float w2 = noise2(p * 0.9 - uTime * 0.17 + 7.0);
-      float caustic = pow(1.0 - abs(w1 - w2), 14.0);
-      color = mix(uBase * 0.82, uBase * 1.12, w1) + uLine * caustic * 0.2;
-      vec2 h = p * vec2(0.5, 0.577); vec2 a = mod(h, vec2(1.0, 1.732)) - vec2(0.5, 0.866);
-      vec2 b = mod(h - vec2(0.5, 0.866), vec2(1.0, 1.732)) - vec2(0.5, 0.866);
-      vec2 hex = dot(a, a) < dot(b, b) ? a : b; hex = abs(hex);
-      float rim = max(hex.x, dot(hex, vec2(0.5, 0.866)));
-      tileEdge = smoothstep(0.46, 0.5, rim);
-      color += uLine * tileEdge * 0.24;
-    } else {
-      vec2 g = p / 1.5; vec2 cell = floor(g); vec2 f = abs(fract(g) - 0.5);
-      float seam = smoothstep(0.46, 0.49, max(f.x, f.y));
-      tileEdge = seam;
-      float wave = sin(length(cell) * 0.9 - uTime * 3.2) * 0.5 + 0.5;
-      float flick = step(0.8, hash21(cell + floor(uTime * 1.6)));
-      vec3 led = mix(uLine, vec3(0.5, 0.62, 1.0), hash21(cell * 1.7));
-      color = uBase * (0.85 + 0.12 * hash21(cell)) + led * (wave * 0.1 + flick * 0.16) * (0.5 + uBeat);
-      color = mix(color, uBase * 0.55, seam);
-    }
-    color += uEdge * smoothstep(-0.32, 0.0, edge) * (0.28 + 0.25 * uBeat);
-    color *= 0.86 + 0.14 * smoothstep(0.0, -2.4, edge);
-  } else {
-    color = uGround * (0.82 + 0.26 * noise2(p * 0.8)) * mix(1.0, 0.7, smoothstep(0.0, 9.0, edge));
-    color += uEdge * smoothstep(0.22, 0.0, edge) * 0.55;
-  }
-  color += (color * 0.5 + 0.14) * pointLights(vec3(vWorld.x, 0.4, vWorld.z));
-  for (int i = 0; i < ${RIPPLE_COUNT}; i++) {
-    float age = uRipple[i].z; if (age <= 0.0) continue;
-    float d = distance(p, uRipple[i].xy); float front = age * 13.0;
-    float band = smoothstep(1.7, 0.0, abs(d - front)) * exp(-age * 2.8) * uRipple[i].w;
-    color += uRippleCol[i] * band * (0.35 + 0.75 * tileEdge);
-  }
-  gl_FragColor = vec4(applyFog(color, vDepth), 1.0);
-}`;
-
 const crowdVertex = `
 attribute vec4 aSeat; attribute vec3 aHue; attribute float aPart;
-uniform float uTime; uniform float uBeat; uniform float uCheer; varying vec3 vHue; varying float vPart; varying float vDepth; varying float vLit; varying float vHeight;
+uniform float uTime; uniform float uBeat; uniform float uCheer; varying vec3 vHue; varying float vPart; varying float vDepth; varying float vLit; varying float vHeight; varying float vAcross;
 void main(){
+  vAcross = aSeat.x;
   vLit = smoothstep(0.0, 0.04, uCheer - fract(aSeat.w * 1.61));
   float wave = uTime * (uCheer > 0.99 ? 5.2 : 2.6);
   float lean = sin(wave + aSeat.x * 0.35) * mix(0.1, 0.42, vLit);
@@ -93,9 +30,10 @@ void main(){
 const crowdFragment = `
 ${lightingChunk}
 uniform float uCheer; uniform vec3 uCheerColor;
-varying vec3 vHue; varying float vPart; varying float vDepth; varying float vLit; varying float vHeight;
+varying vec3 vHue; varying float vPart; varying float vDepth; varying float vLit; varying float vHeight; varying float vAcross;
 void main(){
-  vec3 stone = mix(vHue, uCheerColor, uCheer > 0.99 ? 0.45 : 0.0);
+  vec3 wave = mix(vec3(1.0, 0.72, 0.74), vec3(0.55, 0.68, 1.0), smoothstep(-0.35, 0.35, sin(vAcross * 0.24 - uTime * 3.4)));
+  vec3 stone = mix(vHue, mix(wave, uCheerColor, 0.12), uCheer > 0.99 ? 0.9 : 0.0);
   vec3 lamp = mix(uFog * 1.12 + 0.05, mix(stone, vec3(1.0), smoothstep(0.78, 1.02, vHeight) * 0.5) * (0.95 + uBeat * 0.35), vLit);
   vec3 c = mix(mix(uFog * 0.8, vec3(0.86, 0.88, 1.0), 0.12 + vLit * 0.3 + vHeight * 0.25), lamp, vPart);
   gl_FragColor = vec4(mix(c, uFog, smoothstep(uFogRange.x + 6.0, uFogRange.y + 16.0, vDepth)), 1.0);
@@ -105,18 +43,12 @@ export interface Rock { x: number; z: number; r: number }
 
 export interface Portal { x: number; z: number; reward: RewardId; root: THREE.Group; age: number }
 
-type Biome3 = Record<Biome, THREE.BufferGeometry[]>;
-const modelCache: { obstacles: Partial<Biome3>; scenery: Partial<Biome3> } = { obstacles: {}, scenery: {} };
-
-export function warmBiome(biome: Biome) {
-  modelCache.obstacles[biome] ??= obstacleArt[biome].map((make) => make());
-  modelCache.scenery[biome] ??= sceneryArt[biome].map((make) => make());
-}
-
 export class World {
   halfX = 13;
   halfZ = 9;
-  biome: Biome = 'garden';
+  era: Era = eraOf(1);
+  stage = 1;
+  private sky: THREE.CanvasTexture | null = null;
   rocks: Rock[] = [];
   portals: Portal[] = [];
   sticks: LightStick[] = [];
@@ -134,7 +66,7 @@ export class World {
   constructor(private scene: THREE.Scene, private fx: Fx) {
     const plane = new THREE.PlaneGeometry(150, 150).rotateX(-Math.PI / 2);
     this.floor = new THREE.Mesh(plane, new THREE.ShaderMaterial({
-      uniforms: { ...shared, uBase: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3() }, uEdge: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uHalf: { value: new THREE.Vector2(13, 9) }, uStyle: { value: 0 } },
+      uniforms: { ...shared, uBase: { value: new THREE.Vector3() }, uTile: { value: new THREE.Vector3() }, uAccent: { value: new THREE.Vector3() }, uEdge: { value: new THREE.Vector3() }, uSky: { value: new THREE.Vector3() }, uCloud: { value: new THREE.Vector3() }, uBlush: { value: new THREE.Vector3() }, uHalf: { value: new THREE.Vector2(13, 9) }, uMotif: { value: 0 } },
       vertexShader: `varying vec3 vWorld; varying float vDepth; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vec4 v = viewMatrix * w; vDepth = -v.z; gl_Position = projectionMatrix * v; }`,
       fragmentShader: floorFragment,
     }));
@@ -165,25 +97,24 @@ export class World {
     this.shadowMesh.setMatrixAt(this.shadowCount++, this.dummy.matrix);
   }
 
-  setLook(biome: Biome, stage: number) {
-    this.biome = biome;
-    const look = LOOKS[biome];
-    const era = eraOf(stage);
+  private setLook(stage: number) {
+    this.stage = stage;
+    const era = (this.era = eraOf(stage));
     const uniforms = this.floor.material.uniforms;
-    uniforms.uBase.value.set(...rgb(era.base));
-    uniforms.uLine.value.set(...rgb(era.tile));
-    uniforms.uEdge.value.set(...rgb(era.edge));
-    uniforms.uGround.value.set(...rgb(look.ground));
-    uniforms.uStyle.value = look.style;
-    shared.uFog.value.set(...rgb(look.fog));
-    shared.uShade.value.set(...rgb(look.shade));
-    shared.uLit.value.set(...rgb(look.lit)).multiplyScalar(1.06);
-    shared.uRim.value.set(...rgb(look.rim));
-    this.scene.background = new THREE.Color(look.fog);
+    for (const [name, color] of [['uBase', era.base], ['uTile', era.tile], ['uAccent', era.accent], ['uEdge', era.edge], ['uSky', era.sky], ['uCloud', era.cloud], ['uBlush', era.blush]] as const) uniforms[name].value.set(...rgb(color));
+    uniforms.uMotif.value = stage - 1;
+    const [r, g, b] = rgb(era.haze);
+    const [sr, sg, sb] = rgb(era.sky);
+    shared.uFog.value.set(r, g, b);
+    shared.uShade.value.set(0.5 + sr * 0.14, 0.48 + sg * 0.14, 0.62 + sb * 0.16);
+    shared.uLit.value.set(1.03, 1.01, 1.02);
+    shared.uRim.value.set(...rgb(era.edge)).multiplyScalar(0.8);
+    this.sky = paintSky(era, this.sky);
+    this.scene.background = this.sky;
   }
 
-  build(biome: Biome, boss: boolean, stage = 1, lights = 0, open = false) {
-    this.setLook(biome, stage);
+  build(boss: boolean, stage = 1, lights = 0, open = false) {
+    this.setLook(stage);
     this.closePortals();
     this.sticks.forEach((stick) => stick.dispose());
     this.sticks = [];
@@ -202,9 +133,7 @@ export class World {
       copy.applyMatrix4(this.dummy.matrix);
       parts.push(copy);
     };
-    warmBiome(biome);
-    const obstacles = modelCache.obstacles[biome]!;
-    const scenery = modelCache.scenery[biome]!;
+    warmStage(stage);
     const wanted = open ? 0 : boss ? 0 : 2 + ((Math.random() * 4) | 0);
     for (let tries = 0; this.rocks.length < wanted && tries < 80; tries++) {
       const x = rand(-this.halfX + 3, this.halfX - 3);
@@ -212,29 +141,33 @@ export class World {
       const scale = rand(0.85, 1.2);
       if (Math.hypot(x, z - this.halfZ * 0.55) < 3.4 || this.rocks.some((rock) => Math.hypot(rock.x - x, rock.z - z) < 4.6)) continue;
       this.rocks.push({ x, z, r: scale });
-      place(pick(obstacles), x, z, scale, rand(0, TAU));
+      place(obstacle(stage), x, z, scale, rand(-0.4, 0.4));
     }
     for (let tries = 0; this.sticks.length < lights && tries < 200; tries++) {
       const side = lights > 1 ? (this.sticks.length ? 1 : -1) : pick([-1, 1]);
       const x = side * rand(3.6, this.halfX - 2.6);
       const z = rand(-this.halfZ + 4.8, this.halfZ - 3);
       if (this.rocks.some((rock) => Math.hypot(rock.x - x, rock.z - z) < rock.r + 2)) continue;
-      const stick = new LightStick(x, z, biome);
+      const stick = new LightStick(x, z, stage);
       this.sticks.push(stick);
       this.scene.add(stick.root);
       this.rocks.push({ x, z, r: 0.42 });
     }
-    for (const side of [-1, 1]) place(landmark(stage), side * this.halfX * 0.6, -this.halfZ - 2.3, 0.95, -side * 0.25);
-    const around = 26;
+    for (const side of [-1, 1]) {
+      place(landmark(stage), side * this.halfX * 0.58, -this.halfZ - 2.7, 1.05, -side * 0.2);
+      place(landmark(stage), side * (this.halfX + 3.4), 1.2, 0.95, -side * 0.45);
+    }
+    const around = 30;
+    let prop = (Math.random() * FAIR_COUNT) | 0;
     for (let i = 0; i < around; i++) {
       const angle = (i / around) * TAU + rand(-0.07, 0.07);
       const front = Math.sin(angle) > 0.25;
       const x = Math.cos(angle) * (this.halfX + rand(4, 7.5));
       const z = Math.sin(angle) * (this.halfZ + rand(4, 7));
       if (front && Math.abs(x) < this.halfX - 1) continue;
-      if (!front && Math.abs(Math.abs(x) - this.halfX * 0.6) < 3.6 && z < 0) continue;
-      if (i % 2) { place(cloudBank(), x, z, rand(0.9, 1.6), rand(-0.4, 0.4)); continue; }
-      place(pick(scenery), x, z, rand(0.85, 1.25), front ? rand(-0.4, 0.4) : rand(-0.5, 0.5));
+      if (Math.abs(Math.abs(x) - this.halfX * 0.58) < 3.4 && z < 0 || Math.abs(z - 1.2) < 3 && Math.abs(x) < this.halfX + 6.4) continue;
+      if (i % 3) { place(cloudBank(), x, z, rand(0.9, 1.6), rand(-0.4, 0.4)); continue; }
+      place(fairground(prop++ % FAIR_COUNT), x, z, rand(1, 1.25), rand(-0.4, 0.4));
     }
     this.set?.geometry.dispose();
     this.set?.removeFromParent();
@@ -242,7 +175,7 @@ export class World {
     this.set.frustumCulled = false;
     this.scene.add(this.set);
     parts.forEach((part) => part.dispose());
-    this.buildCrowd(LOOKS[biome].crowd, biome === 'stage' ? 1300 : 800);
+    this.buildCrowd(this.era.crowd, 900);
   }
 
   private buildCrowd(colors: number[], count: number) {
@@ -251,7 +184,7 @@ export class World {
       this.crowd.material.dispose();
       this.crowd.removeFromParent();
     }
-    const stem = new THREE.CylinderGeometry(0.06, 0.05, 0.56, 5, 1, true).translate(0, 0.28, 0).toNonIndexed();
+    const stem = new THREE.CylinderGeometry(0.1, 0.07, 0.3, 6, 1, true).translate(0, 0.4, 0).toNonIndexed();
     const cup = new THREE.CylinderGeometry(0.17, 0.06, 0.12, 6, 1, true).translate(0, 0.62, 0).toNonIndexed();
     const lamp = new THREE.IcosahedronGeometry(0.19, 0).translate(0, 0.82, 0);
     const model = mergeGeometries([stem, cup, lamp])!;
@@ -347,7 +280,15 @@ export class World {
     this.portals = [];
   }
 
+  private coverSky() {
+    if (!this.sky) return;
+    const ratio = window.innerWidth / window.innerHeight / (16 / 9);
+    this.sky.repeat.set(Math.min(1, ratio), Math.min(1, 1 / ratio));
+    this.sky.offset.set((1 - this.sky.repeat.x) / 2, 1 - this.sky.repeat.y);
+  }
+
   update(dt: number, time: number) {
+    this.coverSky();
     for (const portal of this.portals) {
       portal.age += dt;
       const grow = Math.min(1, portal.age * 2.6);
@@ -362,20 +303,11 @@ export class World {
     this.moteTimer -= dt;
     if (this.moteTimer <= 0) {
       this.moteTimer = 0.09;
-      const look = LOOKS[this.biome];
-      this.fx.burst({
-        x: rand(-this.halfX - 4, this.halfX + 4), y: this.biome === 'garden' ? rand(4, 7) : rand(0.2, 2), z: rand(-this.halfZ - 4, this.halfZ + 3), count: 1, color: pick(look.motes),
-        speed: 0.7, up: this.biome === 'garden' ? -0.8 : 0.5, size: this.biome === 'garden' ? 0.24 : 0.16, life: 5, drag: 0, shape: this.biome === 'garden' ? Shape.petal : this.biome === 'night' ? Shape.soft : Shape.star, alpha: 0.75,
-      });
+      const { motes, mote, falls } = this.era;
+      this.fx.burst({ x: rand(-this.halfX - 4, this.halfX + 4), y: falls ? rand(4, 7) : rand(0.2, 2), z: rand(-this.halfZ - 4, this.halfZ + 3), count: 1, color: pick(motes), speed: 0.7, up: falls ? -0.8 : 0.5, size: 0.24, life: 5, drag: 0, shape: Shape[mote], alpha: 0.8 });
     }
     this.shadowMesh.count = this.shadowCount;
     this.shadowMesh.instanceMatrix.needsUpdate = true;
     this.shadowCount = 0;
-    if (this.biome === 'stage') {
-      for (let i = 0; i < 2; i++) {
-        const angle = time * (0.5 + i * 0.16) + i * 3;
-        this.fx.holdLight(Math.cos(angle) * this.halfX * 0.7, 0.5, Math.sin(angle * 1.4) * this.halfZ * 0.7, 4.5, i ? 0x9fc0ff : 0xff9fd0, 0.32 + shared.uBeat.value * 0.25);
-      }
-    }
   }
 }

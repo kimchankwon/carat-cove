@@ -175,6 +175,7 @@ export class Foe {
     const toward = Math.atan2(dz, dx);
     if (this.boss && !this.enraged && this.hp < this.maxHp * game.rules.rage && this.phase !== 'spawn') {
       this.enraged = true;
+      game.flipTape();
       game.audio.roar();
       game.stage.shake(0.6);
       game.stage.distort(this.x, 2, this.z, 0.03);

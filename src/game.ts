@@ -19,6 +19,7 @@ import { DREAM_LENGTH, DREAM_SPOT, Dream, skyOf } from './dreams.ts';
 import { Drifters } from './drifters.ts';
 import { Actions, type Job } from './actions.ts';
 import { Bits } from './bits.ts';
+import { Halos } from './halos.ts';
 import { Fireworks } from './fireworks.ts';
 import { DREAMS, GAMES, HIDING } from './tales.ts';
 import { seatsOf, type Seat } from './seats.ts';
@@ -26,6 +27,7 @@ import { shared } from './shading.ts';
 import { BOW, Crowd, SHOW_LENGTH, formation, stageLights } from './show.ts';
 import { Jukebox } from './songs.ts';
 import { Stage, Thumbnails, type Lamp, type Quality } from './stage.ts';
+import type { Glow } from './sculpt.ts';
 import { Room, Terrain } from './terrain.ts';
 import { Ui, safe, type PanelName } from './ui.ts';
 import { findLine } from './words.ts';
@@ -106,6 +108,7 @@ export class Game {
   private seek: { hiders: Neighbour[]; starter: Miniteen; until: number; rustleAt: number } | null = null;
   readonly drifters: Drifters;
   private fireworks = new Fireworks();
+  private halos = new Halos();
   private bits = new Bits(CALM);
   readonly actions = new Actions(this.bits.group, this.bits, CALM);
   private bubbles: HTMLElement[] = [];
@@ -114,7 +117,7 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement) {
     this.stage = new Stage(canvas);
-    this.stage.scene.add(this.terrain.group, this.room.group, this.outdoors.group, this.inner.group, this.air.points, this.fireworks.points, this.bits.group);
+    this.stage.scene.add(this.terrain.group, this.room.group, this.outdoors.group, this.inner.group, this.air.points, this.fireworks.points, this.bits.group, this.halos.points);
     this.actions.onStrike = (job, index) => this.struck(job, index);
     this.drifters = new Drifters(this.outdoors.group);
     this.drifters.onStar = () => { this.audio.play('star'); this.ui.toast('A shooting star! Quick, make a wish.', 'stardrop'); };
@@ -268,8 +271,14 @@ export class Game {
     this.lampCache = this.village.placed(this.place).filter((item) => shapeOf(item.kind).light).map((item) => {
       const [w, d] = footprint(item.kind, item.turn);
       const building = ['home', 'house', 'shop'].includes(item.kind);
-      return { x: item.x + w / 2, y: 1.6, z: item.z + (building ? d + 0.6 : d / 2), reach: building ? 5.5 : 6.5, color: shapeOf(item.kind).light! };
+      return { x: item.x + w / 2, y: 1.6, z: item.z + (building ? d + 0.6 : d / 2), reach: building ? 6 : 7.5, color: shapeOf(item.kind).light! };
     });
+    if (place === this.place) this.halos.load(this.dream ? [] : this.village.placed(place).filter((item) => shapeOf(item.kind).light).flatMap((item) => {
+      const [w, d] = footprint(item.kind, item.turn);
+      const [cos, sin] = [[1, 0], [0, -1], [-1, 0], [0, 1]][item.turn % 4];
+      const glows: Glow[] = geometryOf(shapeOf(item.kind).model).userData.glows;
+      return glows.map(({ x, y, z, size }) => ({ x: item.x + w / 2 + x * cos + z * sin, y, z: item.z + d / 2 + z * cos - x * sin, size: 1.5 + size * 2.4, color: shapeOf(item.kind).light! }));
+    }));
   }
 
   private refreshSky() {
@@ -281,12 +290,13 @@ export class Game {
     stage.dreaming = this.dream ? skyOf(this.dream.dreamer.id) : null;
     this.fireworks.set(this.place === 'island' && !this.dream && !this.show && this.mode !== 'title' && (hour >= 19 || hour < 1) && this.village.happenings().includes('fireworks'), stage.renderer.getPixelRatio(), CALM);
     stage.setTime(hour, season, weather);
-    this.room.daylight(hour);
+    this.room.daylight(hour, weather !== 'clear');
     if (this.shownSeason !== season) {
       this.shownSeason = season;
       this.terrain.setSeason(season);
     }
     this.air.set(stage.indoors ? 'none' : this.show ? 'petals' : airFor(season, weather, isNight(hour)), stage.renderer.getPixelRatio());
+    this.halos.scale(stage.renderer.domElement.height);
     this.audio.hour = hour;
     if (!this.show) this.audio.party = this.place === 'island' && this.mode !== 'title' && hour >= 10 && hour < 22 && Math.hypot(this.player.x - PLAZA.x, this.player.z - PLAZA.z) < 15 && this.village.happenings().includes('party');
     const outside = this.place === 'island' && this.mode !== 'title';
@@ -1980,7 +1990,7 @@ export class Game {
     const { scene, camera, renderer } = this.stage;
     const thread = new Thread();
     scene.add(thread.mesh);
-    const unseen = [this.room.group, this.air.points, this.fireworks.points, ...this.bits.group.children];
+    const unseen = [this.room.group, this.air.points, this.fireworks.points, this.halos.points, ...this.bits.group.children];
     const before = unseen.map(({ visible }) => visible);
     const culled: THREE.Object3D[] = [];
     unseen.forEach((part) => { part.visible = true; });

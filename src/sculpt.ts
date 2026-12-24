@@ -16,10 +16,13 @@ export interface Part {
   glow?: number;
 }
 
+export interface Glow { x: number; y: number; z: number; size: number }
+
 const holder = new THREE.Object3D();
 
 export class Sculpt {
   private parts: THREE.BufferGeometry[] = [];
+  private glows: Glow[] = [];
 
   add(source: THREE.BufferGeometry, part: Part) {
     const geometry = source.index ? source.toNonIndexed() : source.clone();
@@ -44,6 +47,12 @@ export class Sculpt {
     else holder.scale.setScalar(part.scale ?? 1);
     holder.updateMatrix();
     geometry.applyMatrix4(holder.matrix);
+    if ((part.glow ?? 0) >= 0.7) {
+      geometry.computeBoundingBox();
+      const middle = geometry.boundingBox!.getCenter(new THREE.Vector3());
+      const extent = geometry.boundingBox!.getSize(new THREE.Vector3());
+      this.glows.push({ x: middle.x, y: middle.y, z: middle.z, size: Math.max(extent.x, extent.y) });
+    }
     const hull = new Float32Array(position.count * 3);
     const sums = new Map<string, Triple>();
     const { normal } = geometry.attributes;
@@ -64,6 +73,7 @@ export class Sculpt {
     const merged = mergeGeometries(this.parts)!;
     this.parts.forEach((part) => part.dispose());
     merged.computeBoundingBox();
+    merged.userData.glows = this.glows;
     return merged;
   }
 }

@@ -53,7 +53,7 @@ export class Field {
       if (placed === this.hidden) continue;
       const dx = placed.x - x;
       const dz = placed.z - z;
-      if (dx < -halfWidth - 11 || dx > halfWidth + 3 || dz < -back || dz > front) continue;
+      if (dx < -halfWidth - 11 || dx > halfWidth + 7 || dz < -back || dz > front) continue;
       this.write(placed);
     }
     for (const batch of this.batches.values()) this.finish(batch);

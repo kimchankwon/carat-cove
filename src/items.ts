@@ -105,7 +105,7 @@ const crafted = (id: string, name: string, value: number, size: [number, number]
 crafted('fence', 'Picket fence', 12, [1, 1], { wood: 2 }, { color: 0xffffff });
 crafted('bench', 'Log bench', 45, [2, 1], { wood: 6 }, { seat: { height: 0.59, at: [-0.46, 0.46] }, color: 0xe2b98a });
 crafted('campfire', 'Campfire', 50, [1, 1], { wood: 4, stone: 3 }, { light: 0xffa14f });
-crafted('lantern', 'Stone lantern', 60, [1, 1], { stone: 6 }, { light: 0xffd58a });
+crafted('lantern', 'Stone lantern', 60, [1, 1], { stone: 6 }, { light: 0xffc56e });
 crafted('potplant', 'Pot plant', 36, [1, 1], { weed: 5, stone: 2 }, { hobby: 'garden' });
 crafted('planter', 'Flower planter', 48, [2, 1], { wood: 4, tulip: 2 }, { hobby: 'garden' });
 crafted('table', 'Wooden table', 60, [2, 2], { wood: 8 }, { hobby: 'cooking', color: 0xe2b98a });
@@ -122,7 +122,7 @@ furniture('bed', 'Cloud bed', 220, [2, 3], { use: 'bed', color: 0xf7cac9, seat: 
 furniture('sofa', 'Soft sofa', 260, [3, 1], { color: 0x92a8d1, seat: { height: 0.67, at: [-0.8, 0, 0.8] } });
 furniture('rug', 'Round rug', 120, [3, 3], { solid: false, flat: true, color: 0xf7cac9 });
 furniture('bookshelf', 'Bookshelf', 180, [2, 1], { hobby: 'reading', color: 0xb9825a });
-furniture('floorlamp', 'Floor lamp', 110, [1, 1], { light: 0xffe0a0 });
+furniture('floorlamp', 'Floor lamp', 110, [1, 1], { light: 0xffcf86 });
 furniture('stove', 'Little stove', 320, [2, 1], { hobby: 'cooking', color: 0xbfe0e8 });
 furniture('jukebox', 'Jukebox', 380, [1, 1], { use: 'jukebox', light: 0xff9fd0, hobby: 'music' });
 furniture('mirror', 'Dressing mirror', 160, [1, 1], { use: 'mirror' });
@@ -136,7 +136,7 @@ furniture('recordplayer', 'Record player', 300, [1, 1], { hobby: 'fishing' });
 furniture('weights', 'Weight rack', 200, [2, 1], { hobby: 'exercise' });
 furniture('puzzlebox', 'Puzzle cube', 170, [1, 1], { hobby: 'puzzles' });
 furniture('lightstick', 'Giant light stick', 360, [1, 1], { light: 0xffa9c6, hobby: 'dance' });
-furniture('streetlamp', 'Street lamp', 140, [1, 1], { light: 0xffe0a0 });
+furniture('streetlamp', 'Street lamp', 140, [1, 1], { light: 0xffcf86 });
 furniture('parasol', 'Beach parasol', 190, [2, 2], { color: 0xffa9c6 });
 furniture('banner', 'Carat banner', 130, [2, 1]);
 furniture('neon17', 'Neon 17 sign', 340, [2, 1], { light: 0xffa9c6, hobby: 'dance' });
@@ -201,9 +201,9 @@ const NATURE: Record<string, Shape> = {
   spark: { size: [1, 1], solid: false, model: 'spark', fixed: true },
   bottle: { size: [1, 1], solid: false, model: 'bottle', fixed: true },
   bridge: { size: [9, 3], solid: false, model: 'bridge', fixed: true },
-  shop: { size: [7, 4], solid: true, model: 'shop', light: 0xffe0a0 },
-  house: { size: [6, 4], solid: true, model: 'house', light: 0xffe0a0 },
-  home: { size: [5, 4], solid: true, model: 'home', light: 0xffe0a0 },
+  shop: { size: [7, 4], solid: true, model: 'shop', light: 0xffcf86 },
+  house: { size: [6, 4], solid: true, model: 'house', light: 0xffcf86 },
+  home: { size: [5, 4], solid: true, model: 'home', light: 0xffcf86 },
 };
 
 export const isShape = (kind: string) => Object.hasOwn(NATURE, kind) || Object.hasOwn(ITEMS, kind);

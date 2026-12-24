@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Season } from './clock.ts';
 import { DEPTH, WIDTH, sandAmount, shoreDistance } from './island.ts';
 import { clamp, rgb } from './math.ts';
-import { groundMaterial, waterMaterial } from './shading.ts';
+import { groundMaterial, roomLight, roomMaterial, waterMaterial } from './shading.ts';
 import { GRASS } from './stage.ts';
 
 const W = WIDTH * 2;
@@ -68,12 +68,13 @@ export class Terrain {
 
 export class Room {
   readonly group = new THREE.Group();
-  private wall = new THREE.MeshBasicMaterial({ color: 0xffe9e4 });
-  private trim = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  private side = new THREE.MeshBasicMaterial();
+  private wall = roomMaterial(0xffe9e4);
+  private trim = roomMaterial(0xffffff);
+  private side = roomMaterial(0xffffff);
   private glass = new THREE.MeshBasicMaterial({ color: 0xbfe0f7 });
 
   constructor(width: number, depth: number) {
+    roomLight.uSpan.value.set(width, depth);
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
     const context = canvas.getContext('2d')!;
@@ -89,21 +90,20 @@ export class Room {
     }
     const boards = new THREE.CanvasTexture(canvas);
     boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
-    boards.repeat.set(width / 4, depth / 4);
     boards.anisotropy = 8;
-    const floor = new THREE.MeshBasicMaterial({ map: boards });
+    const floor = roomMaterial(0xffffff, boards);
     const add = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
       mesh.position.set(x, y, z);
       this.group.add(mesh);
     };
     add(width, 0.02, depth, width / 2, -0.01, depth / 2, floor);
-    add(width + 0.4, 0.4, depth + 0.1, width / 2, -0.23, depth / 2 + 0.05, new THREE.MeshBasicMaterial({ color: 0x9a6b4a }));
+    add(width + 0.4, 0.4, depth + 0.1, width / 2, -0.23, depth / 2 + 0.05, roomMaterial(0x9a6b4a));
     add(width + 0.6, 5, 0.3, width / 2, 2.1, -0.15, this.wall);
     add(width, 0.35, 0.12, width / 2, 0.17, 0.06, this.trim);
     add(0.2, 4.7, depth, -0.1, 2.1, depth / 2, this.side);
     add(0.2, 4.7, depth, width + 0.1, 2.1, depth / 2, this.side);
-    add(2, 0.06, 1, width / 2, 0.01, depth - 0.45, new THREE.MeshBasicMaterial({ color: 0xf7a8b4 }));
+    add(2, 0.06, 1, width / 2, 0.01, depth - 0.45, roomMaterial(0xf7a8b4));
     for (const x of [width * 0.32, width * 0.72]) {
       add(1.9, 1.7, 0.1, x, 2.9, 0.03, this.trim);
       add(1.6, 1.4, 0.12, x, 2.9, 0.04, this.glass);
@@ -112,14 +112,17 @@ export class Room {
     this.group.visible = false;
   }
 
-  daylight(hour: number) {
+  daylight(hour: number, dull: boolean) {
     const day = clamp(Math.min(hour - 5, 20 - hour) / 2, 0, 1);
     const dusk = clamp(1 - Math.min(Math.abs(hour - 6), Math.abs(hour - 19)) / 1.5, 0, 1) * 0.6;
     this.glass.color.setRGB(...rgb(0x39406f)).lerp(new THREE.Color(...rgb(0xbfe0f7)), day).lerp(new THREE.Color(...rgb(0xffb59a)), dusk);
+    const [r, g, b] = [0xfff0c8, 0xffb27a].map(rgb).reduce((noon, low) => [noon[0] + (low[0] - noon[0]) * dusk, noon[1] + (low[1] - noon[1]) * dusk, noon[2] + (low[2] - noon[2]) * dusk]);
+    const strength = day * (dull ? 0.08 : 0.3);
+    roomLight.uBeam.value.set(r * strength, g * strength, b * strength, clamp((12.5 - hour) * 0.1, -0.7, 0.7));
   }
 
   paint(color: number) {
-    this.wall.color.setRGB(...rgb(color)).lerp(new THREE.Color(1, 0.97, 0.94), 0.72);
-    this.side.color.copy(this.wall.color).multiplyScalar(0.86);
+    this.wall.uniforms.uPaint.value.setRGB(...rgb(color)).lerp(new THREE.Color(1, 0.97, 0.94), 0.72);
+    this.side.uniforms.uPaint.value.copy(this.wall.uniforms.uPaint.value).multiplyScalar(0.9);
   }
 }

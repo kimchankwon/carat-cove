@@ -6,15 +6,16 @@ import { LIGHTS, heldOutline, outlineMaterial, propMaterial, shared } from './sh
 export type Quality = 'high' | 'medium' | 'low';
 
 const HOURS: { at: number; lit: number; shade: number; sky: number; night: number }[] = [
-  { at: 0, lit: 0x6f7fc4, shade: 0x39427f, sky: 0x2b3470, night: 1 },
-  { at: 4.8, lit: 0x7484c6, shade: 0x3f4785, sky: 0x3a437f, night: 1 },
+  { at: 0, lit: 0x7c8cdc, shade: 0x414a98, sky: 0x2b367c, night: 1 },
+  { at: 4.8, lit: 0x8190da, shade: 0x464e98, sky: 0x3d478c, night: 1 },
   { at: 6.2, lit: 0xffd3c0, shade: 0x9a86b8, sky: 0xffc9c4, night: 0.35 },
-  { at: 8, lit: 0xfffaf0, shade: 0xa7aede, sky: 0xbfe3f7, night: 0 },
-  { at: 16, lit: 0xfffdf5, shade: 0xa9b1e2, sky: 0xb4def8, night: 0 },
-  { at: 18.2, lit: 0xffd9a8, shade: 0xa685b8, sky: 0xffc7a6, night: 0.25 },
+  { at: 8, lit: 0xfff6e2, shade: 0xa2aae0, sky: 0xbfe3f7, night: 0 },
+  { at: 12, lit: 0xfffdf4, shade: 0xa6b0e4, sky: 0xb4def8, night: 0 },
+  { at: 16, lit: 0xfff4dc, shade: 0xa3a6dc, sky: 0xbadcf4, night: 0 },
+  { at: 18.2, lit: 0xffd19a, shade: 0xa37fb8, sky: 0xffbd9c, night: 0.3 },
   { at: 19.6, lit: 0xc79ad0, shade: 0x65559c, sky: 0x9a7dc0, night: 0.8 },
-  { at: 21, lit: 0x7c89cf, shade: 0x414a8c, sky: 0x343e7c, night: 1 },
-  { at: 24, lit: 0x6f7fc4, shade: 0x39427f, sky: 0x2b3470, night: 1 },
+  { at: 21, lit: 0x8795e2, shade: 0x4851a0, sky: 0x353f88, night: 1 },
+  { at: 24, lit: 0x7c8cdc, shade: 0x414a98, sky: 0x2b367c, night: 1 },
 ];
 const LEAVES: Record<Season, [number, number]> = { spring: [0xf49ab4, 0xffd6e2], summer: [0x4fa65a, 0xa6dc70], autumn: [0xd9713c, 0xffc25a], winter: [0x5c9a86, 0xa9d6c0] };
 export const GRASS: Record<Season, [number, number]> = { spring: [0x7fc96b, 0xa9e07f], summer: [0x6dbf62, 0x98d870], autumn: [0xb0b658, 0xd8cc72], winter: [0xa9cdb4, 0xcfe6d2] };
@@ -95,23 +96,26 @@ export class Stage {
     shared.uNight.value = lerp(a.night, b.night, t);
     const arc = clamp((hour - 6) / 12.5, 0.06, 0.94);
     const daylight = 1 - shared.uNight.value;
-    shared.uSun.value.set(lerp(-0.35, Math.cos(arc * Math.PI) * 0.9, daylight), 0.8, 0.42).normalize();
-    shared.uShadowPower.value = weather === 'clear' ? 0.26 : 0.13;
+    shared.uSun.value.set(lerp(-0.35, Math.cos(arc * Math.PI) * 0.9, daylight), lerp(0.85, 0.46 + Math.sin(arc * Math.PI) * 0.42, daylight), 0.42).normalize();
+    shared.uShadowPower.value = weather === 'clear' ? lerp(0.27, 0.2, shared.uNight.value) : 0.12;
+    shared.uCloud.value = weather === 'clear' && !this.indoors ? daylight : 0;
     if (weather !== 'clear') for (const value of [shared.uLit.value, shared.uFog.value]) value.lerp(new THREE.Vector3(0.62, 0.68, 0.8), 0.35 * daylight);
     const [low, high] = LEAVES[season];
     shared.uLeaf.value.set(...rgb(low));
     shared.uLeafTop.value.set(...rgb(high));
     shared.uSnow.value = season === 'winter' ? 1 : 0;
     if (this.indoors) {
-      shared.uLit.value.set(1, 0.97, 0.92);
-      shared.uShade.value.set(0.7, 0.64, 0.8);
-      shared.uFog.value.set(0.17, 0.13, 0.24);
+      const dark = shared.uNight.value;
+      shared.uLit.value.set(lerp(1, 0.8, dark), lerp(0.97, 0.71, dark), lerp(0.92, 0.78, dark));
+      shared.uShade.value.set(lerp(0.7, 0.54, dark), lerp(0.64, 0.46, dark), lerp(0.8, 0.66, dark));
+      shared.uFog.value.set(0.2, 0.15, 0.27);
       shared.uSnow.value = 0;
-      shared.uNight.value = 0.3;
+      shared.uNight.value = lerp(0.2, 0.8, dark);
       shared.uSun.value.set(-0.3, 0.8, 0.5).normalize();
     }
     if (this.dreaming !== null) {
       shared.uFog.value.set(...rgb(this.dreaming));
+      shared.uLit.value.set(1, 0.97, 0.92);
       shared.uShade.value.set(0.76, 0.7, 0.9);
       shared.uNight.value = 0.15;
     }
@@ -126,7 +130,7 @@ export class Stage {
       const lamp = lamps[i];
       if (lamp) {
         shared.uLightPos.value[i].set(lamp.x, lamp.y, lamp.z, lamp.reach);
-        shared.uLightCol.value[i].set(...rgb(lamp.color)).multiplyScalar(lamp.glow ?? 0.85);
+        shared.uLightCol.value[i].set(...rgb(lamp.color)).multiplyScalar(lamp.glow ?? 1.4);
       } else shared.uLightPos.value[i].w = 0;
     }
   }

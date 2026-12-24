@@ -15,6 +15,7 @@ export const shared = {
   uLeafTop: { value: new THREE.Vector3(0.6, 0.9, 0.5) },
   uSnow: { value: 0 },
   uNight: { value: 0 },
+  uCloud: { value: 0 },
   uShadowPower: { value: 0.24 },
   uVeil: { value: 0 },
   uGrain: { value: 0 },
@@ -32,7 +33,21 @@ vec4 roll(vec4 world) {
   return world;
 }`;
 
+const cloudChunk = `
+uniform float uCloud;
+varying float vCloud;
+float puff(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  vec4 n = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
+  return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
+}
+float cloudAt(vec2 at, float time) {
+  vec2 p = at * 0.062 + vec2(time * 0.021, time * 0.008);
+  return uCloud * smoothstep(0.5, 0.72, puff(p) * 0.72 + puff(p * 2.3 + 7.0) * 0.28);
+}`;
+
 const lightChunk = `
+varying float vCloud;
 uniform vec3 uLit;
 uniform vec3 uShade;
 uniform vec3 uFog;
@@ -48,9 +63,11 @@ vec3 lamps(vec3 world) {
     float fall = clamp(1.0 - distance(world, uLightPos[i].xyz) / reach, 0.0, 1.0);
     sum += uLightCol[i] * fall * fall;
   }
-  return sum * uNight;
+  return (1.0 - exp(-sum * 1.25)) * uNight * 0.92;
 }
+vec3 kindled(vec3 light, vec3 glow) { return light * (1.0 - 0.5 * max(glow.r, max(glow.g, glow.b))) + glow; }
 vec3 haze(vec3 color, float depth) { return mix(color, uFog, smoothstep(uFogRange.x, uFogRange.y, depth)); }
+vec3 sunned() { return mix(uLit, uLit * vec3(0.74, 0.79, 0.9), vCloud); }
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise2(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -103,11 +120,13 @@ export const propMaterial = new THREE.ShaderMaterial({
 ${rollChunk}
 ${placeChunk}
 ${veilPlaceChunk}
+${cloudChunk}
 varying vec3 vNormal2; varying vec3 vWorld; varying vec3 vTint; varying vec3 vPaint; varying vec3 vTrait; varying float vDepth; varying float vRise;
 void main() {
   vec3 world = placed(position);
   vec4 view = viewMatrix * roll(vec4(world, 1.0));
   vWorld = world;
+  vCloud = cloudAt(world.xz, uTime);
   vNormal2 = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
   vTint = tint;
   vTrait = trait;
@@ -135,8 +154,12 @@ void main() {
   float lambert = dot(n, uSun);
   float band = smoothstep(-0.12, 0.02, lambert) * 0.62 + smoothstep(0.42, 0.52, lambert) * 0.38;
   tint = mix(tint, vec3(0.96, 0.98, 1.0), uSnow * smoothstep(0.35, 0.55, n.y) * step(vTrait.z, 0.05));
-  vec3 color = tint * mix(uShade, uLit, band);
-  color += tint * lamps(vWorld);
+  band *= 1.0 - vCloud * 0.55;
+  vec3 fill = uShade * mix(vec3(0.97, 0.98, 0.86), vec3(1.05, 1.05, 1.08), n.y * 0.5 + 0.5);
+  vec3 color = tint * kindled(mix(fill, uLit, band), lamps(vWorld));
+  color *= 1.0 - 0.26 * (1.0 - smoothstep(0.0, 0.85, vWorld.y)) * (1.0 - max(n.y, 0.0));
+  float edge = 1.0 - max(dot(n, normalize(cameraPosition - vWorld)), 0.0);
+  color += tint * uLit * smoothstep(0.62, 0.9, edge) * smoothstep(-0.1, 0.5, lambert) * 0.2 * (1.0 - vCloud);
   color = mix(color, vTint * (vTrait.x > 1.5 ? vPaint : vec3(1.0)) * 1.12, vTrait.z * mix(0.35, 1.0, uNight));
   gl_FragColor = vec4(haze(color, vDepth), seen);
 }`,
@@ -150,11 +173,13 @@ export const outlineMaterial = new THREE.ShaderMaterial({
 ${rollChunk}
 ${placeChunk}
 ${veilPlaceChunk}
+${cloudChunk}
 attribute vec3 hull;
 uniform vec2 uReach;
 varying float vDepth; varying vec3 vWorld;
 void main() {
   vWorld = placed(position);
+  vCloud = 0.0;
   vec4 view = viewMatrix * roll(vec4(vWorld, 1.0));
   vec4 clip = projectionMatrix * view;
   vec2 outward = (mat3(viewMatrix) * mat3(instanceMatrix) * hull).xy;
@@ -202,10 +227,13 @@ export const groundMaterial = (map: THREE.Texture) => new THREE.ShaderMaterial({
   uniforms: { ...shared, uMap: { value: map }, uGrid: { value: 0 }, uGrassLow: { value: new THREE.Vector3() }, uGrassTop: { value: new THREE.Vector3() }, uWide: { value: new THREE.Vector2(144, 112) } },
   vertexShader: `
 ${rollChunk}
+uniform float uTime;
+${cloudChunk}
 varying vec3 vWorld; varying float vDepth;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
+  vCloud = cloudAt(world.xz, uTime);
   vec4 view = viewMatrix * roll(world);
   vDepth = -view.z;
   gl_Position = projectionMatrix * view;
@@ -244,7 +272,7 @@ void main() {
   color = mix(color, paved, on);
   float wet = 1.0 - smoothstep(0.5, 0.545, map.r);
   color = mix(color, color * vec3(0.82, 0.8, 0.84), wet);
-  color = color * uLit + color * lamps(vWorld);
+  color *= kindled(sunned(), lamps(vWorld));
   vec2 line = abs(fract(at) - 0.5);
   color = mix(color, vec3(1.0), uGrid * smoothstep(0.46, 0.49, max(line.x, line.y)) * 0.4);
   gl_FragColor = vec4(haze(color, vDepth), 1.0);
@@ -255,10 +283,13 @@ export const waterMaterial = (map: THREE.Texture) => new THREE.ShaderMaterial({
   uniforms: { ...shared, uMap: { value: map }, uWide: { value: new THREE.Vector2(144, 112) } },
   vertexShader: `
 ${rollChunk}
+uniform float uTime;
+${cloudChunk}
 varying vec3 vWorld; varying float vDepth;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
+  vCloud = cloudAt(world.xz, uTime);
   vec4 view = viewMatrix * roll(world);
   vDepth = -view.z;
   gl_Position = projectionMatrix * view;
@@ -279,9 +310,48 @@ void main() {
   float foam = smoothstep(0.82, 0.92, fract(beat)) * smoothstep(0.15, 0.03, shore);
   foam = max(foam, smoothstep(0.034, 0.024, shore + (swell - 0.5) * 0.02));
   float glint = smoothstep(0.77, 0.8, noise2(at * vec2(1.1, 2.6) + vec2(uTime * 0.35, -uTime * 0.2))) * 0.35;
+  vec2 speck = at * 3.1 + vec2(swell * 1.6, uTime * 0.1);
+  float star = hash21(floor(speck));
+  float twinkle = smoothstep(0.3, 0.05, length(fract(speck) - 0.5)) * step(0.955, star) * pow(0.5 + 0.5 * sin(uTime * 2.2 + star * 900.0), 4.0) * smoothstep(0.03, 0.12, shore);
   color = mix(color, vec3(1.0), foam * 0.85 + glint * (1.0 - foam));
-  color = color * mix(uLit, vec3(1.0), 0.12) + color * lamps(vWorld) * 0.8;
+  color *= kindled(mix(sunned(), vec3(1.0), 0.12), lamps(vWorld) * 0.8);
+  color += uLit * twinkle * (0.55 + 0.35 * uNight) * (1.0 - vCloud);
   gl_FragColor = vec4(haze(color, vDepth), 1.0);
+}`,
+});
+
+export const roomLight = { uBeam: { value: new THREE.Vector4(0, 0, 0, 0) }, uSpan: { value: new THREE.Vector2(12, 9) } };
+
+export const roomMaterial = (color: number, floor?: THREE.Texture) => new THREE.ShaderMaterial({
+  uniforms: { ...shared, ...roomLight, uPaint: { value: new THREE.Color(color) }, uBoards: { value: floor ?? null }, uFloor: { value: floor ? 1 : 0 } },
+  vertexShader: `
+varying vec3 vWorld; varying vec3 vNormal2; varying float vCloud;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vWorld = world.xyz;
+  vNormal2 = normal;
+  vCloud = 0.0;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`,
+  fragmentShader: `
+${lightChunk}
+uniform vec3 uPaint; uniform sampler2D uBoards; uniform float uFloor; uniform vec4 uBeam; uniform vec2 uSpan;
+varying vec3 vWorld; varying vec3 vNormal2;
+float pane(float x, vec2 at) {
+  float u = at.x - x - uBeam.w * at.y;
+  float across = smoothstep(0.88, 0.74, abs(u)) * smoothstep(0.03, 0.08, abs(u));
+  return across * smoothstep(1.2, 1.35, at.y) * smoothstep(3.95, 3.7, at.y) * smoothstep(0.03, 0.08, abs(at.y - 2.55));
+}
+void main() {
+  vec3 color = uPaint;
+  if (uFloor > 0.5) color *= texture2D(uBoards, vWorld.xz / 4.0).rgb;
+  float up = max(vNormal2.y, 0.0);
+  float corner = min(min(vWorld.x, uSpan.x - vWorld.x), vWorld.z);
+  float hush = up > 0.5 ? smoothstep(-0.3, 1.5, corner) : min(smoothstep(-0.5, 1.6, vWorld.y), abs(vNormal2.x) > 0.5 ? smoothstep(-0.3, 1.8, vWorld.z) : smoothstep(-0.4, 1.8, corner));
+  color *= mix(0.8, 1.0, hush);
+  vec3 light = uLit;
+  if (up > 0.5) light += uBeam.rgb * (pane(uSpan.x * 0.32, vWorld.xz) + pane(uSpan.x * 0.72, vWorld.xz));
+  gl_FragColor = vec4(color * kindled(light, lamps(vWorld)), 1.0);
 }`,
 });
 
@@ -293,6 +363,7 @@ export class FigureMaterial extends THREE.ShaderMaterial {
       vertexShader: `
 ${rollChunk}
 uniform float uBend; uniform float uTime;
+${cloudChunk}
 varying vec2 vUv; varying vec3 vNormal2; varying vec3 vWorld; varying float vDepth;
 void main() {
   vUv = uv;
@@ -301,6 +372,7 @@ void main() {
   vec4 world = modelMatrix * vec4(p, 1.0);
   vWorld = world.xyz;
   vNormal2 = normalize(mat3(modelMatrix) * normal);
+  vCloud = cloudAt(modelMatrix[3].xz, uTime);
   vec3 foot = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   float away = foot.z - uFocus.z;
   world.y -= away * away * uRoll;
@@ -317,8 +389,9 @@ void main() {
   float alpha = clamp((art.a - 0.5) / max(fwidth(art.a), 0.0001) + 0.5, 0.0, 1.0);
   if (alpha < 0.05) discard;
   float lambert = dot(normalize(vNormal2), normalize(vec3(uSun.x, 0.7, 0.7)));
-  vec3 color = art.rgb / max(art.a, 0.4) * mix(mix(uShade, uLit, 0.72), mix(uLit, vec3(1.0), 0.25), smoothstep(0.1, 0.75, lambert));
-  color += art.rgb * lamps(vWorld) * 0.7;
+  vec3 light = mix(mix(uShade, uLit, 0.72), mix(uLit, vec3(1.0), 0.25), smoothstep(0.1, 0.75, lambert) * (1.0 - vCloud * 0.5));
+  light = mix(light, vec3(1.0, 0.97, 0.98), 0.3 * uNight);
+  vec3 color = art.rgb / max(art.a, 0.4) * kindled(light, lamps(vWorld) * 0.7);
   gl_FragColor = vec4(haze(color, vDepth), alpha);
 }`,
     });

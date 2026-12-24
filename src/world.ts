@@ -76,6 +76,7 @@ export class World {
   private sky: THREE.CanvasTexture | null = null;
   rocks: Rock[] = [];
   portals: Portal[] = [];
+  private leaving: Portal[] = [];
   sticks: LightStick[] = [];
   private cheerUniforms = { uCheer: { value: 1 }, uCheerColor: { value: new THREE.Vector3(1, 1, 1) } };
   private floor: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -323,12 +324,21 @@ export class World {
     this.rocks = this.rocks.filter((rock) => rock.z > -this.halfZ + 6.7 || this.portals.every((portal) => Math.abs(rock.x - portal.x) > 2.4));
   }
 
-  closePortals() {
-    for (const portal of this.portals) {
-      portal.root.removeFromParent();
-      for (const mesh of portal.root.children as THREE.Mesh[]) (mesh.material as THREE.Material).dispose();
-    }
+  shutPortals() {
+    this.leaving.push(...this.portals.map((portal) => { portal.age = 0; return portal; }));
     this.portals = [];
+  }
+
+  closePortals() {
+    this.portals.forEach((portal) => this.scrap(portal));
+    this.leaving.forEach((portal) => this.scrap(portal));
+    this.portals = [];
+    this.leaving = [];
+  }
+
+  private scrap(portal: Portal) {
+    portal.root.removeFromParent();
+    for (const mesh of portal.root.children as THREE.Mesh[]) (mesh.material as THREE.Material).dispose();
   }
 
   private coverSky() {
@@ -340,6 +350,12 @@ export class World {
 
   update(dt: number, time: number) {
     this.coverSky();
+    for (const portal of this.leaving) {
+      portal.age += dt;
+      portal.root.scale.setScalar(Math.max(0.01, 1 - (portal.age / 0.24) ** 2));
+      if (portal.age >= 0.24) this.scrap(portal);
+    }
+    if (this.leaving.length) this.leaving = this.leaving.filter((portal) => portal.age < 0.24);
     for (const portal of this.portals) {
       const before = portal.age;
       portal.age += dt;

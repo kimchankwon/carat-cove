@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Audio } from './audio';
 import { PETAL, baseStats, BOSS_STAGES, CARDS, ELEMENTS, FOES, HEROES, LAST_STAGE, type Card, type ElementId, type Stats } from './data';
 import { Delve, type Struck } from './delve';
-import { DUNGEONS, FIGHTING, warmDungeons, type DungeonId, type GateId } from './dungeons';
+import { DUNGEONS, FIGHTING, warmDungeons, type DungeonId } from './dungeons';
 import { Foe } from './foe';
 import { Fx, Shape, type ShapeId } from './fx';
 import type { Input } from './input';
@@ -17,7 +17,7 @@ import { warmStage } from './props';
 import copy from './copy.json';
 import { Guests } from './guests';
 import { SetPieces } from './setpieces';
-import { World } from './world';
+import { World, type Portal } from './world';
 import { monsterArt } from './art';
 import { Outline } from './outline';
 import { DIFFICULTIES, recordKey, type Difficulty, type Rules } from './rules';
@@ -109,6 +109,7 @@ export class Game {
   private runToken = 0;
   private pieces = new SetPieces(this);
   private quick = { kills: 0, until: 0 };
+  private gaze = { x: 0, left: 0 };
 
   constructor(readonly stage: Stage, readonly audio: Audio, readonly input: Input, readonly save: Save, private hooks: Hooks) {
     this.fx = new Fx(stage);
@@ -153,6 +154,10 @@ export class Game {
 
   freeze(seconds: number) {
     this.frozen = Math.max(this.frozen, seconds);
+  }
+
+  glance(x: number, seconds: number) {
+    this.gaze = { x, left: seconds };
   }
 
   slowMotion(seconds: number, power: number) {
@@ -286,12 +291,14 @@ export class Game {
     player.z = this.world.halfZ - 2.2;
     player.y = 0;
     player.vx = player.vz = 0;
-    player.airborne = player.busy = player.giant = player.frenzy = player.spin = 0;
+    player.airborne = player.busy = player.giant = player.frenzy = player.spin = player.sinking = 0;
+    this.gaze.left = 0;
     player.dashes = player.maxDashes;
     if (this.stats.nap) player.shieldReady = this.stats.shield + this.stats.nap;
     player.aim = -Math.PI / 2;
     this.stage.focus.set(0, 0.8, player.z);
     this.phase = 'fight';
+    if (stage > 1) this.dropIn();
     this.input.release();
     if (bossId) {
       this.audio.play(stage, 2);
@@ -308,6 +315,21 @@ export class Game {
       this.waveTimer = 0.7;
     }
     this.hooks.stageStart(this);
+  }
+
+  private dropIn() {
+    const { player, fx } = this;
+    player.y = 9;
+    player.airborne = 1;
+    player.busy = 0.5;
+    this.process(0.52, (t) => { player.y = 9 * (1 - clamp((t - 0.35) / 0.65, 0, 1) ** 2); }, () => {
+      player.y = player.airborne = 0;
+      player.bounce(-9);
+      this.audio.boom(0.25);
+      this.stage.shake(0.15);
+      fx.shockwave(player.x, player.z, 2.6, player.hero.color, 0.35);
+      fx.burst({ x: player.x, y: 0.2, z: player.z, count: 12, color: 0xffffff, speed: 5, size: 0.7, life: 0.45, shape: Shape.smoke, alpha: 0.6 });
+    });
   }
 
   private planWaves(stage: number, dungeon: DungeonId | null, scale = 1) {
@@ -521,7 +543,7 @@ export class Game {
     this.fx.light(x, 1, z, large ? 10 : 5, spec.colors[1], 1.4, 0.35);
     this.fx.ripple(x, z, large ? 1.1 : 0.55, spec.colors[1]);
     this.stage.shake(large ? 0.4 : 0.13);
-    if (large) this.freeze(0.1);
+    this.freeze(large ? 0.1 : 0.03);
     this.player.addGauge(2);
     if (this.stats.killHeal) this.player.heal(this.stats.killHeal * this.rules.heal);
     const crystals = Math.round(spec.crystals * this.stats.fortune * (foe.elite ? 4 : 1) * (this.rich ? 2 : 1));
@@ -562,7 +584,7 @@ export class Game {
     const y = foe.height * 0.45;
     const scale = large ? 2 : 1;
     fx.shockwave(x, z, 2 + radius * 1.6, spec.colors[1], 0.42);
-    fx.burst({ x, y, z, count: 1, color: 0xffffff, speed: 0, size: 3.4 * scale, life: 0.16, shape: Shape.star, jitter: 0 });
+    fx.burst({ x, y, z, count: 1, color: 0xffffff, speed: 0, size: 2.4 * scale, life: 0.16, shape: Shape.star, jitter: 0 });
     if (spec.voice === 'bucket') {
       fx.burst({ x, y, z, count: 20 * scale, color: spec.colors, speed: 8, up: 6, gravity: 20, drag: 1, size: 0.42, life: 0.7, angle, spread: 3.4 });
       fx.burst({ x, y: 0.1, z, count: 8, color: spec.colors[0], speed: 4, size: 0.9, life: 0.6, shape: Shape.smoke });
@@ -805,7 +827,7 @@ export class Game {
   }
 
   encore(count: number) {
-    this.world.closePortals();
+    this.world.shutPortals();
     this.phase = 'fight';
     this.input.release();
     this.audio.chant();
@@ -816,11 +838,21 @@ export class Game {
     this.waveTimer = 1;
   }
 
-  private async travel(gate: GateId, remix: boolean) {
+  private async travel({ gate, remix, x, z }: Portal) {
     this.phase = 'travel';
     const token = this.runToken;
     this.audio.dash();
     this.audio.ui('pick');
+    const { player } = this;
+    player.vx = player.vz = 0;
+    this.process(0.26, (t, dt) => {
+      player.x = damp(player.x, x, 12, dt);
+      player.z = damp(player.z, z, 12, dt);
+      player.sinking = t;
+    });
+    await this.wait(0.2);
+    if (token !== this.runToken) return;
+    this.fx.shockwave(x, z, 3, player.hero.color, 0.4);
     await this.hooks.curtain(true);
     if (token !== this.runToken) return;
     this.enterStage(this.stageNumber + 1, gate === 'boss' ? null : gate, remix);
@@ -916,7 +948,7 @@ export class Game {
       }
     } else if (this.phase === 'portals') {
       const portal = this.world.portals.find((candidate) => candidate.age > 0.6 && Math.hypot(candidate.x - this.player.x, candidate.z - this.player.z) < 1.25);
-      if (portal) void this.travel(portal.gate, portal.remix);
+      if (portal) void this.travel(portal);
     }
   }
 
@@ -1104,13 +1136,15 @@ export class Game {
     let z = player.z;
     if (this.boss?.alive) { x = x * 0.68 + this.boss.x * 0.32; z = z * 0.6 + (this.boss.z - 2.4) * 0.4; }
     else if (this.input.device === 'mouse' && this.controllable) { x += Math.cos(player.aim) * 0.9; z += Math.sin(player.aim) * 0.7; }
+    this.gaze.left -= dt;
+    if (this.gaze.left > 0) x = x * 0.55 + this.gaze.x * 0.45;
     const lead = world.portals.length ? 3.6 : 0;
     const nearest = world.portals.length || this.boss?.alive ? 3 : 5;
     const roomX = Math.max(0, world.halfX - 7 * stage.camera.aspect * 0.8);
     stage.focus.x = damp(stage.focus.x, clamp(x, -roomX, roomX), 6, dt);
     stage.focus.z = damp(stage.focus.z, clamp(z - lead, -world.halfZ + nearest, world.halfZ - 3.4), 6, dt);
     stage.focus.y = damp(stage.focus.y, 0.8, 6, dt);
-    const zoom = this.phase === 'over' ? 0.62 : this.phase === 'victory' ? 0.6 : this.boss?.alive ? 1.2 + clamp((Math.hypot(player.x - this.boss.x, player.z - this.boss.z) - 8) / 8, 0, 1) * 0.28 : player.giant > 0 ? 1.12 : world.portals.length ? 1.08 : this.phase === 'cleared' ? 0.9 : 1;
+    const zoom = this.phase === 'over' ? 0.62 : this.phase === 'victory' ? 0.6 : this.boss?.alive ? 1.2 + clamp((Math.hypot(player.x - this.boss.x, player.z - this.boss.z) - 8) / 8, 0, 1) * 0.28 : player.giant > 0 ? 1.12 : world.portals.length ? 1.08 : this.phase === 'cleared' ? 0.9 : this.phase === 'travel' ? 0.86 : 1;
     stage.zoom = damp(stage.zoom, zoom, 2.6, dt);
     stage.pitch = damp(stage.pitch, this.phase === 'victory' ? 0.42 : 0.86, 3, dt);
     stage.distance = damp(stage.distance, 21, 3, dt);

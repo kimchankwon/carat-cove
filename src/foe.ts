@@ -39,6 +39,7 @@ export class Foe {
   mark = 0;
   scale = 1;
   hitPunch = 0;
+  private jolt = 0;
   private girth = 1;
   private punchAngle = 0;
   private clock = rand(0, 10);
@@ -91,6 +92,12 @@ export class Foe {
     this.vz += Math.sin(angle) * push;
   }
 
+  startle() {
+    this.jolt = 1;
+    this.flash = 0.8;
+    this.game.fx.label('!', this.x, this.height + 0.9, this.z, 0xff6b84, 1.1);
+  }
+
   punch(angle: number, power: number) {
     this.flash = 1;
     this.hitPunch = Math.min(1, 0.5 + power * 0.3);
@@ -107,6 +114,7 @@ export class Foe {
   update(dt: number) {
     const { game } = this;
     this.flash = Math.max(0, this.flash - dt * 9);
+    this.jolt = Math.max(0, this.jolt - dt * 3.2);
     this.hitPunch = damp(this.hitPunch, 0, 11, dt);
     this.chill = Math.max(0, this.chill - dt);
     if (this.chill === 0) this.chillStacks = 0;
@@ -157,15 +165,18 @@ export class Foe {
     if (!this.boss) this.girth = damp(this.girth, this.game.delve.size, 8, 0.016);
     const shake = this.frozen > 0 && this.frozen < 0.4 ? Math.sin(this.clock * 90) * 0.06 : 0;
     const push = this.hitPunch * 0.32;
-    root.position.set(this.x + Math.cos(this.punchAngle) * push + shake, 0, this.z + Math.sin(this.punchAngle) * push);
+    root.position.set(this.x + Math.cos(this.punchAngle) * push + shake, Math.sin(this.jolt * Math.PI) * 0.6, this.z + Math.sin(this.punchAngle) * push);
     root.rotation.set(Math.sin(this.punchAngle) * this.hitPunch * 0.35, Math.PI / 2 - this.facing, -Math.cos(this.punchAngle) * this.hitPunch * 0.35, 'XZY');
     const fade = this.alive || this.boss ? 0 : this.phaseTime / this.phaseSpan;
     const s = this.scale * this.girth * (fade < 0.35 ? 1 + 0.38 * Math.sin((fade / 0.35) * Math.PI) : 1 - ((fade - 0.35) / 0.65) * 0.7);
     root.scale.set(s * (1 + this.hitPunch * 0.18), s * (1 - this.hitPunch * 0.2), s * (1 + this.hitPunch * 0.18));
     this.body.animate({ phase: this.phase, progress: clamp(this.phaseTime / this.phaseSpan, 0, 1), time: this.clock, speed: Math.hypot(this.vx, this.vz) }, 0.016);
+    const ready = this.alive && this.phase === 'windup' ? clamp(this.phaseTime / this.phaseSpan, 0, 1) : 0;
+    if (ready) this.game.fx.glow(this.x, this.height * 0.7, this.z, (1.4 + ready) * this.scale, this.spec.colors[1], 0.3 + 0.7 * ready, Shape.star, this.clock * 3);
+    const pop = ready && this.phaseSpan - this.phaseTime < 0.08 ? 0.6 : 0;
     const frost = this.frozen > 0 ? 1 : this.chill > 0 ? 0.4 : 0;
     for (const { own } of this.body.materials) {
-      own.uFlash.value = Math.max(this.flash * 0.85, fade > 0 ? Math.max(0.5, 1 - fade * 0.6) : 0);
+      own.uFlash.value = Math.max(this.flash * 0.85, pop, fade > 0 ? Math.max(0.5, 1 - fade * 0.6) : 0);
       own.uStatus.value.set(0.1 + 0.1 * frost + (this.elite ? 0.4 : 0) + (this.enraged ? 0.35 : 0), 0.05 + 0.55 * frost + (this.elite ? 0.05 : 0), 0.16 + 0.95 * frost + (this.elite ? 0.2 : 0) + (this.enraged ? 0.1 : 0));
     }
     if (this.alive || this.phaseTime < 0.3) this.game.world.shadow(this.x, this.z, this.radius * 1.5, this.id === 'moth' ? 1.5 : 0);
@@ -269,7 +280,8 @@ export class Foe {
     this.enter('windup', span);
     this.vx *= 0.2;
     this.vz *= 0.2;
-    if (attack !== 'lunge') game.audio.warn();
+    if (attack === 'lunge') game.audio.ui('move');
+    else game.audio.warn();
     if (attack === 'charge') game.fx.warnLine(this.x, this.z, toward, 13, this.radius, span);
     if (attack === 'slam') {
       const reach = this.boss ? 2.6 : 1.7;
@@ -283,7 +295,6 @@ export class Foe {
       game.fx.warnCircle(this.targetX, this.targetZ, 3.7, span + 0.45);
     }
     if (attack === 'pull') game.fx.seal(this.x, this.z, 8, 3.2, this.spec.colors[1]);
-    game.fx.glow(this.x, this.height * 0.7, this.z, 2.2, this.spec.colors[1], 0.8, Shape.star);
   }
 
   private get slamRadius() { return (this.boss ? 3.9 : 2.6) * (this.elite ? 1.2 : 1); }

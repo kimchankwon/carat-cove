@@ -1,7 +1,7 @@
 import type { Game } from './game';
 import { Shape } from './fx';
 import { cloudBank } from './landmarks';
-import { pick, rand } from './math';
+import { pick, rand, TAU } from './math';
 import { loadPlush, PlushFigure } from './plush';
 import { ActorMaterial } from './shading';
 import * as THREE from 'three';
@@ -24,7 +24,7 @@ export class Guests {
   private at = 0;
   private friend: PlushFigure | null = null;
   private cloud = new THREE.Mesh(cloudBank(), new ActorMaterial());
-  private ride: { age: number; way: number; thrown: number } | null = null;
+  private ride: { age: number; way: number; thrown: number; hop: number } | null = null;
 
   constructor(private game: Game) {
     void loadPlush('bongbongee').then((art) => { this.friend = new PlushFigure(art); this.friend.root.scale.setScalar(1.1); });
@@ -80,7 +80,7 @@ export class Guests {
       return;
     }
     if (!this.friend || game.hero.id === 'bongbongee') return;
-    this.ride = { age: 0, way: pick([-1, 1]), thrown: 0 };
+    this.ride = { age: 0, way: pick([-1, 1]), thrown: 0, hop: 0 };
     game.stage.scene.add(this.friend.root, this.cloud);
     this.friend.setPose('happy');
     game.announce('BONGBONGEE brought snacks!');
@@ -104,17 +104,20 @@ export class Guests {
     const { halfX, halfZ } = game.world;
     ride.age += dt;
     const t = ride.age / 5.5;
-    const x = ride.way * (-1 + t * 2) * (halfX + 4);
-    const z = -halfZ * 0.72;
-    const y = 2 + Math.sin(game.time * 3) * 0.25;
+    ride.hop = Math.max(0, ride.hop - dt * 2.6);
+    const x = ride.way * (-1 + (t + Math.sin(t * TAU) * 0.135) * 2) * (halfX + 4);
+    const z = -halfZ * 0.45;
+    const y = 2.2 + Math.sin(game.time * 3) * 0.25;
     this.cloud.position.set(x, y - 0.75, z);
     this.cloud.scale.setScalar(0.62);
-    friend.root.position.set(x, y, z + 0.25);
+    friend.root.position.set(x, y + Math.sin(ride.hop * Math.PI) * 0.6, z + 0.25);
+    friend.root.scale.x = 1.1 * (ride.thrown % 2 ? -1 : 1);
     friend.root.rotation.set(-0.35, 0, Math.sin(game.time * 6) * 0.1);
     game.world.shadow(x, z, 1.6, 1);
     if (Math.random() < dt * 20) game.fx.burst({ x, y: y - 0.6, z, count: 1, color: [0xf7cac9, 0x92a8f0, 0xffffff], speed: 0.8, up: 0.6, size: 0.3, life: 0.9, shape: Shape.heart });
     if (ride.thrown < 3 && t > 0.3 + ride.thrown * 0.2) {
       ride.thrown++;
+      ride.hop = 1;
       game.audio.ui('pick');
       game.toss(x, y, z);
     }

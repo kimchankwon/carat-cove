@@ -7,7 +7,7 @@ float heartShape(vec2 p){ p.y = -p.y; p.x = abs(p.x); p.y += 0.5; return p.y + p
 float boxShape(vec2 p, vec2 b){ vec2 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
 float arrowShape(vec2 p){ float head = max(abs(p.y) + p.x - 1.5, -p.x + 0.3); return min(head, boxShape(p + vec2(0.55, 0.0), vec2(0.95, 0.42))); }
 vec2 spin(vec2 p, float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c) * p; }
-float starShape(vec2 p, float r){ float a = atan(p.x, -p.y); return length(p) - r * (0.72 + 0.28 * cos(a * 5.0)); }
+float starShape(vec2 p, float r){ p.y = -p.y; vec2 k = vec2(0.809017, -0.587785); p.x = abs(p.x); p -= 2.0 * max(dot(k, p), 0.0) * k; p -= 2.0 * max(dot(vec2(-k.x, k.y), p), 0.0) * vec2(-k.x, k.y); p.x = abs(p.x); p.y -= r * 0.94; vec2 e = 0.5 * vec2(-k.y, k.x) - vec2(0.0, 1.0); float h = clamp(dot(p, e) / dot(e, e), 0.0, r * 0.94); return length(p - e * h) * sign(p.y * e.x - p.x * e.y) - r * 0.06; }
 `;
 
 const MOTIFS = [

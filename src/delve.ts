@@ -287,10 +287,18 @@ export class Delve {
 
   power(foe: Foe) { return this.might * (this.suspects.size && !this.suspects.has(foe) ? 0.6 : 1); }
 
+  private triumph() {
+    const { player } = this.game;
+    player.celebrate(0.7);
+    player.bounce(8);
+    this.game.freeze(0.07);
+  }
+
   private caught(culprit: Foe) {
     const { game } = this;
     if (this.suspects.size) { game.announce('One down. Who else?'); return; }
     game.announce('Caught you!');
+    this.triumph();
     game.audio.chant();
     game.fx.shockwave(culprit.x, culprit.z, 12, 0xf2c14e, 0.7);
     game.fx.ripple(culprit.x, culprit.z, 1.2, 0xf2c14e);
@@ -327,14 +335,15 @@ export class Delve {
     if (this.id !== 'sync' || game.phase !== 'fight') return;
     this.wave = 1;
     game.announce('In sync!');
+    this.triumph();
     game.audio.cheer(1);
     game.audio.chant();
     game.stage.shake(0.35);
-    for (let i = 0; i < 3; i++) game.after(i * 0.12, () => game.fx.shockwave(0, 0, 9 + i * 4, [0xf7a8b4, 0xffffff, 0x92a8f0][i], 0.7));
+    for (let i = 0; i < 3; i++) game.after(i * 0.12, () => game.fx.shockwave(0, 0, [9, 6, 13][i], [0xf7a8b4, 0xffffff, 0x92a8f0][i], i ? 0.36 : 0.5));
     game.fx.ripple(0, 0, 1.3, 0xf7cac9);
     this.strike(0, 0, 24, 62, 0xf7cac9, { stun: 1, force: 12 });
     game.player.addGauge(20);
-    for (const live of this.lives) game.after(0.8, () => { if (this.id === 'sync') this.douse(live); });
+    this.lives.forEach((live, i) => game.after(0.8 + i * 0.08, () => { if (this.id === 'sync') this.douse(live); }));
   }
 
   slam(foe: Foe, speed: number) {
@@ -556,6 +565,8 @@ export class Delve {
     fx.shockwave(0, 0, 10, 0xffd447, 0.7);
     fx.burst({ x: 0, y: 1, z: 0, count: 70, color: [0xffd447, 0xff8fae, 0x8fb4ff, 0xffffff], speed: 9, up: 13, gravity: 12, drag: 1.2, size: 0.3, life: 1.8, shape: Shape.petal });
     game.encore(this.encores);
+    this.triumph();
+    game.stage.shake(0.3);
   }
 
   private reverse(dt: number, fighting: boolean) {
@@ -627,6 +638,7 @@ export class Delve {
       game.audio.roar();
       game.announce('You woke them up!');
       fx.shockwave(player.x, player.z, 10, 0xff4a68, 0.6);
+      game.foes.forEach((foe, i) => game.after(0.12 + i * 0.05, () => { if (foe.alive) foe.startle(); }));
     }
     if (this.pulseRate > 86) return;
     this.pace = 0.5;
@@ -694,9 +706,15 @@ export class Delve {
     stage.scene.add(mesh);
     const done = () => { mesh.removeFromParent(); mesh.material.dispose(); };
     mesh.position.set(x + 2.9, 12, 0);
-    fx.seal(x, 0, 4.4, 0.6, 0xffb74d);
-    game.process(0.42, (t) => { mesh.position.y = 12 - 10.8 * t * t * t; mesh.rotation.z = (1 - t) * (side ? 0.7 : -0.7); }, () => {
+    fx.seal(x, 0, 4.4, 0.8, 0xffb74d);
+    game.glance(x, 1.25);
+    game.process(0.68, (age) => {
+      const t = clamp((age - 0.3) / 0.7, 0, 1);
+      mesh.position.y = 12 + Math.sin(Math.min(1, age / 0.3) * Math.PI) * 0.8 - 10.8 * t * t * t;
+      mesh.rotation.z = (1 - t) * (side ? 0.7 : -0.7);
+    }, () => {
       this.wave = 1;
+      this.triumph();
       audio.boom(1);
       stage.shake(0.55);
       stage.distort(x, 0, 0, 0.03);
@@ -728,7 +746,9 @@ export class Delve {
       game.audio.ui('light');
       game.audio.crack();
       game.stage.shake(0.2);
-      fx.shockwave(live.x, live.z, 14, 0xfff0c0, 0.7);
+      fx.shockwave(live.x, live.z, 8, 0xfff0c0, 0.4);
+      player.celebrate(0.5);
+      player.bounce(8);
       fx.burst({ x: live.x, y: 1, z: live.z, count: 26, color: [0xffd05c, 0xffffff], speed: 8, up: 4, size: 0.34, life: 0.8, shape: Shape.star });
       this.strike(live.x, live.z, 26, 8, 0xffe08a, { stun: 1.6, force: 3 });
     }

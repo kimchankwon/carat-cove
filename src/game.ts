@@ -1,0 +1,1093 @@
+import { Air, airFor } from './air.ts';
+import { Audio } from './audio.ts';
+import { byId, speech, type Miniteen } from './characters.ts';
+import { Clock, isNight } from './clock.ts';
+import { Field, Prop, type Look } from './field.ts';
+import { Figure, drawPortrait, loadArt, type Pose } from './figures.ts';
+import { Input, type Button } from './input.ts';
+import { PLAZA, WIDTH, DEPTH, groundOpen, sandAmount, waterAt } from './island.ts';
+import { ITEMS, shapeOf, type Item } from './items.ts';
+import { clamp, pick } from './math.ts';
+import { geometryOf } from './models.ts';
+import { findPath } from './nav.ts';
+import { HOBBY_MODEL, Neighbourhood, type Neighbour } from './neighbours.ts';
+import { shared } from './shading.ts';
+import { Jukebox } from './songs.ts';
+import { Stage, Thumbnails, type Lamp, type Quality } from './stage.ts';
+import { Room, Terrain } from './terrain.ts';
+import { Ui, safe, type PanelName } from './ui.ts';
+import { ROOM, SAVE_KEY, Village, doorOf, footprint, type Placed } from './village.ts';
+
+type Mode = 'title' | 'play' | 'decorate' | 'fishing' | 'concert';
+interface Target { label: string; run: () => void; x: number; z: number }
+interface Decor { item: string | null; from: Placed | null; turn: number; x: number; z: number; brush: number | null; ok: boolean; why: string }
+interface Bug { item: Item; prop: Prop; x: number; z: number; hx: number; hz: number; phase: number; fleeing: number }
+interface Cast { x: number; z: number; where: 'sea' | 'river'; prop: Prop; bite: number; until: number; nibble: number; now: number }
+
+const WALK = 4.3;
+const RUN = 6.9;
+const at = { x: 0, y: 0 };
+
+export class Game {
+  mode: Mode = 'title';
+  place = 'island';
+  village!: Village;
+  readonly clock = new Clock();
+  readonly audio = new Audio();
+  readonly jukebox = new Jukebox();
+  readonly stage: Stage;
+  readonly ui: Ui;
+  readonly input: Input;
+  readonly neighbours: Neighbourhood;
+  readonly player = { x: PLAZA.x + 0.5, z: PLAZA.z + 6.5, speed: 0, sideways: 0, dx: 0, dz: 1, cheer: 0 };
+  busy = false;
+  private figure: Figure | null = null;
+  private guest: { figure: Figure; id: string } | null = null;
+  private terrain = new Terrain();
+  private room = new Room(ROOM.width, ROOM.depth);
+  private outdoors = new Field((placed) => this.look(placed));
+  private inner = new Field((placed) => this.look(placed));
+  private air = new Air();
+  private thumbs: Thumbnails;
+  private path: { x: number; z: number }[] = [];
+  private then: (() => void) | null = null;
+  private target: Target | null = null;
+  private lookIn = 0;
+  private slowIn = 0;
+  private saveIn = 15;
+  private stepIn = 0;
+  private bugs: Bug[] = [];
+  private bugIn = 2;
+  private cast: Cast | null = null;
+  private decor: Decor = { item: null, from: null, turn: 0, x: 0, z: 0, brush: null, ok: false, why: '' };
+  private ghost: Prop | null = null;
+  private lampCache: Lamp[] = [];
+  private concertEnds = 0;
+  private bubbles: HTMLElement[] = [];
+  private time = 0;
+  private shownSeason = '';
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.stage = new Stage(canvas);
+    this.stage.scene.add(this.terrain.group, this.room.group, this.outdoors.group, this.inner.group, this.air.points);
+    this.inner.group.visible = false;
+    this.thumbs = new Thumbnails(this.stage.renderer, geometryOf);
+    this.neighbours = new Neighbourhood(this.outdoors.group);
+    this.neighbours.onSquabble = () => {
+      const { squabble } = this.village.save;
+      if (squabble) this.ui.toast(`${byId.get(squabble.pair[0])!.name} and ${byId.get(squabble.pair[1])!.name} are squabbling over ${squabble.over}.`);
+    };
+    this.input = new Input(canvas, document.getElementById('knob')!);
+    this.input.onButton = (button) => this.button(button);
+    this.input.onTap = (x, y) => this.tap(x, y);
+    this.input.onHover = (x, y) => { if (this.mode === 'decorate') this.aim(x, y); };
+    this.ui = new Ui({
+      act: (action, value) => this.act(action, value),
+      icon: (item) => this.icon(item),
+      song: () => this.jukebox,
+      village: () => this.village,
+      sound: (name) => this.audio.play(name),
+      babble: (character, letter) => this.audio.babble(character.voice, letter),
+    });
+    this.jukebox.onChange = () => { this.audio.duck(Boolean(this.jukebox.playing)); if (this.ui.panel === 'songs') this.ui.draw(); };
+    void this.jukebox.load();
+    const layer = document.getElementById('bubbles')!;
+    for (let i = 0; i < 6; i++) {
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.hidden = true;
+      layer.append(bubble);
+      this.bubbles.push(bubble);
+    }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+    window.addEventListener('pagehide', () => this.save());
+  }
+
+  icon(item: Item) {
+    return this.thumbs.get(item.model, item.color ?? 0xffffff);
+  }
+
+  async enter(village: Village, playing: boolean) {
+    this.village = village;
+    village.onChange = (place) => this.redraw(place);
+    this.stage.setQuality(village.save.settings.quality);
+    this.audio.level(village.save.settings.music, village.save.settings.sound);
+    this.jukebox.volume(village.save.settings.music);
+    document.getElementById('fps')!.hidden = !village.save.settings.fps;
+    this.shownSeason = '';
+    this.place = 'island';
+    this.terrain.drawPaths(village.save.paths);
+    this.redraw('island');
+    this.refreshSky();
+    const house = village.placed('island').find((item) => item.kind === 'house')!;
+    const door = doorOf(house);
+    this.player.x = playing ? door.x : PLAZA.x + 0.5;
+    this.player.z = playing ? door.z + 0.5 : PLAZA.z + 3;
+    this.stage.follow(this.player.x, this.player.z, 0, false);
+    await Promise.all([this.dressPlayer(), this.neighbours.sync(village)]);
+    if (playing) {
+      this.mode = 'play';
+      document.getElementById('hud')!.hidden = false;
+      this.save();
+      if (village.news.length) this.ui.toast(village.news.slice(0, 2).join(' '));
+    }
+    this.figure?.show(playing);
+  }
+
+  private async dressPlayer() {
+    const art = await loadArt(this.village.save.player);
+    this.figure?.dispose();
+    this.figure = new Figure(art).addTo(this.stage.scene);
+  }
+
+  save() {
+    if (this.mode === 'title' || !this.village || this.decor.from) return;
+    this.village.touch();
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.village.save));
+    } catch {
+      this.ui.toast('This browser would not save. Use Settings to save to a file.');
+    }
+  }
+
+  private look(placed: Placed): Look {
+    const shape = shapeOf(placed.kind);
+    const item = ITEMS[placed.kind];
+    if (item?.kind === 'seed') {
+      const growth = this.village.growth(placed);
+      return { model: `sprout${growth >= 1 ? 2 : growth > 0.4 ? 1 : 0}`, scale: 1, color: item.color ?? 0xffffff };
+    }
+    const wild = ['tree', 'pine', 'bush', 'rock', 'weed'].includes(placed.kind) || placed.kind.startsWith('tree-');
+    const picked = placed.kind.startsWith('tree-') && placed.used === this.village.save.today.day;
+    return { model: picked ? 'tree' : shape.model, scale: wild ? 0.86 + ((placed.id * 37) % 30) / 100 : 1, color: placed.color ?? shape.color ?? 0xffffff };
+  }
+
+  private redraw(place: string) {
+    const list = this.village.placed(place);
+    if (place === 'island') this.outdoors.load(list);
+    else if (place === this.place) this.inner.load(list);
+    this.lampCache = this.village.placed(this.place).filter((item) => shapeOf(item.kind).light).map((item) => {
+      const [w, d] = footprint(item.kind, item.turn);
+      const building = ['home', 'house', 'shop'].includes(item.kind);
+      return { x: item.x + w / 2, y: 1.6, z: item.z + (building ? d + 0.6 : d / 2), reach: building ? 5.5 : 6.5, color: shapeOf(item.kind).light! };
+    });
+  }
+
+  private refreshSky() {
+    const { clock, stage } = this;
+    const season = clock.season();
+    const weather = clock.weather();
+    const hour = clock.hour();
+    stage.indoors = this.place !== 'island';
+    stage.setTime(hour, season, weather);
+    if (this.shownSeason !== season) {
+      this.shownSeason = season;
+      this.terrain.setSeason(season);
+    }
+    this.air.set(stage.indoors ? 'none' : airFor(season, weather, isNight(hour)), stage.renderer.getPixelRatio());
+    this.audio.hour = hour;
+    const date = clock.date();
+    this.ui.hud(date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), `${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${season}`);
+  }
+
+  update(dt: number) {
+    this.time += dt;
+    shared.uTime.value = this.time;
+    const { player, stage, village } = this;
+    this.input.update();
+    shared.uVeil.value = ['title', 'concert'].includes(this.mode) || this.place !== 'island' ? 0 : 1;
+    const free = !this.ui.panel && !this.ui.talking && !this.busy;
+    if (this.mode === 'title') {
+      const drift = this.time * 0.05;
+      stage.follow(PLAZA.x + Math.sin(drift) * 13, PLAZA.z + 5 + Math.cos(drift * 0.8) * 8, dt, false);
+    } else {
+      this.movePlayer(dt, free);
+      const inside = this.place !== 'island';
+      stage.follow(inside ? 6 : player.x, inside ? clamp(player.z, 3.4, 4.6) : player.z - (this.mode === 'concert' ? 1.5 : 0), dt, this.mode === 'decorate');
+    }
+    if (this.place === 'island') this.outdoors.refresh(stage.focus.x, stage.focus.z, stage.halfWidth, 36, 14);
+    else this.inner.refresh(stage.focus.x, stage.focus.z, 30, 30, 30);
+    player.cheer = Math.max(0, player.cheer - dt);
+    this.figure?.update(dt, player.x, player.z, player.speed, player.sideways, this.mode === 'concert' ? 'dance' : player.cheer > 0 ? 'happy' : null, this.mode === 'concert' ? 0.88 : 0);
+    if (this.guest) this.guest.figure.update(dt, 6, 3.6, 0, player.x - 6, village.mood(this.guest.id));
+    if (this.place === 'island') {
+      if (this.mode === 'concert') this.perform(dt);
+      else this.neighbours.update(dt, this.time, village);
+      this.updateBugs(dt);
+      this.updateFishing();
+    }
+    this.placeBubbles();
+    this.lookIn -= dt;
+    if (this.lookIn <= 0) {
+      this.lookIn = 0.1;
+      this.target = this.mode === 'play' && free ? this.findTarget() : null;
+      this.ui.prompt(this.mode === 'fishing' ? (this.cast!.now ? 'Pull!' : 'Wait for the float to dive') : this.target?.label ?? '');
+      if (this.jukebox.playing) this.showLyric(this.jukebox.currentLine());
+      else this.showLyric('');
+    }
+    this.slowIn -= dt;
+    if (this.slowIn <= 0) {
+      this.slowIn = 1;
+      this.refreshSky();
+      stage.setLamps(this.lampCache);
+      if (this.mode !== 'title') this.checkProgress();
+    }
+    this.saveIn -= dt;
+    if (this.saveIn <= 0) {
+      this.saveIn = 15;
+      this.save();
+      if (village.startDay()) this.neighbours.list.forEach((n) => n.halt());
+      this.redraw('island');
+    }
+  }
+
+  private lyric = '';
+  private showLyric(line: string) {
+    if (line === this.lyric) return;
+    this.lyric = line;
+    document.getElementById('lyric')!.textContent = line;
+  }
+
+  private checkProgress() {
+    const owed = this.village.kitsOwed();
+    if (owed > 0) {
+      this.village.gain('homekit', owed);
+      this.audio.play('star');
+      this.ui.toast('Someone wants to move in! Place the home kit from your Pockets.', 'homekit');
+    }
+  }
+
+  private movePlayer(dt: number, free: boolean) {
+    const { player, input } = this;
+    let { x, z } = input;
+    if (!free || this.mode === 'concert') x = z = 0;
+    const steering = Math.hypot(x, z) > 0.1;
+    if (steering) {
+      this.path = [];
+      this.then = null;
+      if (this.mode === 'fishing') this.endFishing();
+    }
+    let pace = input.run ? RUN : WALK;
+    if (!steering && this.path.length && free) {
+      const next = this.path[0];
+      const away = Math.hypot(next.x - player.x, next.z - player.z);
+      if (away < Math.max(0.08, pace * dt * 1.2)) {
+        this.path.shift();
+        if (!this.path.length) {
+          const { then } = this;
+          this.then = null;
+          then?.();
+        }
+      } else {
+        x = (next.x - player.x) / away;
+        z = (next.z - player.z) / away;
+      }
+    }
+    const amount = Math.min(1, Math.hypot(x, z));
+    const beforeX = player.x;
+    const beforeZ = player.z;
+    if (amount > 0.1) {
+      player.dx = x / amount;
+      player.dz = z / amount;
+      const step = pace * amount * Math.min(dt, 0.05);
+      if (!this.collides(player.x + player.dx * step, player.z)) player.x += player.dx * step;
+      if (!this.collides(player.x, player.z + player.dz * step)) player.z += player.dz * step;
+      player.sideways = player.dx;
+    }
+    const moved = Math.hypot(player.x - beforeX, player.z - beforeZ);
+    player.speed = dt > 0 ? moved / dt : 0;
+    if (moved > 0) {
+      this.stepIn -= moved;
+      if (this.stepIn <= 0) {
+        this.stepIn = 1.35;
+        const path = this.village.save.paths[`${Math.floor(player.x)},${Math.floor(player.z)}`];
+        this.audio.play(this.place !== 'island' ? 'wood' : path ? 'step' : sandAmount(player.x, player.z) > 0.5 ? 'sand' : 'step');
+      }
+      if (this.place !== 'island' && player.z > ROOM.depth - 0.55 && Math.abs(player.x - 6) < 1.3) void this.leaveRoom();
+    } else if (this.path.length && amount > 0.1) {
+      this.path = [];
+      this.then = null;
+    }
+  }
+
+  private collides(x: number, z: number) {
+    const { village, place, player } = this;
+    const r = 0.28;
+    if (village.blocked(place, player.x, player.z)) return false;
+    return village.blocked(place, x - r, z - r) || village.blocked(place, x + r, z - r) || village.blocked(place, x - r, z + r) || village.blocked(place, x + r, z + r);
+  }
+
+  private findTarget(): Target | null {
+    const { player, village, place } = this;
+    const px = player.x + player.dx * 0.5;
+    const pz = player.z + player.dz * 0.5;
+    let best: Target | null = null;
+    let score = Infinity;
+    const offer = (x: number, z: number, reach: number, label: string, run: () => void, bonus = 0) => {
+      const away = Math.hypot(x - px, z - pz);
+      if (away > reach || away - bonus >= score) return;
+      score = away - bonus;
+      best = { label, run, x, z };
+    };
+    if (place !== 'island') {
+      if (this.guest) offer(6, 3.6, 2.4, `Talk to ${byId.get(this.guest.id)!.name}`, () => void this.talkTo(this.guest!.id), 1);
+      offer(6, ROOM.depth - 0.5, 1.4, 'Go outside', () => void this.leaveRoom());
+    } else {
+      for (const n of this.neighbours.list) if (!n.inside) offer(n.x, n.z, 2.2, `Talk to ${n.character.name}`, () => void this.talkTo(n.character.id, n), 1.4);
+      for (const bug of this.bugs) offer(bug.x, bug.z, 1.9, `Catch the ${bug.item.name.toLowerCase()}`, () => this.catchBug(bug), 1.2);
+    }
+    for (const item of village.placed(place)) {
+      if (Math.abs(item.x - px) > 10 || Math.abs(item.z - pz) > 7) continue;
+      const [w, d] = footprint(item.kind, item.turn);
+      const x = clamp(px, item.x + 0.2, item.x + w - 0.2);
+      const z = clamp(pz, item.z + 0.2, item.z + d - 0.2);
+      const known = ITEMS[item.kind];
+      if (item.kind === 'house') offer(doorOf(item).x, doorOf(item).z - 0.3, 1.5, 'Go home', () => void this.enterRoom('house'), 0.6);
+      else if (item.kind === 'home') offer(doorOf(item).x, doorOf(item).z - 0.3, 1.5, `Visit ${byId.get(item.owner!)!.name}`, () => void this.visit(item.owner!), 0.4);
+      else if (item.kind === 'shop') offer(doorOf(item).x, doorOf(item).z - 0.3, 1.8, 'Open the shop', () => this.ui.open('shop'), 0.6);
+      else if (item.kind.startsWith('tree') || item.kind === 'pine') { if (item.used !== village.save.today.day) offer(x, z, 1.25, item.kind.startsWith('tree-') ? `Shake the ${item.kind.slice(5)} tree` : 'Shake the tree', () => this.gather(item)); }
+      else if (item.kind === 'rock') { if (item.used !== village.save.today.day) offer(x, z, 1.3, 'Tap the rock', () => this.gather(item)); }
+      else if (item.kind === 'weed') offer(x, z, 1.1, 'Pick the clover', () => this.gather(item));
+      else if (known?.kind === 'forage' || known?.kind === 'flower') offer(x, z, 1.1, `Pick up the ${known.name.toLowerCase()}`, () => this.gather(item));
+      else if (known?.kind === 'seed') {
+        const growth = village.growth(item);
+        if (growth >= 1) offer(x, z, 1.3, 'Harvest', () => this.harvest(item), 0.3);
+        else if (!item.watered) offer(x, z, 1.3, 'Water the sprout', () => this.water(item), 0.3);
+      } else if (known?.use === 'craft') offer(x, z, 1.4, 'Craft something', () => this.ui.open('craft'));
+      else if (known?.use === 'jukebox') offer(x, z, 1.4, 'Use the jukebox', () => this.ui.open('songs'));
+      else if (known?.use === 'mirror') offer(x, z, 1.4, 'Change who you are', () => this.ui.open('mirror'));
+      else if (known?.use === 'stage') offer(x, z, 1.6, 'Start the concert', () => void this.startConcert(item));
+    }
+    if (place === 'island' && !best) {
+      for (const reach of [1.3, 2, 2.8]) {
+        const x = player.x + player.dx * reach;
+        const z = player.z + player.dz * reach;
+        const where = waterAt(x, z);
+        if (where && this.isWater(x, z)) return { label: 'Fish here', run: () => this.startFishing(where), x, z };
+      }
+    }
+    return best;
+  }
+
+  private isWater(x: number, z: number) {
+    const cx = Math.floor(x);
+    const cz = Math.floor(z);
+    return cx < 0 || cz < 0 || cx >= WIDTH || cz >= DEPTH || groundOpen[cz * WIDTH + cx] === 0;
+  }
+
+  private cheer(seconds = 0.9) {
+    this.player.cheer = seconds;
+    this.figure?.bump();
+  }
+
+  private got(found: { item: string; amount: number }[], sound: 'pick' | 'catch' = 'pick') {
+    this.audio.play(sound);
+    this.cheer(sound === 'catch' ? 1.6 : 0.6);
+    this.ui.toast(found.map(({ item, amount }) => (amount > 1 ? `${amount} × ${ITEMS[item].name}` : ITEMS[item].name)).join(', '), found[0].item);
+  }
+
+  private gather(item: Placed) {
+    this.audio.play(item.kind === 'rock' ? 'knock' : item.kind.startsWith('tree') || item.kind === 'pine' ? 'shake' : 'pick');
+    const found = this.village.gather(item);
+    if (typeof found === 'string') this.ui.toast(found);
+    else this.got(found);
+  }
+
+  private harvest(item: Placed) {
+    const found = this.village.harvest(item);
+    if (found) this.got([found], 'catch');
+  }
+
+  private water(item: Placed) {
+    item.watered = true;
+    this.audio.play('splash');
+    this.cheer();
+    const left = (ITEMS[item.kind].grows!.hours * (1 - this.village.growth(item))) / 2;
+    this.ui.toast(left < 1 ? 'Watered. Ready within the hour.' : `Watered. Ready in about ${Math.round(left)} hour${Math.round(left) === 1 ? '' : 's'}.`, ITEMS[item.kind].grows!.crop);
+    this.redraw('island');
+  }
+
+  private updateBugs(dt: number) {
+    const { player } = this;
+    this.bugIn -= dt;
+    if (this.bugIn <= 0 && this.mode !== 'title') {
+      this.bugIn = 5;
+      if (this.bugs.length < 4 && this.clock.weather() === 'clear') {
+        const item = this.village.bugNow();
+        const angle = Math.random() * Math.PI * 2;
+        const x = player.x + Math.cos(angle) * 11;
+        const z = player.z + Math.sin(angle) * 9;
+        if (item && !this.village.blocked('island', x, z) && sandAmount(x, z) < 0.3) {
+          const prop = new Prop('bug', item.color);
+          this.outdoors.group.add(prop.group);
+          this.bugs.push({ item, prop, x, z, hx: x, hz: z, phase: Math.random() * 9, fleeing: 0 });
+        }
+      }
+    }
+    this.bugs = this.bugs.filter((bug) => {
+      const away = Math.hypot(bug.x - player.x, bug.z - player.z);
+      if (player.speed > 5.4 && away < 3.6) bug.fleeing = Math.max(bug.fleeing, 0.01);
+      if (bug.fleeing) {
+        bug.fleeing += dt;
+        bug.x += ((bug.x - player.x) / Math.max(away, 0.1)) * dt * 6;
+      } else {
+        bug.phase += dt;
+        bug.x = bug.hx + Math.sin(bug.phase * 0.5) * 1.1;
+        bug.z = bug.hz + Math.sin(bug.phase * 0.8) * 0.7;
+      }
+      const flap = 0.55 + Math.abs(Math.sin(this.time * 11 + bug.phase)) * 0.45;
+      bug.prop.set(bug.x, 0.75 + Math.sin(bug.phase * 2.1) * 0.22 + bug.fleeing * 3, bug.z, Math.sin(bug.phase) * 0.5, [flap * 0.7, 0.62, 0.62]);
+      if (bug.fleeing < 2 && away < 24) return true;
+      bug.prop.dispose();
+      return false;
+    });
+  }
+
+  private catchBug(bug: Bug) {
+    if (bug.fleeing) return;
+    this.bugs = this.bugs.filter((other) => other !== bug);
+    bug.prop.dispose();
+    this.village.gain(bug.item.id);
+    this.got([{ item: bug.item.id, amount: 1 }], 'catch');
+  }
+
+  private startFishing(where: 'sea' | 'river') {
+    const { player } = this;
+    let reach = 3.6;
+    while (reach > 1.2 && !this.isWater(player.x + player.dx * reach, player.z + player.dz * reach)) reach -= 0.3;
+    const prop = new Prop('bobber');
+    this.outdoors.group.add(prop.group);
+    this.cast = { x: player.x + player.dx * reach, z: player.z + player.dz * reach, where, prop, bite: this.time + 1.8 + Math.random() * 3.6, until: 0, nibble: 0, now: 0 };
+    this.mode = 'fishing';
+    this.audio.play('splash');
+  }
+
+  private updateFishing() {
+    const { cast } = this;
+    if (!cast) return;
+    if (!cast.now && this.time > cast.bite) {
+      cast.now = 1;
+      cast.until = this.time + 1.05;
+      this.lookIn = 0;
+      this.audio.play('bite');
+    } else if (cast.now && this.time > cast.until) {
+      this.audio.play('miss');
+      this.ui.toast('It got away.');
+      this.endFishing();
+      return;
+    } else if (!cast.now && this.time > cast.nibble) cast.nibble = this.time + 0.9 + Math.random();
+    const dip = cast.now ? -0.42 : Math.max(0, cast.nibble - this.time - 0.75) * -0.8;
+    cast.prop.set(cast.x, -0.24 + Math.sin(this.time * 3) * 0.04 + dip, cast.z);
+  }
+
+  private pull() {
+    const { cast } = this;
+    if (!cast) return;
+    if (cast.now) {
+      const fish = this.village.hook(cast.where);
+      this.village.gain(fish.id);
+      this.audio.play('splash');
+      this.got([{ item: fish.id, amount: 1 }], 'catch');
+    } else {
+      this.audio.play('miss');
+      this.ui.toast('Too soon. Wait until the float dives.');
+    }
+    this.endFishing();
+  }
+
+  private endFishing() {
+    this.cast?.prop.dispose();
+    this.cast = null;
+    if (this.mode === 'fishing') this.mode = 'play';
+  }
+
+  private async talkTo(id: string, neighbour?: Neighbour) {
+    const { village, ui, player } = this;
+    const character = byId.get(id)!;
+    if (neighbour) {
+      neighbour.held = true;
+      neighbour.halt();
+      neighbour.sideways = player.x - neighbour.x;
+    }
+    this.path = [];
+    const mood = (): Pose => (village.mood(id) === 'sad' ? 'sad' : 'happy');
+    const parcelFrom = Object.entries(village.save.requests).find(([, request]) => request.accepted && request.to === id)?.[0];
+    let text = village.talk(id);
+    if (parcelFrom) {
+      const done = village.finishRequest(parcelFrom)!;
+      text = `Is that from ${byId.get(parcelFrom)!.name}? A ${ITEMS[done.item].name.toLowerCase()}! Tell them I love it.`;
+      this.reward(done.gems, done.reward);
+    }
+    for (;;) {
+      const { squabble } = village.save;
+      const request = village.save.requests[id];
+      const canHelp = !request?.accepted && !village.save.today.asked.includes(id);
+      const ready = request?.accepted && request.kind === 'bring' && village.count(request.item) >= request.count;
+      const options: [string, string][] = [];
+      if (squabble?.pair.includes(id)) options.push(['patch', 'Help patch things up']);
+      if (ready) options.push(['finish', `Hand over ${request.count > 1 ? `${request.count} × ` : 'the '}${ITEMS[request.item].name.toLowerCase()}`]);
+      if (canHelp || (request && !request.accepted)) options.push(['ask', 'Need any help?']);
+      options.push(['chat', 'Chat']);
+      if (!village.save.today.gifted.includes(id)) options.push(['gift', 'Give a gift']);
+      options.push(['bye', 'Bye for now']);
+      const choice = options[await ui.say(character, text, options.map(([, label]) => label), mood())]?.[0] ?? 'bye';
+      if (choice === 'bye') break;
+      if (choice === 'chat') text = this.gossip(character);
+      if (choice === 'patch') {
+        const other = squabble!.pair.find((name) => name !== id)!;
+        village.patchUp();
+        this.audio.play('star');
+        text = `You are right. Falling out over ${squabble!.over} is silly. I will go and find ${byId.get(other)!.name}.`;
+      }
+      if (choice === 'finish') {
+        const done = village.finishRequest(id)!;
+        this.reward(done.gems, done.reward);
+        text = pick(speech(character, 'thanks'));
+      }
+      if (choice === 'ask') {
+        const wanted = village.requestFrom(id)!;
+        const detail = wanted.kind === 'bring' ? `Could you bring me ${wanted.count > 1 ? `${wanted.count} × ` : 'one '}${ITEMS[wanted.item].name.toLowerCase()}?` : `Could you take this ${ITEMS[wanted.item].name.toLowerCase()} to ${byId.get(wanted.to!)!.name}?`;
+        wanted.accepted = (await ui.say(character, `${pick(speech(character, 'ask'))} ${detail}`, ['Of course', 'Not today'], mood())) === 0;
+        text = wanted.accepted ? 'Thank you! It is in your Journal if you forget.' : 'No problem. Ask me again if you change your mind.';
+      }
+      if (choice === 'gift') {
+        ui.hush();
+        const item = await this.chooseGift();
+        const result = item ? village.give(id, item) : null;
+        text = result?.line ?? 'Changed your mind? That is all right.';
+        if (result) this.audio.play(result.loved ? 'star' : 'pick');
+      }
+    }
+    ui.hush();
+    if (neighbour) neighbour.held = false;
+    this.refreshSky();
+    this.save();
+  }
+
+  private gossip(character: Miniteen) {
+    const { village } = this;
+    const friends = village.save.residents.filter((id) => id !== character.id).sort((a, b) => village.friendship(character.id, b) - village.friendship(character.id, a));
+    const closest = friends[0];
+    if (closest && Math.random() < 0.3 && village.friendship(character.id, closest) >= 6) return `I spend a lot of time with ${byId.get(closest)!.name} lately. Bring them ${ITEMS[byId.get(closest)!.loves[1]].name.toLowerCase()} if you want to make them smile.`;
+    return village.line(character);
+  }
+
+  private giftAnswer: ((item: string | null) => void) | null = null;
+  private chooseGift() {
+    this.ui.open('gift');
+    return new Promise<string | null>((resolve) => { this.giftAnswer = resolve; });
+  }
+
+  private reward(gems: number, item: string) {
+    this.audio.play('coin');
+    this.ui.toast(`${gems} gems and a ${ITEMS[item].name.toLowerCase()}`, item);
+  }
+
+  private async visit(owner: string) {
+    const neighbour = this.neighbours.list.find((n) => n.character.id === owner);
+    const { name } = byId.get(owner)!;
+    this.audio.play('knock');
+    if (neighbour?.asleep) this.ui.toast(`${name} is asleep. You can hear gentle snoring.`);
+    else if (neighbour && (neighbour.inside || neighbour.stop.spot === 'home')) await this.enterRoom(owner);
+    else this.ui.toast(`${name} is out. Try the Journal to see where.`);
+  }
+
+  private async enterRoom(place: string) {
+    if (this.busy) return;
+    this.busy = true;
+    this.audio.play('door');
+    this.path = [];
+    this.village.furnish(place === 'house' ? this.village.save.residents[0] : place);
+    if (place !== 'house') this.guest = { id: place, figure: new Figure(await loadArt(place)).addTo(this.stage.scene) };
+    this.place = place;
+    this.player.x = 6;
+    this.player.z = ROOM.depth - 1.6;
+    this.player.dz = -1;
+    this.room.paint(byId.get(place === 'house' ? this.village.save.player : place)!.accent);
+    this.showPlace();
+    this.busy = false;
+  }
+
+  private async leaveRoom() {
+    if (this.busy || this.place === 'island') return;
+    const kind = this.place;
+    if (this.mode === 'decorate') this.stopDecorating();
+    this.guest?.figure.dispose();
+    this.guest = null;
+    const building = this.village.placed('island').find((item) => (kind === 'house' ? item.kind === 'house' : item.owner === kind));
+    this.place = 'island';
+    if (building) Object.assign(this.player, doorOf(building));
+    this.player.z += 0.3;
+    this.player.dz = 1;
+    this.path = [];
+    this.audio.play('door');
+    this.showPlace();
+  }
+
+  private showPlace() {
+    const inside = this.place !== 'island';
+    this.room.group.visible = this.inner.group.visible = inside;
+    this.terrain.group.visible = this.outdoors.group.visible = !inside;
+    this.redraw(this.place);
+    this.refreshSky();
+    this.stage.pitch = inside ? 0.78 : 0.63;
+    this.stage.distance = inside ? 20 : 25;
+    this.stage.follow(inside ? 6 : this.player.x, inside ? 4.6 : this.player.z, 0, false);
+    this.stage.setLamps(this.lampCache);
+  }
+
+  async startConcert(stagePlace: Placed) {
+    const { village } = this;
+    if (!village.concertReady()) {
+      this.ui.toast(`The concert needs all 14 of you. ${village.save.residents.length} of 13 neighbours live here.`);
+      return;
+    }
+    this.mode = 'concert';
+    this.concertEnds = this.time + 60;
+    const [w] = footprint(stagePlace.kind, stagePlace.turn);
+    const middle = stagePlace.x + w / 2;
+    this.neighbours.list.forEach((n, i) => {
+      n.held = true;
+      n.inside = false;
+      n.x = middle - 3.6 + (i % 7) * 1.2 + (i > 6 ? 0.6 : 0);
+      n.z = stagePlace.z + (i > 6 ? 1.3 : 2.7);
+    });
+    this.player.x = middle;
+    this.player.z = stagePlace.z + 4;
+    if (this.jukebox.songs.length && !this.jukebox.playing) void this.jukebox.play(pick(this.jukebox.songs));
+    this.ui.toast('All 14 of you, together at last!');
+    this.audio.play('star');
+  }
+
+  private perform(dt: number) {
+    for (const n of this.neighbours.list) {
+      n.figure?.show(true);
+      n.figure?.update(dt, n.x, n.z, 0, 1, 'dance', 0.88);
+    }
+    if (this.time < this.concertEnds) return;
+    this.mode = 'play';
+    this.village.save.concerts++;
+    this.village.save.gems += 1000;
+    this.neighbours.list.forEach((n) => { n.held = false; n.arrive(this.village); this.village.cheer(n.character.id, 24); });
+    this.player.z += 2;
+    this.ui.toast('What a night! The crowd left 1,000 gems.');
+    this.save();
+  }
+
+  private placeBubbles() {
+    let used = 0;
+    if (this.place === 'island' && this.mode !== 'title' && this.mode !== 'concert') for (const n of this.neighbours.list) {
+      if (used >= this.bubbles.length || n.inside || n.held) continue;
+      const mood = this.village.save.squabble?.pair.includes(n.character.id);
+      const talkative = !this.village.save.today.asked.includes(n.character.id) && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 9;
+      const model = n.bubble && n.bubble.until > this.time ? n.bubble.model : null;
+      if (!model && !mood && !talkative) continue;
+      this.stage.toScreen(n.x, 2.5, n.z, at);
+      if (at.x < -60 || at.x > window.innerWidth + 60 || at.y < -60 || at.y > window.innerHeight + 60) continue;
+      const element = this.bubbles[used++];
+      const key = model ?? (mood ? '!' : '?');
+      if (element.dataset.key !== key) {
+        element.dataset.key = key;
+        element.classList.toggle('ask', !model);
+        element.innerHTML = model ? `<img src="${this.thumbs.get(model, model === 'fruit' ? 0xff9a2e : 0xffffff)}" alt="">` : key;
+      }
+      element.style.transform = `translate(${(at.x + 12).toFixed(1)}px, ${(at.y - 50).toFixed(1)}px)`;
+      element.hidden = false;
+    }
+    for (let i = used; i < this.bubbles.length; i++) if (!this.bubbles[i].hidden) this.bubbles[i].hidden = true;
+  }
+
+  private button(button: Button) {
+    if (this.mode === 'title' || this.busy) return;
+    if (button === 'use') {
+      if (this.ui.panel) return;
+      if (this.ui.use()) return;
+      if (this.mode === 'fishing') this.pull();
+      else if (this.mode === 'decorate') this.confirmPlace();
+      else if (this.mode === 'play') this.target?.run();
+    } else if (button === 'back') {
+      if (this.ui.panel) this.closePanel();
+      else if (this.ui.talking) this.ui.choose(99);
+      else if (this.mode === 'decorate') { if (this.decor.item || this.decor.brush !== null) this.dropHeld(); else this.stopDecorating(); }
+      else if (this.mode === 'fishing') this.endFishing();
+      else if (this.mode === 'play') this.ui.open('settings');
+    } else if (this.ui.talking || this.mode === 'fishing' || this.mode === 'concert') return;
+    else if (button === 'turn') this.rotate();
+    else if (button === 'decorate') this.act('decorate', '');
+    else if (button === 'craft') {
+      const near = this.village.placed(this.place).some((item) => item.kind === 'workbench' && Math.hypot(item.x - this.player.x, item.z - this.player.z) < 5);
+      if (near) this.ui.open('craft');
+      else this.ui.toast('You need a workbench. There is one by the shop.', 'workbench');
+    } else if (this.ui.panel === button) this.closePanel();
+    else this.ui.open(button);
+  }
+
+  private closePanel() {
+    this.ui.close();
+    if (this.giftAnswer) {
+      const answer = this.giftAnswer;
+      this.giftAnswer = null;
+      answer(null);
+    }
+    this.save();
+  }
+
+  act(action: string, value: string) {
+    const { village, ui, audio } = this;
+    if (action === 'close') this.closePanel();
+    else if (action === 'use') this.button('use');
+    else if (action === 'open') { if (!ui.talking && !this.busy && this.mode === 'play') ui.open(value as PanelName); }
+    else if (action === 'buy') {
+      if (village.buy(value)) { audio.play('coin'); ui.toast(`Bought: ${ITEMS[value].name}`, value); } else audio.play('error');
+      ui.draw();
+      this.refreshSky();
+    } else if (action === 'sell') { if (village.sell(value, 1)) audio.play('coin'); ui.draw(); this.refreshSky(); }
+    else if (action === 'sellfinds') {
+      let earned = 0;
+      for (const id of Object.keys(village.save.pockets)) if (['fish', 'bug'].includes(ITEMS[id].kind) || ['shell', 'conch', 'starfish', 'crab'].includes(ITEMS[id].model)) earned += village.sell(id, village.count(id));
+      audio.play(earned ? 'coin' : 'error');
+      ui.toast(earned ? `Sold for ${earned} gems` : 'You have no fish, bugs or shells to sell.');
+      ui.draw();
+      this.refreshSky();
+    } else if (action === 'craft') { if (village.craft(value)) { audio.play('craft'); ui.toast(`Made: ${ITEMS[value].name}`, value); } ui.draw(); }
+    else if (action === 'pocket') this.usePocket(ITEMS[value]);
+    else if (action === 'gift') {
+      const answer = this.giftAnswer;
+      this.giftAnswer = null;
+      ui.close();
+      answer?.(value);
+    } else if (action === 'decorate') { if (this.mode === 'decorate') this.stopDecorating(); else this.startDecorating(); }
+    else if (action === 'hold') this.hold(value);
+    else if (action === 'brush') { this.dropHeld(); this.decor.brush = Number(value); this.drawDecor(); }
+    else if (action === 'rotate') this.rotate();
+    else if (action === 'confirm') this.confirmPlace();
+    else if (action === 'stow') this.stow();
+    else if (action === 'drop') this.dropHeld();
+    else if (action === 'movein') this.finishMoveIn(value);
+    else if (action === 'switch') void this.switchTo(value);
+    else if (action === 'song') void this.jukebox.play(this.jukebox.songs[Number(value)]);
+    else if (action === 'songstop') this.jukebox.stop();
+    else if (action === 'set') this.setting(value);
+    else if (action === 'export') this.exportSave();
+    else if (action === 'reset') void this.reset();
+    else if (action === 'mapfaces') void this.mapFaces();
+  }
+
+  private async mapFaces() {
+    const canvas = document.getElementById('map') as HTMLCanvasElement | null;
+    const everyone = [...this.neighbours.list.filter((n) => !n.inside).map((n) => ({ id: n.character.id, x: n.x, z: n.z })), ...(this.place === 'island' ? [{ id: this.village.save.player, x: this.player.x, z: this.player.z }] : [])];
+    for (const { id, x, z } of everyone) {
+      const face = document.createElement('canvas');
+      face.width = face.height = 120;
+      drawPortrait(face, await loadArt(id));
+      const context = canvas?.getContext('2d');
+      if (!context) return;
+      const mine = id === this.village.save.player;
+      context.fillStyle = mine ? '#f2788f' : '#fffaf6';
+      context.beginPath();
+      context.arc(x * 5, z * 5 - 12, 25, 0, 7);
+      context.fill();
+      context.drawImage(face, x * 5 - 24, z * 5 - 37, 48, 48);
+    }
+  }
+
+  private usePocket(item: Item) {
+    if (item.kind === 'seed') {
+      this.ui.close();
+      if (this.place !== 'island') { this.ui.toast('Seeds need open grass outside.'); return; }
+      const { player } = this;
+      const tries = [[player.x + player.dx, player.z + player.dz], [player.x, player.z], [player.x + 1, player.z], [player.x - 1, player.z], [player.x, player.z + 1], [player.x, player.z - 1]];
+      const planted = tries.some(([x, z]) => this.village.plant(item.id, Math.floor(x), Math.floor(z)));
+      if (planted) { this.audio.play('place'); this.cheer(); this.ui.toast('Planted. Water it to help it grow faster.', item.id); }
+      else { this.audio.play('error'); this.ui.toast('Stand on open grass to plant.'); }
+    } else if (['furniture', 'home', 'flower'].includes(item.kind)) {
+      this.ui.close();
+      this.startDecorating();
+      if (this.mode === 'decorate') this.hold(item.id);
+    }
+  }
+
+  private startDecorating() {
+    if (this.mode !== 'play' || this.ui.talking) return;
+    if (this.place !== 'island' && this.place !== 'house') { this.ui.toast(`This is ${byId.get(this.place)!.name}'s room. Give furniture as a gift instead.`); return; }
+    this.ui.close();
+    this.mode = 'decorate';
+    this.decor = { item: null, from: null, turn: 0, x: Math.floor(this.player.x + this.player.dx * 2), z: Math.floor(this.player.z + this.player.dz * 2), brush: null, ok: false, why: '' };
+    this.terrain.ground.uniforms.uGrid.value = 1;
+    document.getElementById('tools')!.hidden = true;
+    this.drawDecor();
+  }
+
+  private stopDecorating() {
+    this.dropHeld();
+    this.mode = 'play';
+    this.terrain.ground.uniforms.uGrid.value = 0;
+    document.getElementById('tools')!.hidden = false;
+    document.getElementById('decorbar')!.hidden = true;
+    this.save();
+  }
+
+  private hold(item: string, from: Placed | null = null) {
+    this.dropHeld();
+    this.decor.item = item;
+    this.decor.from = from;
+    this.decor.turn = from?.turn ?? 0;
+    if (from) { this.decor.x = from.x; this.decor.z = from.z; }
+    const shape = shapeOf(item);
+    this.ghost = new Prop(shape.model, from?.color ?? shape.color ?? 0xffffff);
+    this.stage.scene.add(this.ghost.group);
+    this.audio.play('lift');
+    this.moveGhost();
+    this.drawDecor();
+  }
+
+  private dropHeld() {
+    const { from } = this.decor;
+    if (from) {
+      this.village.placed(this.place).push(from);
+      this.village.changed(this.place);
+    }
+    this.ghost?.dispose();
+    this.ghost = null;
+    Object.assign(this.decor, { item: null, from: null, brush: null });
+    if (this.mode === 'decorate') this.drawDecor();
+  }
+
+  private moveGhost() {
+    const { decor, ghost } = this;
+    if (!decor.item || !ghost) return;
+    const [w, d] = footprint(decor.item, decor.turn);
+    decor.why = this.village.canPlace(this.place, decor.item, decor.x, decor.z, decor.turn) ?? '';
+    decor.ok = !decor.why;
+    ghost.set(decor.x + w / 2, 0.12, decor.z + d / 2, [0, -Math.PI / 2, Math.PI, Math.PI / 2][decor.turn], decor.ok ? 1 : 0.94);
+    ghost.paint(decor.ok ? decor.from?.color ?? shapeOf(decor.item).color ?? 0xffffff : 0xff5a6e);
+    const note = document.querySelector('#decorbar .note');
+    if (note) note.textContent = decor.why || `${this.nameOf(decor.item)}: tap a spot, then place it`;
+  }
+
+  private nameOf(kind: string) {
+    return ITEMS[kind]?.name ?? ({ house: 'Your house', shop: 'The shop', home: 'Home', rock: 'Rock', bush: 'Bush', pine: 'Pine' } as Record<string, string>)[kind] ?? 'Tree';
+  }
+
+  private aim(clientX: number, clientY: number) {
+    const { decor } = this;
+    if (!decor.item && decor.brush === null) return;
+    const ground = this.stage.groundAt(clientX, clientY);
+    const [w, d] = decor.item ? footprint(decor.item, decor.turn) : [1, 1];
+    const x = Math.floor(ground.x - (w - 1) / 2);
+    const z = Math.floor(ground.z - (d - 1) / 2);
+    if (x === decor.x && z === decor.z) return;
+    decor.x = x;
+    decor.z = z;
+    this.moveGhost();
+  }
+
+  private rotate() {
+    const { decor } = this;
+    if (this.mode !== 'decorate' || !decor.item) return;
+    if (['home', 'house', 'shop', 'homekit', 'stage'].includes(decor.item)) { this.ui.toast('Buildings always face the front.'); return; }
+    decor.turn = (decor.turn + 1) % 4;
+    this.audio.play('lift');
+    this.moveGhost();
+  }
+
+  private confirmPlace() {
+    const { decor, village, place } = this;
+    if (this.mode !== 'decorate') return;
+    if (decor.brush !== null) { this.paintPath(); return; }
+    if (!decor.item) return;
+    this.moveGhost();
+    if (!decor.ok) { this.audio.play('error'); this.ui.toast(decor.why); return; }
+    if (decor.item === 'homekit') { this.ui.open('movein'); return; }
+    const { item, from, x, z, turn } = decor;
+    if (from) {
+      Object.assign(from, { x, z, turn });
+      this.dropHeld();
+    } else if (village.spend(item)) {
+      village.put(place, item, x, z, turn, { color: ITEMS[item].color });
+      if (!village.count(item)) this.dropHeld();
+    }
+    this.audio.play('place');
+    this.freePlayer();
+    this.drawDecor();
+    if (place === 'island') this.neighbours.list.forEach((n) => { if (!n.inside && village.blocked('island', n.x, n.z)) Object.assign(n, n.door(village)); });
+    this.moveGhost();
+  }
+
+  private freePlayer() {
+    const { player, village, place } = this;
+    if (!village.blocked(place, player.x, player.z)) return;
+    for (let r = 1; r < 9; r++) for (const [dx, dz] of [[0, r], [r, 0], [-r, 0], [0, -r], [r, r], [-r, r]]) if (!village.blocked(place, player.x + dx, player.z + dz)) {
+      player.x = Math.floor(player.x + dx) + 0.5;
+      player.z = Math.floor(player.z + dz) + 0.5;
+      return;
+    }
+  }
+
+  private paintPath() {
+    const { decor, village } = this;
+    if (this.place !== 'island') return;
+    const key = `${decor.x},${decor.z}`;
+    const index = decor.z * WIDTH + decor.x;
+    if (!groundOpen[index]) return;
+    if (decor.brush) village.save.paths[key] = decor.brush;
+    else delete village.save.paths[key];
+    this.audio.play('place');
+    this.terrain.drawPaths(village.save.paths);
+  }
+
+  private stow() {
+    const { decor, village } = this;
+    if (!decor.item || !decor.from) { this.dropHeld(); return; }
+    if (!ITEMS[decor.item] || !['furniture', 'flower'].includes(ITEMS[decor.item].kind)) { this.ui.toast('That is too big for your pockets.'); return; }
+    village.save.pockets[decor.item] = village.count(decor.item) + 1;
+    decor.from = null;
+    this.audio.play('pick');
+    this.dropHeld();
+  }
+
+  private finishMoveIn(id: string) {
+    const { x, z } = this.decor;
+    this.ui.close();
+    if (!this.village.moveIn(id, x, z)) return;
+    this.dropHeld();
+    this.freePlayer();
+    void this.neighbours.sync(this.village).then(() => {
+      this.audio.play('star');
+      this.ui.toast(`${byId.get(id)!.name} moved in!`);
+      this.stopDecorating();
+    });
+  }
+
+  private drawDecor() {
+    const bar = document.getElementById('decorbar')!;
+    const { decor, village } = this;
+    bar.hidden = this.mode !== 'decorate';
+    const outside = this.place === 'island';
+    const list = Object.keys(village.save.pockets).map((id) => ITEMS[id]).filter((item) => item && (item.kind === 'furniture' || (outside && ['home', 'flower'].includes(item.kind))));
+    const brushes = outside ? [[1, 'Dirt path'], [2, 'Brick path'], [3, 'Cloud path'], [0, 'Erase path']].map(([id, name]) => `<button data-act="brush" data-value="${id}" aria-pressed="${decor.brush === id}">${name}</button>`).join('') : '';
+    const controls = decor.item ? `<button data-act="rotate">Turn</button>${decor.from ? '<button data-act="stow">Pocket it</button>' : ''}<button data-act="drop">Cancel</button><button class="main" data-act="confirm">Place</button>` : `${brushes}<button class="main" data-act="decorate">Done</button>`;
+    const note = decor.item ? decor.why || `${this.nameOf(decor.item)}: tap a spot, then place it` : decor.brush !== null ? 'Tap the ground to paint' : 'Tap anything to move it';
+    bar.innerHTML = `<div class="row"><p class="note">${safe(note)}</p>${controls}</div><div class="items">${list.map((item) => `<button data-act="hold" data-value="${item.id}" title="${item.name}" aria-pressed="${decor.item === item.id && !decor.from}"><img src="${this.icon(item)}" alt="${item.name}"><b>${village.save.pockets[item.id]}</b></button>`).join('')}</div>`;
+  }
+
+  private tap(clientX: number, clientY: number) {
+    if (this.mode === 'title' || this.ui.panel || this.ui.talking || this.busy) return;
+    if (this.mode === 'fishing') { this.pull(); return; }
+    const ground = this.stage.groundAt(clientX, clientY);
+    const { village, place } = this;
+    if (this.mode === 'decorate') {
+      const { decor } = this;
+      if (decor.brush !== null) {
+        decor.x = Math.floor(ground.x);
+        decor.z = Math.floor(ground.z);
+        this.paintPath();
+      } else if (decor.item) {
+        this.aim(clientX, clientY);
+        if (!this.input.touch) this.confirmPlace();
+      } else {
+        const item = village.itemAt(place, Math.floor(ground.x), Math.floor(ground.z));
+        if (!item || shapeOf(item.kind).fixed || ITEMS[item.kind]?.kind === 'seed') return;
+        village.remove(place, item);
+        this.hold(item.kind, item);
+      }
+      return;
+    }
+    if (this.mode !== 'play') return;
+    if (place === 'island') for (const n of this.neighbours.list) {
+      if (n.inside) continue;
+      this.stage.toScreen(n.x, 1.1, n.z, at);
+      if (Math.hypot(at.x - clientX, (at.y - clientY) * 0.8) > window.innerHeight * 0.055) continue;
+      this.walkTo(n.x, n.z + 1, () => { if (!n.inside && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 3) void this.talkTo(n.character.id, n); });
+      return;
+    }
+    const item = village.itemAt(place, Math.floor(ground.x), Math.floor(ground.z), true);
+    const building = item && ['house', 'home', 'shop'].includes(item.kind);
+    const goal = building ? doorOf(item) : ground;
+    this.walkTo(goal.x, goal.z, item || (place === 'island' && this.isWater(ground.x, ground.z)) ? () => {
+      const dx = (building ? item.x + footprint(item.kind, 0)[0] / 2 : ground.x) - this.player.x;
+      const dz = (building ? item.z : ground.z) - this.player.z;
+      const length = Math.hypot(dx, dz) || 1;
+      this.player.dx = dx / length;
+      this.player.dz = dz / length;
+      this.findTarget()?.run();
+    } : null);
+  }
+
+  private walkTo(x: number, z: number, then: (() => void) | null) {
+    const { village, place, player } = this;
+    const [w, d] = village.size(place);
+    const grid = village.solidGrid(place);
+    let goal: { x: number; z: number } | null = null;
+    let nearest = Infinity;
+    if (!village.blocked(place, x, z)) goal = { x: Math.floor(x) + 0.5, z: Math.floor(z) + 0.5 };
+    else for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
+      const cx = Math.floor(x) + dx + 0.5;
+      const cz = Math.floor(z) + dz + 0.5;
+      const away = Math.hypot(cx - x, cz - z) + Math.hypot(cx - player.x, cz - player.z) * 0.06;
+      if (away < nearest && !village.blocked(place, cx, cz)) { nearest = away; goal = { x: cx, z: cz }; }
+    }
+    if (!goal) return;
+    const path = findPath(grid, w, d, player.x, player.z, goal.x, goal.z);
+    if (!path) return;
+    this.path = path;
+    this.then = then;
+  }
+
+  private async switchTo(id: string) {
+    const { village } = this;
+    this.ui.close();
+    this.busy = true;
+    const resident = village.save.residents.includes(id);
+    village.switchPlayer(id);
+    await Promise.all([this.dressPlayer(), this.neighbours.sync(village)]);
+    this.room.paint(byId.get(id)!.accent);
+    this.cheer(1.5);
+    this.audio.play('star');
+    this.ui.toast(resident ? `You are ${byId.get(id)!.name} now.` : `You are ${byId.get(id)!.name} now. Your last character can move in with a home kit.`);
+    this.busy = false;
+    this.save();
+  }
+
+  private setting(pair: string) {
+    const [key, value] = pair.split('=');
+    const { settings } = this.village.save;
+    if (key === 'music' || key === 'sound') { settings[key] = Number(value); this.audio.level(settings.music, settings.sound); this.jukebox.volume(settings.music); }
+    if (key === 'quality') { settings.quality = value as Quality | 'auto'; this.stage.setQuality(settings.quality); }
+    if (key === 'hemisphere') { settings.hemisphere = this.clock.hemisphere = value === 'north' ? 'north' : 'south'; this.refreshSky(); }
+    if (key === 'fps') { settings.fps = value === 'true'; document.getElementById('fps')!.hidden = !settings.fps; }
+  }
+
+  private exportSave() {
+    this.save();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(this.village.save)], { type: 'application/json' }));
+    link.download = `carat-cove-${this.clock.day()}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  }
+
+  private async reset() {
+    this.ui.close();
+    const sure = await this.ui.say(this.village.player, 'Start again with a new island? This one will be gone for good. Save it to a file first if you might want it back.', ['Keep my island', 'Start again'], 'sad');
+    this.ui.hush();
+    if (sure !== 1) return;
+    this.mode = 'title';
+    localStorage.removeItem(SAVE_KEY);
+    location.reload();
+  }
+
+  prewarm() {
+    const queue = Object.values(ITEMS);
+    const models = [...Object.values(HOBBY_MODEL), 'sprout0', 'sprout1', 'sprout2', 'bobber'];
+    const next = () => {
+      const item = queue.pop();
+      if (item) this.icon(item);
+      else if (models.length) this.thumbs.get(models.pop()!);
+      else return;
+      window.setTimeout(next, 12);
+    };
+    next();
+  }
+}
+

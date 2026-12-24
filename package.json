@@ -1,0 +1,29 @@
+{
+  "name": "carat-cove",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "songs": "node tools/list_songs.mjs",
+    "dev": "npm run songs && vite",
+    "build": "npm run songs && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.ts",
+    "characters": "node tools/sync_characters.mjs",
+    "playtest": "node tools/playtest.mjs",
+    "speed": "node tools/speed.mjs",
+    "budget": "node tools/budget.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/jua": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/three": "^0.188.0",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

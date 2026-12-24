@@ -1,0 +1,114 @@
+import * as THREE from 'three';
+import type { Season } from './clock.ts';
+import { DEPTH, WIDTH, sandAmount, shoreDistance } from './island.ts';
+import { clamp, rgb } from './math.ts';
+import { groundMaterial, waterMaterial } from './shading.ts';
+import { GRASS } from './stage.ts';
+
+const W = WIDTH * 2;
+const D = DEPTH * 2;
+
+export class Terrain {
+  readonly group = new THREE.Group();
+  readonly ground: THREE.ShaderMaterial;
+  private pixels = new Uint8Array(W * D * 4);
+  private map = new THREE.DataTexture(this.pixels, W, D, THREE.RGBAFormat);
+
+  constructor() {
+    for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
+      const x = (i + 0.5) / 2;
+      const z = (j + 0.5) / 2;
+      this.pixels[(j * W + i) * 4] = clamp(0.5 + shoreDistance(x, z) * 0.035, 0, 1) * 255;
+      this.pixels[(j * W + i) * 4 + 2] = sandAmount(x, z) * 255;
+    }
+    this.map.magFilter = this.map.minFilter = THREE.LinearFilter;
+    const plane = new THREE.PlaneGeometry(WIDTH, DEPTH, WIDTH, DEPTH);
+    plane.rotateX(-Math.PI / 2);
+    plane.translate(WIDTH / 2, 0, DEPTH / 2);
+    const { position } = plane.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const shore = shoreDistance(position.getX(i), position.getZ(i));
+      position.setY(i, shore > 0.7 ? 0 : clamp((shore - 0.7) * 0.42, -1.4, 0));
+    }
+    this.ground = groundMaterial(this.map);
+    const ground = new THREE.Mesh(plane, this.ground);
+    const sea = new THREE.PlaneGeometry(WIDTH + 120, DEPTH + 120, 40, 90);
+    sea.rotateX(-Math.PI / 2);
+    sea.translate(WIDTH / 2, -0.3, DEPTH / 2);
+    const water = new THREE.Mesh(sea, waterMaterial(this.map));
+    ground.frustumCulled = water.frustumCulled = false;
+    ground.renderOrder = 1;
+    water.renderOrder = 2;
+    this.group.add(ground, water);
+  }
+
+  setSeason(season: Season) {
+    this.ground.uniforms.uGrassLow.value.set(...rgb(GRASS[season][0]));
+    this.ground.uniforms.uGrassTop.value.set(...rgb(GRASS[season][1]));
+  }
+
+  drawPaths(paths: Record<string, number>) {
+    for (let z = 0; z < DEPTH; z++) for (let x = 0; x < WIDTH; x++) {
+      const kind = paths[`${x},${z}`] ?? 0;
+      let nearby = kind;
+      if (!kind) nearby = paths[`${x - 1},${z}`] ?? paths[`${x + 1},${z}`] ?? paths[`${x},${z - 1}`] ?? paths[`${x},${z + 1}`] ?? paths[`${x - 1},${z - 1}`] ?? paths[`${x + 1},${z + 1}`] ?? paths[`${x + 1},${z - 1}`] ?? paths[`${x - 1},${z + 1}`] ?? 1;
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+        const at = ((z * 2 + j) * W + x * 2 + i) * 4;
+        this.pixels[at + 1] = kind ? 255 : 0;
+        this.pixels[at + 3] = nearby * 85;
+      }
+    }
+    this.map.needsUpdate = true;
+  }
+}
+
+export class Room {
+  readonly group = new THREE.Group();
+  private wall = new THREE.MeshBasicMaterial({ color: 0xffe9e4 });
+  private trim = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  private side = new THREE.MeshBasicMaterial();
+
+  constructor(width: number, depth: number) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const context = canvas.getContext('2d')!;
+    for (let row = 0; row < 4; row++) {
+      for (let i = -1; i < 2; i++) {
+        context.fillStyle = ['#e6b98d', '#ebc299'][(row + i + 2) % 2];
+        context.fillRect(i * 128 + (row % 2) * 64, row * 64, 128, 64);
+      }
+      if (row % 2 === 0) context.fillRect(128, row * 64, 128, 64);
+      context.fillStyle = '#c99468';
+      context.fillRect(0, row * 64, 256, 3);
+      for (let i = 0; i < 3; i++) context.fillRect(i * 128 + (row % 2) * 64, row * 64, 3, 64);
+    }
+    const boards = new THREE.CanvasTexture(canvas);
+    boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
+    boards.repeat.set(width / 4, depth / 4);
+    boards.anisotropy = 8;
+    const floor = new THREE.MeshBasicMaterial({ map: boards });
+    const add = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      this.group.add(mesh);
+    };
+    add(width, 0.02, depth, width / 2, -0.01, depth / 2, floor);
+    add(width + 0.4, 0.4, depth + 0.1, width / 2, -0.23, depth / 2 + 0.05, new THREE.MeshBasicMaterial({ color: 0x9a6b4a }));
+    add(width + 0.6, 5, 0.3, width / 2, 2.1, -0.15, this.wall);
+    add(width, 0.35, 0.12, width / 2, 0.17, 0.06, this.trim);
+    add(0.2, 4.7, depth, -0.1, 2.1, depth / 2, this.side);
+    add(0.2, 4.7, depth, width + 0.1, 2.1, depth / 2, this.side);
+    add(2, 0.06, 1, width / 2, 0.01, depth - 0.45, new THREE.MeshBasicMaterial({ color: 0xf7a8b4 }));
+    for (const x of [width * 0.32, width * 0.72]) {
+      add(1.9, 1.7, 0.1, x, 2.9, 0.03, this.trim);
+      add(1.6, 1.4, 0.12, x, 2.9, 0.04, new THREE.MeshBasicMaterial({ color: 0xbfe0f7 }));
+      add(0.09, 1.4, 0.14, x, 2.9, 0.05, this.trim);
+    }
+    this.group.visible = false;
+  }
+
+  paint(color: number) {
+    this.wall.color.setRGB(...rgb(color)).lerp(new THREE.Color(1, 0.97, 0.94), 0.72);
+    this.side.color.copy(this.wall.color).multiplyScalar(0.86);
+  }
+}

@@ -1,0 +1,91 @@
+# Carat Cove
+
+A single-player cosy village game. You live on an island as one of the 14 MINITEEN, and the others are your neighbours.
+
+## People
+
+**MINITEEN**:
+One of the 14 characters. Each is either the Player or someone who can be a Neighbour.
+_Avoid_: Hero, avatar, villager
+
+**Player**:
+The MINITEEN you currently control. You can switch to a different one from your House.
+_Avoid_: User, main character
+
+**Neighbour**:
+A MINITEEN living on the island who is not the Player. Neighbours act on their own and never take orders.
+_Avoid_: NPC, villager, Sim
+
+**Personality**:
+The fixed trait that decides how a Neighbour talks.
+
+**Routine**:
+Where a Neighbour is and what they do at each hour of the real day.
+_Avoid_: Schedule, AI
+
+**Hobby**:
+The activity a Neighbour does for fun during their Routine. It also decides which gifts they love.
+
+**Mood**:
+A short-lived feeling caused by an event, such as a gift or a Squabble. It is not a meter and nothing drains it.
+_Avoid_: Need, happiness bar
+
+## Relationships
+
+**Friendship**:
+How close two MINITEEN are. It belongs to the pair, so it survives switching Player.
+_Avoid_: Relationship level, romance
+
+**Squabble**:
+A short, silly falling-out between two Neighbours that the Player can help patch up.
+_Avoid_: Fight, feud
+
+**Request**:
+A small favour a Neighbour asks for, with a reward.
+_Avoid_: Quest, mission
+
+**News**:
+What happened on the island while the game was closed. News is good or neutral, never a loss.
+
+## Island
+
+**Island**:
+The single continuous outdoor map.
+_Avoid_: Level, world, town
+
+**House**:
+The Player's own building and its interior.
+
+**Home**:
+A Neighbour's building and its interior. Only its owner arranges the inside.
+
+**Placement**:
+Anything standing on the grid: furniture, a tree, a fence, a Home.
+_Avoid_: Object, entity
+
+**Decorate mode**:
+The state in which the Player moves Placements and paints paths.
+_Avoid_: Build mode, edit mode
+
+## Things
+
+**Pockets**:
+Everything the Player is carrying.
+_Avoid_: Inventory, bag
+
+**Collection**:
+The record of every kind of thing the Player has ever found.
+
+**Gems**:
+The one currency.
+_Avoid_: Coins, carats, bells
+
+**Village stars**:
+The measure of how far the island has grown. Reaching the next total lets another Neighbour move in.
+_Avoid_: XP, level
+
+**Concert**:
+The long-term goal: all 14 MINITEEN on stage together.
+
+**Song**:
+A recording supplied by the rights holder and played by the jukebox. The original background music is not a Song.

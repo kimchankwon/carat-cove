@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f7cac9">
+<meta name="description" content="A cosy island village where the MINITEEN are your neighbours.">
+<title>Carat Cove</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M5 3h10l4 5-9 10L1 8z' fill='%2392a8d1'/><path d='M5 3h10l-2 5H7z' fill='%23f7cac9'/></svg>">
+</head>
+<body>
+<canvas id="view" aria-label="Carat Cove island"></canvas>
+<div id="bubbles" aria-hidden="true"></div>
+<div id="hud" hidden>
+  <div id="when"><b id="time"></b><span id="date"></span></div>
+  <div id="purse"><span id="stars" class="pill"></span><span id="gems" class="pill"></span></div>
+  <nav id="tools" aria-label="Menu">
+    <button data-act="open" data-value="pockets">Pockets<kbd>I</kbd></button>
+    <button data-act="decorate">Decorate<kbd>B</kbd></button>
+    <button data-act="open" data-value="journal">Journal<kbd>J</kbd></button>
+    <button data-act="open" data-value="songs">Songs<kbd>M</kbd></button>
+    <button data-act="open" data-value="settings">Settings</button>
+  </nav>
+  <button id="prompt" data-act="use" hidden></button>
+  <div id="decorbar" hidden></div>
+</div>
+<div id="lyric" aria-live="off"></div>
+<div id="toast" role="status"></div>
+<div id="talk" hidden role="dialog" aria-label="Conversation"><canvas width="320" height="320"></canvas><div class="card"><b class="name"></b><p class="words"></p><div class="answers"></div></div></div>
+<div id="panel" hidden></div>
+<div id="knob" hidden><i></i></div>
+<div id="title"></div>
+<div id="fps" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

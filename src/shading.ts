@@ -172,6 +172,10 @@ varying float vDepth; varying vec3 vWorld;
 void main() { float seen = veil(vWorld.y); gl_FragColor = vec4(haze(vec3(0.2, 0.13, 0.24) * mix(1.0, 0.6, uNight), vDepth), seen); }`,
 });
 
+const nearby = { ...shared, uVeil: { value: 0 } };
+export const heldMaterial = new THREE.ShaderMaterial({ alphaToCoverage: true, uniforms: nearby, vertexShader: propMaterial.vertexShader, fragmentShader: propMaterial.fragmentShader });
+export const heldOutline = new THREE.ShaderMaterial({ alphaToCoverage: true, uniforms: nearby, side: THREE.BackSide, vertexShader: outlineMaterial.vertexShader, fragmentShader: outlineMaterial.fragmentShader });
+
 export const shadowMaterial = new THREE.ShaderMaterial({
   uniforms: shared,
   transparent: true,

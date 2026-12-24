@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Season, Weather } from './clock.ts';
 import { clamp, damp, lerp, rgb } from './math.ts';
-import { LIGHTS, outlineMaterial, propMaterial, shared } from './shading.ts';
+import { LIGHTS, heldOutline, outlineMaterial, propMaterial, shared } from './shading.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
 
@@ -35,6 +35,7 @@ export class Stage {
   quality: Quality = 'high';
   automatic = true;
   indoors = false;
+  dreaming: number | null = null;
   showing = false;
   pitch = 0.63;
   distance = 24;
@@ -80,7 +81,7 @@ export class Stage {
     this.camera.updateProjectionMatrix();
     const line = Math.max(1.5, height * 0.0021);
     shared.uReach.value.set((line * 2) / width, (line * 2) / height);
-    outlineMaterial.visible = this.quality !== 'low';
+    outlineMaterial.visible = heldOutline.visible = this.quality !== 'low';
   }
 
   setTime(hour: number, season: Season, weather: Weather) {
@@ -109,6 +110,11 @@ export class Stage {
       shared.uNight.value = 0.3;
       shared.uSun.value.set(-0.3, 0.8, 0.5).normalize();
     }
+    if (this.dreaming !== null) {
+      shared.uFog.value.set(...rgb(this.dreaming));
+      shared.uShade.value.set(0.76, 0.7, 0.9);
+      shared.uNight.value = 0.15;
+    }
     shared.uRoll.value = this.indoors ? 0 : 0.0042;
     this.renderer.setClearColor(new THREE.Color(shared.uFog.value.x, shared.uFog.value.y, shared.uFog.value.z));
   }
@@ -135,7 +141,7 @@ export class Stage {
     this.focus.x = damp(this.focus.x, x, rate, step);
     this.focus.z = damp(this.focus.z, z, rate, step);
     this.pitch = damp(this.pitch, decorating ? 0.95 : this.showing ? 0.56 : this.indoors ? 0.78 : 0.63, 6, step);
-    this.distance = damp(this.distance, this.showing ? 27 : this.indoors ? 20 : decorating ? 29 : 25, 6, step);
+    this.distance = damp(this.distance, this.showing ? 27 : this.dreaming !== null && this.camera.aspect > 1.2 ? 16.5 : this.indoors ? 20 : decorating ? 29 : 25, 6, step);
     const reach = this.distance * (this.camera.aspect < 1 ? 1.22 : 1);
     this.halfWidth = Math.tan((this.camera.fov * Math.PI) / 360) * reach * this.camera.aspect * 1.75 + 4;
     this.camera.position.set(this.focus.x, Math.sin(this.pitch) * reach + 0.8, this.focus.z + Math.cos(this.pitch) * reach);

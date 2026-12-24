@@ -39,6 +39,16 @@ const FINDS: Record<string, string> = {
   'potato': 'Lumpy, muddy and somehow still the most reassuring thing you can dig up.',
   'rice': 'Golden grains packed neat on the stalk, ready for the kitchen.',
   'pumpkin': 'Hefting this up counts as my exercise for the rest of the week.',
+  'compass': 'Tarnished brass, steady needle, and it insists the general store is magnetic north.',
+  'musicbox': 'Plays four confident brass notes, then stops as if the rest is your problem.',
+  'oldkey': 'Heavy iron, ornate bow, and not a single door on the island will admit to knowing it.',
+  'teacup': 'A hairline crack runs right under the painted trawler, which still looks seaworthy.',
+  'marble': 'Cold glass, pocket-sized, with a tiny grey gale circling politely behind the thumbprint.',
+  'locket': 'Snaps open to reveal a hand-tinted portrait of a remarkably handsome turnip.',
+  'clockhand': 'Longer than your forearm, bent at the tip, and somewhere an enormous tower is running late.',
+  'whistle': 'Too high for your ears, though every dog-like neighbour within three lanes just sat up.',
+  'crownbit': 'One gilded point from a modest crown, still trying to look dignified in the damp sand.',
+  'idol': 'Carved from dark basalt, thumb-sized, with the solemn expression of a frog auditing taxes.',
 };
 
 export const findLine = (item: string) => FINDS[item] ?? '';

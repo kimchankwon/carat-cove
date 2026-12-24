@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { shapeOf } from './items.ts';
 import { rgb } from './math.ts';
 import { geometryOf } from './models.ts';
-import { outlineMaterial, propMaterial, shadowMaterial } from './shading.ts';
+import { heldMaterial, heldOutline, outlineMaterial, propMaterial, shadowMaterial } from './shading.ts';
 import { footprint, type Placed } from './village.ts';
 
 interface Batch {
@@ -20,6 +20,8 @@ const spot = new THREE.Vector3();
 const spin = new THREE.Quaternion();
 const size = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
+const ahead = new THREE.Vector3(0, 0, 1);
+const leaning = new THREE.Quaternion();
 const tipped = new THREE.Euler();
 const color = new THREE.Color();
 
@@ -32,6 +34,7 @@ export class Field {
   private seenX = Infinity;
   private seenZ = Infinity;
   private list: Placed[] = [];
+  private drawn = new Map<Placed, { model: string; index: number }>();
 
   constructor(private look: (placed: Placed) => Look, private shadows = true) {}
 
@@ -45,6 +48,7 @@ export class Field {
     this.seenX = x;
     this.seenZ = z;
     for (const batch of this.batches.values()) batch.count = 0;
+    this.drawn.clear();
     for (const placed of this.list) {
       if (placed === this.hidden) continue;
       const dx = placed.x - x;
@@ -59,14 +63,30 @@ export class Field {
     const { model, scale, color: paint } = this.look(placed);
     let batch = this.batches.get(model);
     if (!batch || batch.count >= batch.capacity) batch = this.grow(model, batch);
+    this.pose(placed, scale, 0, 1);
+    this.drawn.set(placed, { model, index: batch.count });
+    batch.body.setMatrixAt(batch.count, matrix);
+    batch.body.setColorAt(batch.count, color.setRGB(...rgb(paint)));
+    batch.count++;
+  }
+
+  private pose(placed: Placed, scale: number, tilt: number, tall: number) {
     const [w, d] = footprint(placed.kind, placed.turn);
     const natural = !shapeOf(placed.kind).fixed && scale !== 1;
     spot.set(placed.x + w / 2, 0, placed.z + d / 2);
     spin.setFromAxisAngle(up, natural ? placed.id * 2.4 : turned[placed.turn % 4]);
-    matrix.compose(spot, spin, size.setScalar(scale));
-    batch.body.setMatrixAt(batch.count, matrix);
-    batch.body.setColorAt(batch.count, color.setRGB(...rgb(paint)));
-    batch.count++;
+    if (tilt) spin.premultiply(leaning.setFromAxisAngle(ahead, tilt));
+    const wide = scale * (1 + (1 - tall) * 0.6);
+    matrix.compose(spot, spin, size.set(wide, scale * tall, wide));
+  }
+
+  nudge(placed: Placed, tilt: number, tall: number) {
+    const drawn = this.drawn.get(placed);
+    const batch = drawn && this.batches.get(drawn.model);
+    if (!batch || drawn.index >= batch.count) return;
+    this.pose(placed, this.look(placed).scale, tilt, tall);
+    batch.body.setMatrixAt(drawn.index, matrix);
+    batch.body.instanceMatrix.needsUpdate = true;
   }
 
   private grow(model: string, old?: Batch) {
@@ -104,8 +124,8 @@ export class Prop {
   private line: THREE.InstancedMesh;
 
   constructor(model: string, paint = 0xffffff) {
-    this.body = new THREE.InstancedMesh(geometryOf(model), propMaterial, 1);
-    this.line = new THREE.InstancedMesh(geometryOf(model), outlineMaterial, 1);
+    this.body = new THREE.InstancedMesh(geometryOf(model), heldMaterial, 1);
+    this.line = new THREE.InstancedMesh(geometryOf(model), heldOutline, 1);
     this.line.instanceMatrix = this.body.instanceMatrix;
     this.body.setColorAt(0, color.setRGB(...rgb(paint)));
     this.body.frustumCulled = this.line.frustumCulled = false;
@@ -135,6 +155,7 @@ export class Prop {
 }
 
 const THREAD_STEPS = 10;
+const threadMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
 export class Thread {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -144,7 +165,7 @@ export class Thread {
     const index: number[] = [];
     for (let i = 0; i < THREAD_STEPS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     geometry.setIndex(index);
-    this.mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(geometry, threadMaterial);
     this.mesh.frustumCulled = false;
   }
 
@@ -165,6 +186,5 @@ export class Thread {
   dispose() {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
   }
 }

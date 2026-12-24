@@ -107,3 +107,25 @@ The long-term goal: all 14 MINITEEN on stage together.
 
 **Song**:
 A recording supplied by the rights holder and played by the jukebox. The original background music is not a Song.
+
+**Cove News**:
+The bulletin a Neighbour reads out on the first visit of the day: gossip, what is on, and News from while the game was closed.
+
+**Happening**:
+Something on the calendar for the whole Island that day: the party, the derby, a hunt, fireworks or a birthday. Missing one costs nothing.
+_Avoid_: Event, season pass
+
+**Contest**:
+A Happening with three prizes for doing one thing often enough that day. The Player competes with nobody.
+
+**Dream**:
+A short scene from inside a sleeping Neighbour's head. Each MINITEEN has one, and seeing it adds it to the Journal.
+
+**Star piece**:
+What a wish or a Dream leaves behind, used to craft the star furniture.
+
+**Relic**:
+An odd find dug out of the ground. It belongs in the Collection.
+
+**Game**:
+Something the Player plays with a Neighbour for a few minutes: hide and seek or copy my moves. Losing still pays.

@@ -5,9 +5,11 @@ import { COLLECTIBLE, ITEMS, RECIPES, itemsOf, keepsake, type Item } from './ite
 import { DEPTH, WIDTH, groundOpen, sandAmount } from './island.ts';
 import { several } from './nouns.ts';
 import type { Jukebox } from './songs.ts';
-import { STAR_STEPS, type Village } from './village.ts';
+import type { Village } from './village.ts';
 import { FIRST_STEPS, STEP_REWARD } from './plans.ts';
 import { STEPS } from './words.ts';
+import { CONTESTS, PRIZES, describe } from './calendar.ts';
+import { DREAMS } from './tales.ts';
 
 export const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
@@ -18,7 +20,16 @@ const heart = (on: boolean) => `<svg class="heart" viewBox="0 0 20 18" aria-hidd
 
 const HOBBY_NAMES = { exercise: 'exercise', games: 'games', music: 'music', dance: 'dancing', reading: 'reading', cooking: 'cooking', garden: 'gardening', tea: 'tea', fishing: 'fishing and records', puzzles: 'puzzles' };
 
-export type PanelName = 'pockets' | 'journal' | 'craft' | 'shop' | 'settings' | 'songs' | 'movein' | 'mirror' | 'gift' | 'poster';
+const wait = (ms: number) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); });
+const NEWS_OPENINGS: Record<number, string> = {
+  2: 'Bottles have started washing up on the beach, and neighbours are in the mood for a game. Ask one when you stop to talk.',
+  3: 'Neighbours have been dreaming loudly. Knock on the door of anyone asleep and you can look in.',
+  4: 'Keep an eye on the sky after 7 in the evening. Wishes on shooting stars leave star pieces behind, and the workbench has new things to make with them.',
+  5: 'Some neighbours now fancy hide and seek. Ask one who is outdoors.',
+  6: 'Fridays are for dancing in the plaza, Saturdays for the fishing derby and Sundays for the hunt.',
+};
+
+export type PanelName = 'pockets' | 'journal' | 'craft' | 'shop' | 'settings' | 'songs' | 'movein' | 'mirror' | 'gift' | 'poster' | 'news' | 'letter';
 
 export interface Hooks {
   act: (action: string, value: string) => void;
@@ -32,6 +43,7 @@ export interface Hooks {
 export class Ui {
   panel: PanelName | null = null;
   talking = false;
+  letter: { text: string; item: string } | null = null;
   tab = 'all';
   private typing = 0;
   private full = '';
@@ -80,7 +92,7 @@ export class Ui {
     by('date').textContent = date;
     by('gems').innerHTML = `${GEM}<b>${village.save.gems.toLocaleString()}</b>`;
     const stars = village.stars();
-    const next = STAR_STEPS.find((step) => step > stars);
+    const next = village.nextStar();
     by('stars').innerHTML = `${STAR}<b>${stars}</b>${next && village.save.residents.length < 13 ? `<span>/ ${next}</span>` : ''}`;
     if (stars > this.lastStars && this.lastStars >= 0) { by('stars').classList.remove('grew'); void by('stars').offsetWidth; by('stars').classList.add('grew'); }
     this.lastStars = stars;
@@ -125,6 +137,64 @@ export class Ui {
     const canvas = by('find').querySelector('canvas');
     const art = await loadArt(character.id);
     if (canvas) drawPortrait(canvas, art, 'happy');
+  }
+
+  async dreamCard(character: Miniteen, title: string, count: number) {
+    this.showFind(`<canvas width="240" height="240"></canvas><div><small>Dream ${count} of 14</small><h3>${safe(title)}</h3><p>${character.name}'s dream is in your Journal now.</p></div>`, css(character.color));
+    const canvas = by('find').querySelector('canvas');
+    const art = await loadArt(character.id);
+    if (canvas) drawPortrait(canvas, art, 'rest');
+  }
+
+  task(text: string) {
+    const box = by('task');
+    if (box.textContent === text) return;
+    box.hidden = !text;
+    box.textContent = text;
+  }
+
+  async blink(change: () => void, words: string) {
+    const shade = by('shade');
+    shade.textContent = words;
+    shade.classList.add('on');
+    await wait(words ? 1500 : 420);
+    change();
+    await wait(120);
+    shade.classList.remove('on');
+  }
+
+  async demonstrate(character: Miniteen, poses: Pose[]) {
+    const box = by('talk');
+    this.full = '';
+    this.answer = null;
+    box.querySelector('.answers')!.innerHTML = '';
+    box.querySelector('.words')!.textContent = 'Watch closely...';
+    const portrait = box.querySelector('canvas')!;
+    const art = await loadArt(character.id);
+    drawPortrait(portrait, art, 'idle');
+    await wait(700);
+    for (const [i, pose] of poses.entries()) {
+      if (!this.talking) return false;
+      drawPortrait(portrait, art, pose);
+      box.querySelector('.words')!.textContent = `${i + 1}`;
+      this.hooks.sound('open');
+      await wait(720);
+      drawPortrait(portrait, art, 'idle');
+      await wait(240);
+    }
+    return this.talking;
+  }
+
+  private onNow(village: Village) {
+    const today = village.today();
+    const contest = village.contest();
+    const caught = contest ? village.save.today.did?.[contest.deed] ?? 0 : 0;
+    return village.happenings().map((one) => {
+      const { title, line } = describe(one, today, village.save.player, village.save.residents);
+      const goal = CONTESTS[one] && contest ? contest.goals[village.save.today.won ?? 0] : null;
+      const score = CONTESTS[one] ? `<i class="price">${goal ? `${GEM}${PRIZES[village.save.today.won ?? 0]}` : 'All won'}</i>` : '';
+      return `<article class="event"><span class="tick">${CONTESTS[one] ? (goal ? `${Math.min(caught, goal)}/${goal}` : '✓') : 'Today'}</span><b>${safe(title)}<small>${safe(line)}</small></b>${score}</article>`;
+    }).join('');
   }
 
   private showFind(html: string, color = '') {
@@ -305,7 +375,7 @@ export class Ui {
     const { save } = village;
     const here = save.residents.length + 1;
     const stars = village.stars();
-    const next = STAR_STEPS.find((step) => step > stars);
+    const next = village.nextStar();
     const stage = village.placed('island').some((item) => item.kind === 'stage');
     const row = (done: boolean, tick: string, text: string) => `<article class="${done ? 'done' : ''}"><span class="tick">${done ? '✓' : tick}</span><b>${text}</b></article>`;
     return `<h3 class="head">The big concert</h3><p class="empty">Get all 14 MINITEEN on one stage. To bring in new neighbours, earn village stars from favours, friendships, new finds and a good mix of outdoor furniture.</p><div class="plans">${row(here >= 14, `${here}/14`, here >= 14 ? 'Everyone lives here' : `The next neighbour comes at ${next ?? stars} village stars, you have ${stars}`)}${row(stage, '0/1', stage ? 'The stage is up' : 'Make a concert stage at a workbench and place it outside')}${row(save.concerts > 0, `${save.concerts}/1`, save.concerts ? `Concerts so far: ${save.concerts}` : 'Walk up to the stage and start the show')}</div>`;
@@ -339,12 +409,15 @@ export class Ui {
     } else if (this.panel === 'journal') {
       title = 'Journal';
       if (this.tab === 'all') this.tab = 'today';
-      body = this.tabs([['today', 'Today'], ['friends', 'Neighbours'], ['cards', 'Photo cards'], ['found', 'Collection'], ['map', 'Map']]);
+      body = this.tabs([['today', 'Today'], ['friends', 'Neighbours'], ['cards', 'Photo cards'], ['found', 'Collection'], ['dreams', 'Dreams'], ['map', 'Map']]);
       if (this.tab === 'today') {
         const { today } = save;
         const asked = Object.entries(save.requests).filter(([, request]) => request.accepted);
+        const now = this.onNow(village);
+        if (now) body += `<h3 class="head">On the island today</h3><div class="plans">${now}</div>`;
         body += `<h3 class="head">Plans for today</h3><div class="plans">${village.plans().map((plan, i) => { const done = Boolean(today.paid?.includes(i)); const at = Math.min(plan.count, today.did?.[plan.deed] ?? 0); return `<article class="${done ? 'done' : ''}"><span class="tick">${done ? '✓' : `${at}/${plan.count}`}</span><b>${plan.text}</b><i class="price">${GEM}${plan.gems}</i></article>`; }).join('')}</div><h3 class="head">Favours</h3>${asked.length ? `<div class="plans">${asked.map(([id, request]) => `<article><canvas width="96" height="96" data-face="${id}" data-pose="idle"></canvas><b>${request.kind === 'bring' ? `Bring ${byId.get(id)!.name} ${several(request.item, request.count)}, you have ${Math.min(village.count(request.item), request.count)}` : `Take the ${ITEMS[request.item].name.toLowerCase()} to ${byId.get(request.to!)!.name} for ${byId.get(id)!.name}`}</b><i class="price">${GEM}${request.gems}</i></article>`).join('')}</div>` : '<p class="empty">Nobody\'s waiting on you. Neighbours with a question mark have something to ask.</p>'}${save.squabble ? `<h3 class="head">Squabble</h3><p class="empty">${byId.get(save.squabble.pair[0])!.name} and ${byId.get(save.squabble.pair[1])!.name} fell out over ${safe(save.squabble.over)}. Talk to either of them to patch it up.</p>` : ''}${this.concertPlan(village)}`;
       } else if (this.tab === 'cards') body += `<p class="count">${save.cards.length} of 14. Reach five hearts with someone and they'll give you theirs.</p><div class="cards">${MINITEEN.map((m) => save.cards.includes(m.id) ? `<figure style="--who:${css(m.color)}"><canvas width="240" height="240" data-face="${m.id}" data-pose="happy"></canvas><figcaption>${m.name}<span>${m.member}</span></figcaption></figure>` : '<figure class="blank"><span>?</span></figure>').join('')}</div>`;
+      else if (this.tab === 'dreams') body += `<p class="count">${save.dreams.length} of 14. ${village.opened('dream') ? 'Visit a neighbour while they sleep, or during an afternoon nap, and peek at their dream.' : 'Give it a few days. Something will turn up here.'}</p><div class="cards">${MINITEEN.map((m) => save.dreams.includes(m.id) ? `<figure style="--who:${css(m.color)}"><canvas width="240" height="240" data-face="${m.id}" data-pose="rest"></canvas><figcaption>${safe(DREAMS[m.id].title)}<span>${m.name}</span></figcaption></figure>` : '<figure class="blank"><span>?</span></figure>').join('')}</div>`;
       else if (this.tab === 'friends') body += `<div class="friends">${save.residents.map((id) => {
         const m = byId.get(id)!;
         const stop = village.stop(id);
@@ -352,7 +425,7 @@ export class Ui {
         const where = stop.doing === 'sleep' ? 'Asleep' : { home: 'At home', inside: 'At home', plaza: 'Plaza', beach: 'Beach', wood: 'North wood', river: 'Riverside', garden: 'Meadow', shop: 'Shop', cafe: 'Plaza tables' }[stop.spot];
         return `<article style="--who:${css(m.color)}"><canvas width="160" height="160" data-face="${id}" data-pose="${village.mood(id) ?? 'idle'}"></canvas><div><h3>${m.name}<small>${m.member}</small></h3><div class="hearts" role="img" aria-label="${village.hearts(id)} of 10 hearts">${Array.from({ length: 10 }, (_, i) => heart(i < village.hearts(id))).join('')}</div><p><em>${where}</em><em>Likes ${HOBBY_NAMES[m.hobby]}</em></p>${request?.accepted ? `<p class="ask">${request.kind === 'bring' ? `Wants ${several(request.item, request.count)} (${Math.min(village.count(request.item), request.count)}/${request.count})` : `Deliver to ${byId.get(request.to!)!.name}`}</p>` : ''}</div></article>`;
       }).join('')}</div>`;
-      else if (this.tab === 'found') body += `<p class="count">${Object.keys(save.collection).length} of ${COLLECTIBLE.length} found</p><div class="grid">${COLLECTIBLE.map((item) => save.collection[item.id] ? `<div class="slot found"><img src="${this.hooks.icon(item)}" alt=""><span>${item.name}</span><b>${save.collection[item.id]}</b></div>` : `<div class="slot unknown"><img src="${this.hooks.icon(item)}" alt=""><span>${item.kind === 'fish' ? (item.where === 'sea' ? 'In the sea' : 'In the river') : item.kind === 'bug' ? 'On the wing' : item.kind === 'crop' ? 'From seed' : 'On the ground'}</span></div>`).join('')}</div>`;
+      else if (this.tab === 'found') body += `<p class="count">${Object.keys(save.collection).length} of ${COLLECTIBLE.length} found</p><div class="grid">${COLLECTIBLE.map((item) => save.collection[item.id] ? `<div class="slot found"><img src="${this.hooks.icon(item)}" alt=""><span>${item.name}</span><b>${save.collection[item.id]}</b></div>` : `<div class="slot unknown"><img src="${this.hooks.icon(item)}" alt=""><span>${item.kind === 'fish' ? (item.where === 'sea' ? 'In the sea' : 'In the river') : item.kind === 'bug' ? 'On the wing' : item.kind === 'relic' ? 'Buried' : item.kind === 'crop' ? 'From seed' : 'On the ground'}</span></div>`).join('')}</div>`;
       else body += '<canvas id="map" width="720" height="560" aria-label="Map of the island"></canvas>';
     } else if (this.panel === 'movein') {
       title = 'Who is moving in?';
@@ -364,6 +437,15 @@ export class Ui {
       title = 'Give a gift';
       const gifts = held.filter((item) => !keepsake(item) && item.kind !== 'seed');
       body = gifts.length ? `<div class="grid">${gifts.map((item) => this.slot(item, 'gift', String(save.pockets[item.id]))).join('')}</div>` : '<p class="empty">Nothing in your Pockets to give right now.</p>';
+    } else if (this.panel === 'letter' && this.letter) {
+      title = 'Message in a bottle';
+      body = `<div class="letter"><p>${safe(this.letter.text)}</p><div><img src="${this.hooks.icon(ITEMS[this.letter.item])}" alt=""><span>Tucked in with it: ${safe(ITEMS[this.letter.item].name.toLowerCase())}</span></div></div><footer><button data-act="close">Keep it</button></footer>`;
+    } else if (this.panel === 'news') {
+      title = 'Cove News';
+      const host = byId.get(village.presenter())!;
+      const now = this.onNow(village);
+      const fresh = NEWS_OPENINGS[save.days];
+      body = `<div class="news" style="--who:${css(host.color)}"><figure><canvas width="240" height="240" data-face="${host.id}" data-pose="talk"></canvas><figcaption>${host.name}</figcaption></figure><div>${village.headlines().map((line) => `<p>${safe(line)}</p>`).join('')}</div></div>${fresh ? `<h3 class="head">New on the island</h3><p class="empty">${fresh}</p>` : ''}${now ? `<h3 class="head">On today</h3><div class="plans">${now}</div>` : ''}${village.news.length ? `<h3 class="head">While you were away</h3><ul class="away">${village.news.slice(0, 4).map((line) => `<li>${safe(line)}</li>`).join('')}</ul>` : ''}<footer><button class="main" data-act="close">Start the day</button></footer>`;
     } else if (this.panel === 'poster') {
       title = 'What a night';
       body = '<canvas id="poster" width="1280" height="720" aria-label="All 14 MINITEEN on stage together"></canvas><footer><button data-act="poster">Save the picture</button><button data-act="close">Back to the island</button></footer>';

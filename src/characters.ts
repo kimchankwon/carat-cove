@@ -49,7 +49,7 @@ export const speech = (character: Miniteen, kind: SpeechKind) => VOICES[characte
 
 export interface Stop {
   spot: Spot;
-  doing: 'sleep' | 'hobby' | 'stroll' | 'rest';
+  doing: 'sleep' | 'hobby' | 'stroll' | 'rest' | 'party';
 }
 
 export function routineAt(character: Miniteen, hour: number): Stop {

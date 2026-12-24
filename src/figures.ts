@@ -145,6 +145,7 @@ export class Figure {
   private facing = 1;
   private squash = 0;
   yaw = 0;
+  readonly flex = { roll: 0, squat: 0, shift: 0, rise: 0 };
   private blink = 1 + Math.random() * 4;
 
   constructor(readonly art: Art) {
@@ -203,13 +204,15 @@ export class Figure {
     this.squash = Math.max(0, this.squash - dt * 4);
     const slow = act === 'sleep' ? 0.5 : 1;
     const breathe = Math.sin(this.beat * 1.3 * slow) * (act === 'sleep' ? 0.02 : 0.012) - Math.sin(this.squash * Math.PI) * 0.13;
-    this.root.position.set(x, lift + hop + 0.04, z);
+    const { roll, squat, shift, rise } = this.flex;
+    this.root.position.set(x + shift, lift + hop + rise + 0.04, z);
     this.root.rotation.y = act === 'sleep' ? this.yaw : 0;
     this.body.rotation.x = lean;
+    this.body.rotation.z = roll;
     const size = act === 'sleep' ? 0.85 : 0.95;
-    this.body.scale.set((1 - breathe) * this.facing * size, (1 + breathe) * size, size);
+    this.body.scale.set((1 - breathe + squat * 0.5) * this.facing * size, (1 + breathe - squat) * size, size);
     this.body.material.uniforms.uBend.value = sway * this.facing;
-    const flat = act === 'sleep' ? 0.001 : 1 - hop * 0.4;
+    const flat = act === 'sleep' ? 0.001 : 1 - Math.min(0.5, (hop + rise) * 0.4);
     this.shade.setMatrixAt(0, spot.makeScale(flat, 1, flat).setPosition(x, 0, z));
     this.shade.instanceMatrix.needsUpdate = true;
   }

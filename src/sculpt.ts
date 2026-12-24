@@ -80,6 +80,7 @@ export const forms = {
   cone: new THREE.ConeGeometry(1, 1, 10),
   gem: new THREE.OctahedronGeometry(1, 0),
   ring: new THREE.TorusGeometry(1, 0.16, 6, 18),
+  hoop: new THREE.TorusGeometry(1, 0.05, 5, 28),
   dome: new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2),
   roof: (() => {
     const shape = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0.06, 1), new THREE.Vector2(-0.06, 1)]);

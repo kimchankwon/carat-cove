@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { byId, type Hobby, type Miniteen, type Stop } from './characters.ts';
+import { Prop } from './field.ts';
 import { Figure, loadArt, type Act } from './figures.ts';
 import { PLAZA } from './island.ts';
 import { findPath } from './nav.ts';
@@ -8,6 +9,7 @@ import { doorOf, type Placed, type Village } from './village.ts';
 
 export const HOBBY_MODEL: Record<Hobby, string> = { exercise: 'weights', games: 'arcade', music: 'guitar', dance: 'speaker', reading: 'bookshelf', cooking: 'stove', garden: 'potplant', tea: 'teaset', fishing: 'fish', puzzles: 'puzzlebox' };
 const ACTS: Record<Hobby, (Act | null)[]> = { exercise: ['hop', 'hop', null], games: ['happy', null], music: ['happy', 'dance', null], dance: ['dance', 'dance', 'happy'], reading: [null], cooking: ['happy', null], garden: [null, 'happy'], tea: [null, 'happy'], fishing: [null], puzzles: [null, 'hop'] };
+const TOOLS: Record<Hobby, string | null> = { exercise: 'barbell', games: 'puzzlebox', music: 'guitar', dance: null, reading: 'openbook', cooking: 'pan', garden: 'watercan', tea: 'teacup', fishing: 'rod', puzzles: 'puzzlebox' };
 const SPOTS: Record<string, [number, number, number]> = { plaza: [PLAZA.x, PLAZA.z + 4, 5], beach: [62, 97, 8], wood: [58, 24, 6], river: [81, 48, 4], garden: [44, 66, 5], shop: [62, 48, 2.5], cafe: [72, 57, 2.5] };
 
 export class Neighbour {
@@ -23,6 +25,9 @@ export class Neighbour {
   stop: Stop = { spot: 'inside', doing: 'sleep' };
   private path: { x: number; z: number }[] = [];
   private act: Act | null = null;
+  private tool: Prop | null = null;
+  private toolUp = 0;
+  private near = false;
   seat: Seat | null = null;
   private bound: Seat | null = null;
   private reply: { act: Act; until: number } | null = null;
@@ -38,6 +43,18 @@ export class Neighbour {
   }
 
   called = false;
+  hiding = false;
+
+  hide(spot: { x: number; z: number }) {
+    this.halt();
+    Object.assign(this, spot, { hiding: true, held: true, inside: false, called: false });
+    this.figure?.show(true);
+  }
+
+  reveal() {
+    this.hiding = this.held = false;
+    this.think = 2;
+  }
 
   arrive(village: Village) {
     this.stop = village.stop(this.character.id);
@@ -91,6 +108,8 @@ export class Neighbour {
 
   update(dt: number, now: number, village: Village, mayPlan: () => boolean, player: { x: number; z: number } | null) {
     this.speed = 0;
+    this.now = now;
+    this.near = Boolean(player && Math.abs(player.x - this.x) < 17 && Math.abs(player.z - this.z) < 13);
     if (this.held) {
       this.settle(dt, village.mood(this.character.id));
       return;
@@ -114,13 +133,79 @@ export class Neighbour {
     else if (this.think <= 0 && mayPlan()) this.plan(now, village);
     const mood = village.mood(this.character.id);
     this.figure?.show(!this.inside);
+    if (this.inside && this.tool) this.tool.group.visible = false;
     if (!this.inside) this.settle(dt, this.speed ? null : mood === 'sad' ? 'sad' : this.act);
   }
 
+  private now = 0;
+
   private settle(dt: number, act: Act | null) {
     const { seat } = this;
+    act = this.useTool(dt, act);
     if (seat) this.figure?.update(dt, seat.x, seat.z, 0, this.sideways, seat.away ? null : 'sit', seat.height - 0.38);
     else this.figure?.update(dt, this.x, this.z, this.speed, this.sideways, act);
+  }
+
+  private useTool(dt: number, act: Act | null): Act | null {
+    const { hobby } = this.character;
+    const model = TOOLS[hobby];
+    const busy = Boolean(model && this.near && this.stop.doing === 'hobby' && !this.speed && !this.seat && !this.held && !this.called && !this.reply && this.free && act !== 'sad' && act !== 'dance' && this.goal === this.stop.spot + this.stop.doing);
+    this.toolUp = Math.max(0, Math.min(1, this.toolUp + (busy ? dt : -dt) * 4));
+    if (this.figure) this.figure.flex.roll = this.figure.flex.squat = this.figure.flex.rise = 0;
+    if (!this.toolUp || !model) {
+      if (this.tool) this.tool.group.visible = false;
+      return act;
+    }
+    this.tool ??= this.makeTool(model);
+    this.tool.group.visible = true;
+    const { tool, x, z, now, toolUp, figure } = this;
+    const side = this.sideways < 0 ? -1 : 1;
+    const turn = side > 0 ? 0 : Math.PI;
+    const wave = Math.sin(now * 2.4 + this.offset);
+    if (hobby === 'exercise') {
+      tool.set(x, 1.74 + wave * 0.2, z + 0.12, 0, 0.8 * toolUp);
+      if (figure) figure.flex.squat = Math.max(0, -wave) * 0.1;
+      return 'jump';
+    }
+    if (hobby === 'fishing') {
+      tool.set(x + side * 0.42, 0.55, z + 0.12, 0, toolUp, -side * (0.62 + wave * 0.05));
+      return null;
+    }
+    if (hobby === 'garden') {
+      const pour = Math.max(0, wave);
+      tool.set(x + side * 0.5, 0.72 + pour * 0.1, z + 0.18, turn, toolUp, -pour * 0.6);
+      if (figure) figure.flex.roll = -side * pour * 0.09;
+      return null;
+    }
+    if (hobby === 'music') {
+      tool.set(x, 0.42, z + 0.34, 0, 0.62 * toolUp, -0.95 + Math.sin(now * 7) * 0.02);
+      if (figure) figure.flex.roll = wave * 0.05;
+      return act;
+    }
+    if (hobby === 'cooking') {
+      const flip = Math.max(0, Math.sin(now * 3.2 + this.offset));
+      tool.set(x + side * 0.62, 0.72 + flip * 0.14, z + 0.2, turn, toolUp, flip * 0.3);
+      return act;
+    }
+    if (hobby === 'reading') {
+      tool.set(x, 0.62 + wave * 0.015, z + 0.42, 0, toolUp);
+      return null;
+    }
+    if (hobby === 'tea') {
+      const sip = Math.max(0, wave - 0.3) / 0.7;
+      tool.set(x + side * (0.42 - sip * 0.24), 0.62 + sip * 0.34, z + 0.34, turn, 0.6 * toolUp, sip * 0.35);
+      return sip > 0.5 ? 'rest' : null;
+    }
+    tool.set(x, 0.6 + wave * 0.03, z + 0.42, now * 0.9 + this.offset, 0.42 * toolUp, wave * 0.3);
+    return act === 'hop' ? null : act;
+  }
+
+  private offset = Math.random() * 6;
+
+  private makeTool(model: string) {
+    const prop = new Prop(model);
+    this.figure?.root.parent?.add(prop.group);
+    return prop;
   }
 
   private walk(dt: number) {
@@ -176,7 +261,8 @@ export class Neighbour {
       return;
     }
     const acts = ACTS[this.character.hobby];
-    this.act = this.stop.doing === 'hobby' ? acts[Math.floor(Math.random() * acts.length)] : Math.random() < 0.3 ? 'happy' : null;
+    if (this.stop.doing === 'party') this.act = Math.random() < 0.75 ? 'dance' : 'happy';
+    else this.act = this.stop.doing === 'hobby' ? acts[Math.floor(Math.random() * acts.length)] : Math.random() < 0.3 ? 'happy' : null;
     if (this.stop.doing === 'hobby' && Math.random() < 0.6) this.bubble = { model: HOBBY_MODEL[this.character.hobby], until: now + 2.6 };
     this.think = 4 + Math.random() * 5;
   }
@@ -202,6 +288,9 @@ export class Neighbour {
   }
 
   halt() {
+    this.toolUp = 0;
+    if (this.tool) this.tool.group.visible = false;
+    if (this.figure) Object.assign(this.figure.flex, { roll: 0, squat: 0, rise: 0 });
     this.rise();
     this.path = [];
     this.act = null;
@@ -210,6 +299,7 @@ export class Neighbour {
 
   dispose() {
     this.figure?.dispose();
+    this.tool?.dispose();
   }
 }
 

@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { Air, airFor } from './air.ts';
 import { Audio } from './audio.ts';
 import { byId, speech, type Miniteen } from './characters.ts';
@@ -7,13 +8,19 @@ import { Figure, drawPortrait, loadArt, type Act, type Pose } from './figures.ts
 import { Input, STEPS, type Button } from './input.ts';
 import { PLAZA, WIDTH, DEPTH, groundOpen, sandAmount, waterAt } from './island.ts';
 import { ITEMS, shapeOf, type Item } from './items.ts';
-import { clamp, pick } from './math.ts';
+import { clamp, pick, damp } from './math.ts';
 import { Keeper } from './keep.ts';
 import { geometryOf } from './models.ts';
 import { findPath } from './nav.ts';
 import { HOBBY_MODEL, Neighbourhood, type Neighbour } from './neighbours.ts';
 import { fill, lower, one, several } from './nouns.ts';
 import type { Deed } from './plans.ts';
+import { DREAM_LENGTH, DREAM_SPOT, Dream, skyOf } from './dreams.ts';
+import { Drifters } from './drifters.ts';
+import { Actions, type Job } from './actions.ts';
+import { Bits } from './bits.ts';
+import { Fireworks } from './fireworks.ts';
+import { DREAMS, GAMES, HIDING } from './tales.ts';
 import { seatsOf, type Seat } from './seats.ts';
 import { shared } from './shading.ts';
 import { BOW, Crowd, SHOW_LENGTH, formation, stageLights } from './show.ts';
@@ -24,15 +31,19 @@ import { Ui, safe, type PanelName } from './ui.ts';
 import { findLine } from './words.ts';
 import { ROOM, Village, doorOf, footprint, type Placed } from './village.ts';
 
-type Mode = 'title' | 'play' | 'decorate' | 'fishing' | 'concert';
+type Mode = 'title' | 'play' | 'decorate' | 'fishing' | 'concert' | 'dream';
 interface Target { label: string; run: () => void; x: number; z: number }
 interface Decor { item: string | null; from: Placed | null; turn: number; x: number; z: number; brush: number | null; ok: boolean; why: string; color: number | null }
-interface Bug { item: Item; prop: Prop; x: number; z: number; hx: number; hz: number; phase: number; fleeing: number }
-interface Cast { x: number; z: number; where: 'sea' | 'river'; prop: Prop; rod: Prop; fish: Prop; thread: Thread; from: number; bite: number; until: number; nibble: number; now: number }
+interface Bug { item: Item; prop: Prop; x: number; z: number; hx: number; hz: number; phase: number; fleeing: number; still?: boolean }
+interface Cast { x: number; z: number; where: 'sea' | 'river'; prop: Prop; rod: Prop; fish: Prop; thread: Thread; from: number; bite: number; until: number; nibble: number; now: number; thrown: number; landed: boolean; tilt: number; bang: Prop; turned: number; caught: { id: string; prop: Prop } | null }
 
+const SEEK_TIME = 100;
+const MOVES: [Pose, string, Act][] = [['jump', 'Arms up', 'hold'], ['happy', 'One wave', 'wave'], ['sad', 'Droop', 'sad'], ['rest', 'Eyes shut', 'rest']];
 const WALK = 4.3;
 const RUN = 6.9;
 const at = { x: 0, y: 0 };
+const FLOAT_LANDS = 0.92;
+const REEL_IN = 0.8;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PAINT_PRICE = 20;
 const PAINTS: Record<number, string> = { 0xf7cac9: 'Rose', 0x92a8d1: 'Serenity blue', 0xffffff: 'White', 0xffd97a: 'Butter yellow', 0xa8dcb5: 'Mint', 0xc3aef0: 'Lilac', 0xf29a76: 'Peach', 0x5b5470: 'Night' };
@@ -87,15 +98,28 @@ export class Game {
   private lampCache: Lamp[] = [];
   private show: { began: number; stage: Placed; middle: number; crowd: Crowd; bowed: boolean; skipped: boolean } | null = null;
   private seat: Seat | null = null;
+  private satAt = 0;
+  private satFrom = { x: 0, z: 0 };
   private emote: { act: Act; until: number; joined: boolean } | null = null;
   private trophy: { prop: Prop; until: number } | null = null;
+  private dream: Dream | null = null;
+  private seek: { hiders: Neighbour[]; starter: Miniteen; until: number; rustleAt: number } | null = null;
+  readonly drifters: Drifters;
+  private fireworks = new Fireworks();
+  private bits = new Bits(CALM);
+  readonly actions = new Actions(this.bits.group, this.bits, CALM);
   private bubbles: HTMLElement[] = [];
   private time = 0;
   private shownSeason = '';
 
   constructor(canvas: HTMLCanvasElement) {
     this.stage = new Stage(canvas);
-    this.stage.scene.add(this.terrain.group, this.room.group, this.outdoors.group, this.inner.group, this.air.points);
+    this.stage.scene.add(this.terrain.group, this.room.group, this.outdoors.group, this.inner.group, this.air.points, this.fireworks.points, this.bits.group);
+    this.actions.onStrike = (job, index) => this.struck(job, index);
+    this.drifters = new Drifters(this.outdoors.group);
+    this.drifters.onStar = () => { this.audio.play('star'); this.ui.toast('A shooting star! Quick, make a wish.', 'stardrop'); };
+    this.drifters.onBalloon = () => { this.audio.play('lift'); this.ui.toast('A present is drifting in from the west.', 'balloons'); };
+    this.drifters.onLand = () => this.unwrap();
     this.inner.group.visible = false;
     this.thumbs = new Thumbnails(this.stage.renderer, geometryOf);
     this.neighbours = new Neighbourhood(this.outdoors.group);
@@ -143,6 +167,7 @@ export class Game {
   async enter(village: Village, playing: boolean) {
     this.clearScene();
     this.village = village;
+    this.drifters.clear(village.save.days > 0);
     village.onChange = (place) => this.redraw(place);
     this.stage.setQuality(village.save.settings.quality);
     this.audio.level(village.save.settings.music, village.save.settings.sound);
@@ -163,12 +188,19 @@ export class Game {
       document.getElementById('hud')!.hidden = false;
       this.ui.step();
       this.save();
-      village.news.slice(0, 3).forEach((news) => this.ui.toast(news));
+      if (village.save.days > 1 && !village.save.today.read) this.showNews();
+      else village.news.slice(0, 3).forEach((news) => this.ui.toast(news));
     }
     this.figure?.show(playing);
   }
 
   private clearScene() {
+    this.endSeek();
+    this.dream?.dispose();
+    this.dream = null;
+    document.getElementById('skip')!.textContent = 'Skip to the bow';
+    this.actions.clear(this.outdoors);
+    this.drifters.clear();
     this.endFishing();
     if (this.show) { this.show.crowd.dispose(); this.show = null; this.stage.showing = false; }
     document.getElementById('skip')!.hidden = true;
@@ -245,7 +277,9 @@ export class Game {
     const season = clock.season();
     const weather = clock.weather();
     const hour = this.show ? 21.5 : clock.hour();
-    stage.indoors = this.place !== 'island';
+    stage.indoors = this.place !== 'island' || Boolean(this.dream);
+    stage.dreaming = this.dream ? skyOf(this.dream.dreamer.id) : null;
+    this.fireworks.set(this.place === 'island' && !this.dream && !this.show && this.mode !== 'title' && (hour >= 19 || hour < 1) && this.village.happenings().includes('fireworks'), stage.renderer.getPixelRatio(), CALM);
     stage.setTime(hour, season, weather);
     this.room.daylight(hour);
     if (this.shownSeason !== season) {
@@ -254,6 +288,7 @@ export class Game {
     }
     this.air.set(stage.indoors ? 'none' : this.show ? 'petals' : airFor(season, weather, isNight(hour)), stage.renderer.getPixelRatio());
     this.audio.hour = hour;
+    if (!this.show) this.audio.party = this.place === 'island' && this.mode !== 'title' && hour >= 10 && hour < 22 && Math.hypot(this.player.x - PLAZA.x, this.player.z - PLAZA.z) < 15 && this.village.happenings().includes('party');
     const outside = this.place === 'island' && this.mode !== 'title';
     this.audio.surroundings(outside ? this.nearness('sea') : 0, outside ? this.nearness('river') : 0, weather === 'rain' ? (outside ? 1 : 0.35) : 0, outside && weather === 'clear' && !this.show);
     const date = clock.date();
@@ -274,7 +309,7 @@ export class Game {
     const { player, stage, village } = this;
     this.input.update();
     shared.uPlayer.value.set(player.x, 0, player.z);
-    shared.uVeil.value = ['title', 'concert'].includes(this.mode) || this.place !== 'island' ? 0 : 1;
+    shared.uVeil.value = ['title', 'concert', 'dream'].includes(this.mode) || this.place !== 'island' ? 0 : 1;
     const free = !this.ui.panel && !this.ui.talking && !this.ui.emoting && !this.busy;
     this.input.choosing = this.mode === 'title' || !free;
     this.input.menu = this.input.choosing || this.mode === 'decorate';
@@ -282,30 +317,37 @@ export class Game {
       const drift = this.time * (CALM ? 0 : 0.05);
       stage.follow(PLAZA.x + Math.sin(drift) * 13, PLAZA.z + 5 + Math.cos(drift * 0.8) * 8, dt, false);
     } else {
-      this.movePlayer(dt, free);
+      this.movePlayer(dt, free && !this.actions.busy);
       if (this.called && (!this.then || !this.path.length)) this.call(null);
       const inside = this.place !== 'island';
-      if (this.show) stage.follow(this.show.middle, this.show.stage.z + 4.6, dt, false);
+      if (this.dream) stage.follow(DREAM_SPOT.x, DREAM_SPOT.z, dt, false);
+      else if (this.show) stage.follow(this.show.middle, this.show.stage.z + 4.6, dt, false);
       else stage.follow(inside ? 6 : player.x, (inside ? clamp(player.z, 3.4, 4.6) : player.z) + (this.mode === 'decorate' ? stage.depth * this.barShare / 2 : 0), dt, this.mode === 'decorate');
     }
     if (this.place === 'island') this.outdoors.refresh(stage.focus.x, stage.focus.z, stage.halfWidth, 36, 14);
     else this.inner.refresh(stage.focus.x, stage.focus.z, 30, 30, 30);
     player.cheer = Math.max(0, player.cheer - dt);
+    this.actions.update(dt, player, this.figure, this.place === 'island' ? this.outdoors : this.inner);
+    if (this.place === 'island') this.updateFishing(dt);
+    this.bits.update(dt);
     this.posePlayer(dt);
     if (this.guest) this.guest.figure.update(dt, 6, 3.6, 0, player.x - 6, village.mood(this.guest.id));
-    if (this.place === 'island') {
+    if (this.dream) this.dreaming(dt);
+    else if (this.place === 'island') {
       if (this.mode === 'concert') this.perform(dt);
       else this.neighbours.update(dt, this.time, village, this.mode === 'title' ? null : player);
       this.updateBugs(dt);
-      this.updateFishing();
+      if (this.mode === 'play' || this.mode === 'fishing') this.drifters.update(dt, this.time, player, () => free && this.mode === 'play' && !this.actions.busy && this.starry());
+      if (this.seek) this.seeking();
     }
     this.placeBubbles();
     this.lookIn -= dt;
     if (this.lookIn <= 0) {
       this.lookIn = 0.1;
-      this.target = this.mode === 'play' && free ? this.findTarget() : null;
-      this.ui.prompt(this.mode === 'fishing' ? (this.cast!.now ? 'Pull!' : 'Wait for the float to dive') : this.target?.label ?? '', this.input.device === 'pad' ? 'A' : 'E', this.mode === 'fishing' && !this.cast!.now);
-      if (this.jukebox.playing) this.showLyric(this.jukebox.currentLine());
+      this.target = this.mode === 'play' && free && !this.actions.busy ? this.findTarget() : null;
+      this.ui.prompt(this.mode === 'fishing' ? (this.cast!.turned ? '' : this.cast!.now ? 'Pull!' : 'Wait for the float to dive') : this.target?.label ?? '', this.input.device === 'pad' ? 'A' : 'E', this.mode === 'fishing' && !this.cast!.now);
+      if (this.dream) this.showLyric(DREAMS[this.dream.dreamer.id].lines[this.dream.line]);
+      else if (this.jukebox.playing) this.showLyric(this.jukebox.currentLine());
       else this.showLyric('');
     }
     this.slowIn -= dt;
@@ -333,6 +375,8 @@ export class Game {
       if (over) { this.trophy.prop.dispose(); this.trophy = null; }
       else this.trophy.prop.set(player.x, 2.2 + Math.sin(this.time * 4) * 0.05, player.z + 0.1, Math.sin(this.time * 2) * 0.35, 1.15);
     }
+    figure.show(!this.dream);
+    if (this.dream) return;
     if (this.emote && (this.time > this.emote.until || player.speed > 0.2)) this.emote = null;
     if (this.show) {
       const spot = this.dancer(6);
@@ -342,10 +386,15 @@ export class Game {
     if (seat) {
       figure.yaw = [0, -Math.PI / 2, Math.PI, Math.PI / 2][seat.item.turn % 4];
       if (seat.nap) figure.update(dt, seat.x + Math.sin(figure.yaw) * 0.04, seat.z + Math.cos(figure.yaw) * 0.04, 0, 0, 'sleep', 0.5);
-      else figure.update(dt, seat.x, seat.z, 0, player.sideways, seat.away ? null : 'sit', seat.height - SIT_DROP);
+      else {
+        const t = CALM ? 1 : Math.min(1, (this.time - this.satAt) / 0.38);
+        const height = seat.height - SIT_DROP;
+        if (t < 1) figure.update(dt, this.satFrom.x + (seat.x - this.satFrom.x) * t, this.satFrom.z + (seat.z - this.satFrom.z) * t, 0, player.sideways, 'jump', height * t + Math.sin(t * Math.PI) * 0.5);
+        else figure.update(dt, seat.x, seat.z, 0, player.sideways, seat.away ? null : 'sit', height);
+      }
       return;
     }
-    const act: Act | null = this.trophy ? 'hold' : this.emote?.act ?? (player.cheer > 0 ? 'happy' : null);
+    const act: Act | null = this.trophy ? 'hold' : this.actions.act ?? (this.cast ? this.fishingAct() : null) ?? this.emote?.act ?? (player.cheer > 0 ? 'happy' : null);
     figure.update(dt, player.x, player.z, player.speed, player.sideways, act, act === 'sit' ? -0.3 : 0);
     if (this.emote?.act === 'dance' && !this.emote.joined && this.time > this.emote.until - 7) {
       this.emote.joined = true;
@@ -366,7 +415,7 @@ export class Game {
 
   private express(name: string) {
     const found = EMOTES.find(([id]) => id === name);
-    if (!found || this.mode !== 'play' || this.ui.panel || this.ui.talking || this.busy) return;
+    if (!found || this.mode !== 'play' || this.ui.panel || this.ui.talking || this.busy || this.actions.busy) return;
     this.stand();
     this.path = [];
     const [, , act, seconds] = found;
@@ -383,6 +432,8 @@ export class Game {
     this.seat = seat;
     this.target = null;
     this.neighbours.playerSeat = seat.key;
+    this.satAt = this.time;
+    this.satFrom = { x: this.player.x, z: this.player.z };
     Object.assign(this.player, { x: seat.x, z: seat.z, speed: 0 });
     this.figure?.bump();
     this.audio.play('lift');
@@ -404,7 +455,9 @@ export class Game {
   private showLyric(line: string) {
     if (line === this.lyric) return;
     this.lyric = line;
-    document.getElementById('lyric')!.textContent = line;
+    const words = document.getElementById('lyric')!;
+    words.textContent = line;
+    words.classList.toggle('told', Boolean(this.dream && line));
   }
 
   private checkProgress() {
@@ -419,13 +472,13 @@ export class Game {
   private movePlayer(dt: number, free: boolean) {
     const { player, input } = this;
     let { x, z } = input;
-    if (!free || this.mode === 'concert') x = z = 0;
+    if (!free || this.mode === 'concert' || this.mode === 'dream') x = z = 0;
     const steering = Math.hypot(x, z) > 0.1;
     if (this.seat && (steering || this.path.length)) this.stand();
     if (steering) {
       this.path = [];
       this.then = null;
-      if (this.mode === 'fishing') this.endFishing();
+      if (this.mode === 'fishing') this.land();
     }
     let pace = input.run ? RUN : WALK;
     if (!steering && this.path.length && free) {
@@ -479,6 +532,8 @@ export class Game {
 
   private findTarget(): Target | null {
     const { player, village, place } = this;
+    const { star } = this.drifters;
+    if (place === 'island' && star && !star.wished) return { label: 'Make a wish', run: () => this.wish(), x: player.x, z: player.z };
     if (this.seat) return { label: this.seat.nap ? 'Get up' : 'Stand up', run: () => this.stand(), x: player.x, z: player.z };
     const px = player.x + player.dx * 0.5;
     const pz = player.z + player.dz * 0.5;
@@ -494,7 +549,10 @@ export class Game {
       if (this.guest) offer(6, 3.6, 2.4, `Talk to ${byId.get(this.guest.id)!.name}`, () => void this.talkTo(this.guest!.id), 1);
       offer(6, ROOM.depth - 0.5, 1.4, 'Go outside', () => void this.leaveRoom());
     } else {
-      for (const n of this.neighbours.list) if (!n.inside) offer(n.x, n.z, 2.2, `Talk to ${n.character.name}`, () => void this.talkTo(n.character.id, n), 1.4);
+      const { balloon } = this.drifters;
+      if (balloon && !balloon.popped) offer(balloon.x, balloon.z, 2.8, 'Pop the balloons', () => this.doJob('reach', balloon.x, balloon.z, { hit: () => { this.audio.play('knock'); this.bits.burst('party', balloon.x, 2.4, balloon.z, 22, 1.6, 0.6); this.drifters.pop(this.time); } }), 2);
+      for (const n of this.neighbours.list) if (n.hiding) offer(n.x, n.z, 2.3, `Found you, ${n.character.name}!`, () => this.spot(n), 2);
+      else if (!n.inside) offer(n.x, n.z, 2.2, `Talk to ${n.character.name}`, () => void this.talkTo(n.character.id, n), 1.4);
       for (const bug of this.bugs) if (!bug.fleeing) offer(bug.x, bug.z, 1.9, `Catch the ${bug.item.name.toLowerCase()}`, () => this.catchBug(bug), 1.2);
     }
     for (const item of village.placed(place)) {
@@ -508,6 +566,8 @@ export class Game {
       else if (item.kind === 'shop') offer(doorOf(item).x, doorOf(item).z - 0.3, 1.8, 'Open the shop', () => this.ui.open('shop'), 0.6);
       else if (item.kind.startsWith('tree') || item.kind === 'pine') { if (item.used !== village.save.today.day) offer(x, z, 1.25, item.kind.startsWith('tree-') ? `Shake the ${item.kind.slice(5)} tree` : 'Shake the tree', () => this.gather(item)); }
       else if (item.kind === 'rock') { if (item.used !== village.save.today.day) offer(x, z, 1.3, 'Tap the rock', () => this.gather(item)); }
+      else if (item.kind === 'spark') offer(x, z, 1.3, 'Dig here', () => this.dig(item), 0.5);
+      else if (item.kind === 'bottle') offer(x, z, 1.2, 'Open the bottle', () => this.openBottle(item), 0.3);
       else if (item.kind === 'weed') offer(x, z, 1.1, 'Pick the clover', () => this.gather(item));
       else if (known?.kind === 'forage' || known?.kind === 'flower') offer(x, z, 1.1, `Pick up the ${known.name.toLowerCase()}`, () => this.gather(item));
       else if (known?.kind === 'seed') {
@@ -565,24 +625,69 @@ export class Game {
     this.ui.toast(found.map(({ item, amount }) => (amount > 1 ? `${amount} × ${ITEMS[item].name}` : ITEMS[item].name)).join(', '), found[0].item);
   }
 
+  private middle(item: Placed) {
+    const [w, d] = footprint(item.kind, item.turn);
+    return { x: item.x + w / 2, z: item.z + d / 2 };
+  }
+
+  private doJob(job: Job, x: number, z: number, more: { placed?: Placed; hit?: () => { item: string; amount: number }[] | void; done?: () => void }) {
+    if (this.actions.busy) return;
+    this.path = [];
+    this.then = null;
+    this.target = null;
+    this.emote = null;
+    this.lookIn = 0;
+    this.trophy?.prop.dispose();
+    this.trophy = null;
+    this.player.cheer = 0;
+    this.actions.start({ job, x, z, ...more }, this.player);
+  }
+
+  private struck(job: Job, index: number) {
+    if (job === 'shake') this.audio.play('shake');
+    else if (job === 'mine') this.audio.play('knock');
+    else if (job === 'dig' || job === 'plant' || job === 'pull') this.audio.play(index ? 'place' : 'sand');
+    else if (job === 'water') this.audio.play('splash');
+    else if (job === 'pluck') this.audio.play('sand');
+    else if (job === 'net') this.audio.play('lift');
+    else if (job === 'craft') this.audio.play('wood');
+  }
+
   private gather(item: Placed) {
-    this.audio.play(item.kind === 'rock' ? 'knock' : item.kind.startsWith('tree') || item.kind === 'pine' ? 'shake' : 'pick');
-    const found = this.village.gather(item);
-    if (typeof found === 'string') { this.ui.toast(found); return; }
-    this.got(found);
-    if (item.kind === 'rock' || item.kind === 'pine' || item.kind.startsWith('tree')) this.deed('gather');
-    else if (['shell', 'conch', 'starfish', 'crab'].includes(ITEMS[item.kind].model)) this.deed('shell');
+    const wooden = item.kind === 'pine' || item.kind.startsWith('tree');
+    const at = this.middle(item);
+    let found: { item: string; amount: number }[] = [];
+    this.doJob(wooden ? 'shake' : item.kind === 'rock' ? 'mine' : 'pluck', at.x, at.z, {
+      placed: item,
+      hit: () => {
+        const result = this.village.gather(item);
+        if (typeof result === 'string') { this.ui.toast(result); return; }
+        found = result;
+        if (wooden || item.kind === 'rock') this.deed('gather');
+        else if (['shell', 'conch', 'starfish', 'crab'].includes(ITEMS[item.kind].model)) this.deed('shell');
+        return found;
+      },
+      done: () => { if (found.length) this.got(found); },
+    });
   }
 
   private harvest(item: Placed) {
-    const found = this.village.harvest(item);
-    if (found) { this.got([found], 'catch'); this.deed('harvest'); }
+    const at = this.middle(item);
+    let found: { item: string; amount: number } | null = null;
+    this.doJob('pull', at.x, at.z, {
+      placed: item,
+      hit: () => { found = this.village.harvest(item) || null; if (!found) return; this.deed('harvest'); return [found]; },
+      done: () => { if (found) this.got([found], 'catch'); },
+    });
   }
 
   private water(item: Placed) {
+    const at = this.middle(item);
+    this.doJob('water', at.x, at.z, { placed: item, hit: () => this.watered(item) });
+  }
+
+  private watered(item: Placed) {
     item.watered = true;
-    this.audio.play('splash');
-    this.cheer();
     const left = (ITEMS[item.kind].grows!.hours * (1 - this.village.growth(item))) / 2;
     this.ui.toast(left < 1 ? 'Watered. Ready within the hour.' : `Watered. Ready in about ${Math.round(left)} hour${Math.round(left) === 1 ? '' : 's'}.`, ITEMS[item.kind].grows!.crop);
     this.redraw('island');
@@ -609,7 +714,8 @@ export class Game {
     this.bugs = this.bugs.filter((bug) => {
       const away = Math.hypot(bug.x - player.x, bug.z - player.z);
       if (player.speed > 5.4 && away < 3.6) bug.fleeing = Math.max(bug.fleeing, 0.01);
-      if (bug.fleeing) {
+      if (bug.still) bug.phase += dt * 0.01;
+      else if (bug.fleeing) {
         bug.fleeing += dt;
         bug.x += ((bug.x - player.x) / Math.max(away, 0.1)) * dt * 6;
       } else {
@@ -619,7 +725,7 @@ export class Game {
       }
       const flap = 0.55 + Math.abs(Math.sin(this.time * 11 + bug.phase)) * 0.45;
       bug.prop.set(bug.x, 0.75 + Math.sin(bug.phase * 2.1) * 0.22 + bug.fleeing * 3, bug.z, Math.sin(bug.phase) * 0.5, [flap * 0.7, 0.62, 0.62]);
-      if (bug.fleeing < 2 && away < 24) return true;
+      if (bug.still || (bug.fleeing < 2 && away < 24)) return true;
       bug.prop.dispose();
       return false;
     });
@@ -627,11 +733,16 @@ export class Game {
 
   private catchBug(bug: Bug) {
     if (bug.fleeing) return;
-    this.bugs = this.bugs.filter((other) => other !== bug);
-    bug.prop.dispose();
-    this.village.gain(bug.item.id);
-    this.got([{ item: bug.item.id, amount: 1 }], 'catch');
-    this.deed('bug');
+    bug.still = true;
+    this.doJob('net', bug.x, bug.z, {
+      hit: () => {
+        this.bugs = this.bugs.filter((other) => other !== bug);
+        bug.prop.dispose();
+        this.village.gain(bug.item.id);
+        this.deed('bug');
+      },
+      done: () => this.got([{ item: bug.item.id, amount: 1 }], 'catch'),
+    });
   }
 
   private startFishing(where: 'sea' | 'river') {
@@ -648,60 +759,128 @@ export class Game {
     const rod = new Prop('rod');
     const fish = new Prop('fishshade');
     const thread = new Thread();
-    this.outdoors.group.add(prop.group, rod.group, fish.group, thread.mesh);
-    this.cast = { rod, fish, thread, from: Math.random() * Math.PI * 2, x: player.x + player.dx * reach, z: player.z + player.dz * reach, where, prop, bite: this.time + 1.8 + Math.random() * 3.6, until: 0, nibble: 0, now: 0 };
+    const bang = new Prop('bang');
+    this.outdoors.group.add(prop.group, rod.group, fish.group, thread.mesh, bang.group);
+    const { time } = this;
+    const side = player.dx >= 0 ? 1 : -1;
+    this.cast = { rod, fish, thread, bang, from: Math.random() * Math.PI * 2, x: player.x + player.dx * reach, z: player.z + player.dz * reach, where, prop, bite: time + (CALM ? 0 : FLOAT_LANDS) + 1.4 + Math.random() * 3.6, until: 0, nibble: 0, now: 0, thrown: CALM ? time - 9 : time, landed: CALM, tilt: -side * 0.35, turned: 0, caught: null };
     this.mode = 'fishing';
-    this.audio.play('splash');
+    this.trophy?.prop.dispose();
+    this.trophy = null;
+    player.cheer = 0;
+    this.audio.play('lift');
   }
 
-  private updateFishing() {
+  private fishingAct(): Act | null {
     const { cast } = this;
+    if (!cast) return null;
+    const age = this.time - cast.thrown;
+    if (cast.turned) return cast.caught ? 'jump' : 'sad';
+    if (age > 0.12 && age < 0.42) return 'jump';
+    return cast.now ? 'happy' : 'idle';
+  }
+
+  private updateFishing(dt: number) {
+    const { cast, player, time } = this;
     if (!cast) return;
-    if (!cast.now && this.time > cast.bite) {
+    const age = time - cast.thrown;
+    if (!cast.landed && age >= FLOAT_LANDS) {
+      cast.landed = true;
+      cast.nibble = time + 1.2;
+      this.audio.play('splash');
+      this.bits.burst('drop', cast.x, -0.1, cast.z, 9, 0.8);
+      this.bits.ripple(cast.x, cast.z);
+    }
+    if (cast.turned) {
+      if (time - cast.turned > (cast.caught ? REEL_IN : 0.42)) { this.land(); return; }
+    } else if (!cast.now && time > cast.bite) {
       cast.now = 1;
-      cast.until = this.time + 1.05;
+      cast.until = time + 1.05;
       this.lookIn = 0;
       this.audio.play('bite');
-    } else if (cast.now && this.time > cast.until) {
+      this.bits.burst('drop', cast.x, -0.1, cast.z, 14, 1.1);
+      this.bits.ripple(cast.x, cast.z, 1.5);
+    } else if (cast.now && time > cast.until) {
       this.audio.play('miss');
       this.ui.toast('It got away.');
-      this.endFishing();
-      return;
-    } else if (!cast.now && this.time > cast.nibble) cast.nibble = this.time + 0.9 + Math.random();
-    const dip = cast.now ? -0.42 : Math.max(0, cast.nibble - this.time - 0.75) * -0.8;
-    const float = -0.24 + Math.sin(this.time * 3) * 0.04 + dip;
-    cast.prop.set(cast.x, float, cast.z);
-    const { player } = this;
+      this.reel();
+    } else if (!cast.now && cast.landed && time > cast.nibble) {
+      cast.nibble = time + 0.9 + Math.random();
+      if (cast.bite - time < 2.6) this.bits.ripple(cast.x, cast.z, 0.6);
+    }
+    if (cast.now && !cast.turned && Math.random() < dt * 12) this.bits.burst('drop', cast.x, -0.1, cast.z, 2, 0.9);
     const side = cast.x >= player.x ? 1 : -1;
-    const tug = cast.now ? Math.sin(this.time * 40) * 0.04 : 0;
-    const tilt = -side * (0.62 + tug);
-    cast.rod.set(player.x + side * 0.42, 0.55, player.z + 0.12, 0, 1, tilt);
+    const pulling = cast.now && !cast.turned;
+    const aim = cast.turned ? 0.5 : age < 0.36 ? 0.85 : age < 0.62 ? -1.15 : pulling ? -0.95 + Math.sin(time * 26) * 0.05 : -0.62;
+    cast.tilt = damp(cast.tilt, side * aim, cast.turned ? 11 : age < 0.36 ? 9 : age < 0.62 ? 22 : 8, dt);
+    const { tilt } = cast;
+    if (this.figure) {
+      this.figure.flex.roll = tilt * 0.13;
+      this.figure.flex.shift = pulling ? Math.sin(time * 26) * 0.015 : 0;
+      this.figure.flex.rise = cast.turned && cast.caught ? Math.sin(Math.min(1, (time - cast.turned) / 0.4) * Math.PI) * 0.18 : 0;
+    }
+    const hand = { x: player.x + side * 0.42, y: 0.55, z: player.z + 0.12 };
+    cast.rod.set(hand.x, hand.y, hand.z, 0, 1, tilt);
+    const tip = { x: hand.x - Math.sin(tilt) * 1.65, y: hand.y + Math.cos(tilt) * 1.65, z: hand.z };
+    const dip = cast.now ? -0.42 : Math.max(0, cast.nibble - time - 0.75) * -0.8;
+    const spot = { x: cast.x, y: -0.24 + Math.sin(time * 3) * 0.04 + dip, z: cast.z };
+    const arc = (t: number, high: number, from: typeof spot, to: typeof spot) => { spot.x = from.x + (to.x - from.x) * t; spot.y = from.y + (to.y - from.y) * t + Math.sin(t * Math.PI) * high; spot.z = from.z + (to.z - from.z) * t; };
+    const dangling = { x: tip.x, y: tip.y - 0.35, z: tip.z };
+    if (!cast.landed) arc(clamp((age - 0.42) / (FLOAT_LANDS - 0.42), 0, 1), 0.9, dangling, { ...spot });
+    else if (cast.turned) {
+      const past = time - cast.turned;
+      if (cast.caught) {
+        arc(clamp(past / (REEL_IN - 0.08), 0, 1), 1.5, { x: cast.x, y: -0.3, z: cast.z }, { x: player.x, y: 2.1, z: player.z + 0.1 });
+        cast.caught.prop.set(spot.x, spot.y - 0.2, spot.z, side > 0 ? 0 : Math.PI, 0.95, Math.sin(past * 22) * 0.45);
+        spot.y += 0.12;
+      } else arc(clamp(past / 0.4, 0, 1), 0.8, { x: cast.x, y: -0.3, z: cast.z }, dangling);
+    }
+    cast.prop.set(spot.x, spot.y, spot.z, 0, cast.caught ? 0.001 : 1);
     const roll = (z: number) => (z - this.stage.focus.z) ** 2 * shared.uRoll.value;
-    cast.thread.stretch(player.x + side * 0.42 - Math.sin(tilt) * 1.65, 0.55 + Math.cos(tilt) * 1.65, player.z + 0.12, cast.x, float + 0.14, cast.z, cast.now ? 0.02 : 0.35, roll);
-    const left = clamp(cast.bite - this.time, 0, 3) / 3;
+    cast.thread.stretch(tip.x, tip.y, tip.z, spot.x, spot.y + 0.14, spot.z, cast.now || cast.turned || !cast.landed ? 0.02 : 0.35, roll);
+    cast.bang.set(player.x, 2.25, player.z + 0.2, 0, pulling ? 1 + Math.sin(time * 16) * 0.08 : 0.001);
+    const left = clamp(cast.bite - time, 0, 3) / 3;
     const reach = 0.35 + left * 2.4;
-    const angle = cast.from + Math.sin(this.time * 1.4) * 0.35 * left;
+    const angle = cast.from + Math.sin(time * 1.4) * 0.35 * left;
     const fx = cast.x + Math.cos(angle) * reach;
     const fz = cast.z + Math.sin(angle) * reach * 0.6;
-    const shown = this.isWater(fx, fz) && cast.bite - this.time < 3 ? 1 : 0.001;
+    const shown = this.isWater(fx, fz) && cast.landed && !cast.turned && cast.bite - time < 3 ? 1 : 0.001;
     cast.fish.set(fx, -0.14, fz, Math.PI - angle, shown);
+  }
+
+  private reel() {
+    if (!this.cast) return;
+    this.cast.turned = this.time;
+    this.lookIn = 0;
+    this.audio.play('splash');
+    this.bits.ripple(this.cast.x, this.cast.z, this.cast.caught ? 1.8 : 1);
+    this.bits.burst('drop', this.cast.x, -0.1, this.cast.z, this.cast.caught ? 24 : 8, this.cast.caught ? 1.6 : 0.8);
+    if (CALM) this.land();
+  }
+
+  private land() {
+    const caught = this.cast?.caught;
+    this.endFishing();
+    if (caught) this.got([{ item: caught.id, amount: 1 }], 'catch');
   }
 
   private pull() {
     const { cast } = this;
-    if (!cast) return;
+    if (!cast || cast.turned || !cast.landed) return;
     if (cast.now) {
       const fish = this.village.hook(cast.where);
       this.village.gain(fish.id);
-      this.audio.play('splash');
-      this.got([{ item: fish.id, amount: 1 }], 'catch');
+      const prop = new Prop(fish.model, fish.color);
+      prop.set(0, -9, 0);
+      this.outdoors.group.add(prop.group);
+      cast.caught = { id: fish.id, prop };
       this.deed('fish');
       this.wear();
     } else {
       this.audio.play('miss');
       this.ui.toast('Too soon. Wait until the float dives.');
     }
-    this.endFishing();
+    this.reel();
   }
 
   private wear() {
@@ -714,7 +893,7 @@ export class Game {
   }
 
   private endFishing() {
-    if (this.cast) for (const part of [this.cast.prop, this.cast.rod, this.cast.fish, this.cast.thread]) part.dispose();
+    if (this.cast) for (const part of [this.cast.prop, this.cast.rod, this.cast.fish, this.cast.thread, this.cast.bang, this.cast.caught?.prop]) part?.dispose();
     this.cast = null;
     if (this.mode === 'fishing') this.mode = 'play';
   }
@@ -735,6 +914,12 @@ export class Game {
     let hearts = village.hearts(id);
     let text = village.talk(id);
     if (fresh) this.deed('talk');
+    if (fresh && !village.save.today.caked && (village.birthday(id) || village.birthday(village.save.player))) {
+      village.save.today.caked = true;
+      village.gain('cake');
+      this.audio.play('star');
+      ui.toast(village.birthday(id) ? `${character.name} saved you a cake` : `${character.name} made you a cake`, 'cake');
+    }
     if (village.earnCard(id)) {
       text = pick(speech(character, 'close'));
       void this.ui.card(character, village.save.cards.length);
@@ -746,6 +931,7 @@ export class Game {
       this.reward(done.gems, done.reward);
       this.deed('request');
     }
+    let hiding = false;
     for (;;) {
       hearts = this.noteHearts(character, hearts);
       const { squabble } = village.save;
@@ -757,12 +943,29 @@ export class Game {
       if (ready) options.push(['finish', `Hand over ${several(request.item, request.count)}`]);
       if (canHelp || (request && !request.accepted)) options.push(['ask', 'Need any help?']);
       options.push(['chat', 'Chat']);
+      if (village.canPlay(id) && !this.seek) options.push(['play', 'Play a game']);
       if (request?.accepted && !ready) options.push(['drop', request.kind === 'deliver' ? 'I can\'t deliver that' : 'I can\'t find that']);
       if (!village.save.today.gifted.includes(id)) options.push(['gift', 'Give a gift']);
       options.push(['bye', 'Bye for now']);
       const choice = options[await ui.say(character, text, options.map(([, label]) => label), mood())]?.[0] ?? 'bye';
       if (choice === 'bye') break;
       if (choice === 'chat') text = this.gossip(character);
+      if (choice === 'play') {
+        const ready = neighbour && this.hidersFor(neighbour);
+        if (ready && ready.length === 3 && village.opened('seek') && ['cheeky', 'dreamy', 'quiet'].includes(character.personality)) {
+          hiding = (await ui.say(character, GAMES.seek[character.personality].start, ['Count to ten', 'Not now'], mood())) === 0;
+          if (hiding) break;
+          text = pick(speech(character, 'no'));
+        } else if ((await ui.say(character, GAMES.copy[character.personality].start, ['Show me', 'Not now'], mood())) === 0) {
+          const won = await this.copyMoves(character);
+          if (won === null) break;
+          const gems = village.played(id, won);
+          this.deed('play');
+          this.audio.play(won ? 'catch' : 'pick');
+          ui.toast(`${gems} gems for playing`, undefined, true);
+          text = GAMES.copy[character.personality][won ? 'win' : 'lose'];
+        } else text = pick(speech(character, 'no'));
+      }
       if (choice === 'patch') {
         const other = squabble!.pair.find((name) => name !== id)!;
         village.patchUp();
@@ -791,13 +994,20 @@ export class Game {
         const item = await this.chooseGift();
         const result = item ? village.give(id, item) : null;
         text = result?.line ?? pick(speech(character, 'nogift'));
-        if (result) { this.audio.play(result.loved ? 'star' : 'pick'); this.deed('gift'); }
+        if (result) {
+          this.audio.play(result.loved ? 'star' : 'pick');
+          this.deed('gift');
+          const to = neighbour ?? { x: 6, z: 3.6 };
+          this.actions.toss(item!, { x: player.x, y: 0.95, z: player.z + 0.2 }, to, 0, 1.5);
+          if (result.loved) this.bits.burst('party', to.x, 2, to.z, 14, 1.2);
+        }
       }
     }
     ui.hush();
     if (neighbour) neighbour.held = false;
     this.refreshSky();
     this.save();
+    if (hiding && neighbour) await this.startSeek(neighbour);
   }
 
   private noteHearts(character: Miniteen, before: number) {
@@ -832,13 +1042,15 @@ export class Game {
     const neighbour = this.neighbours.list.find((n) => n.character.id === owner);
     const { name } = byId.get(owner)!;
     this.audio.play('knock');
-    if (neighbour?.asleep) this.ui.toast(`${name} is asleep. You can hear gentle snoring.`);
+    if (neighbour?.asleep && this.village.canDream(owner)) await this.offerDream(owner);
+    else if (neighbour?.asleep) this.ui.toast(`${name} is asleep. You can hear gentle snoring.`);
     else if (neighbour && (neighbour.inside || neighbour.stop.spot === 'home')) await this.enterRoom(owner);
     else this.ui.toast(`${name} is out. Check your Journal to see where.`);
   }
 
   private async enterRoom(place: string) {
     if (this.busy || this.mode !== 'play') return;
+    this.endSeek();
     this.busy = true;
     this.stand();
     this.audio.play('door');
@@ -873,8 +1085,8 @@ export class Game {
 
   private showPlace() {
     const inside = this.place !== 'island';
-    this.room.group.visible = this.inner.group.visible = inside;
-    this.terrain.group.visible = this.outdoors.group.visible = !inside;
+    this.room.group.visible = this.inner.group.visible = inside && !this.dream;
+    this.terrain.group.visible = this.outdoors.group.visible = !inside && !this.dream;
     this.redraw(this.place);
     this.refreshSky();
     this.stage.pitch = inside ? 0.78 : 0.63;
@@ -897,6 +1109,7 @@ export class Game {
     if (ready !== 0) return;
     const [w] = footprint(stagePlace.kind, stagePlace.turn);
     const middle = stagePlace.x + w / 2;
+    this.endSeek();
     const crowd = new Crowd(middle, stagePlace.z + 5, (x, z) => !village.blocked('island', x, z));
     this.outdoors.group.add(crowd.group);
     this.path = [];
@@ -961,6 +1174,223 @@ export class Game {
     this.ui.open('poster');
   }
 
+  private starry() {
+    const { village, clock } = this;
+    return village.opened('star') && isNight(clock.hour()) && clock.weather() === 'clear' && (village.save.today.wishes ?? 0) < 6 && !this.seek;
+  }
+
+  private wish() {
+    const { star } = this.drifters;
+    if (!star || star.wished || this.actions.busy || !this.village.wish()) return;
+    star.wished = true;
+    const found = [{ item: 'stardrop', amount: 1 }];
+    this.doJob('wish', this.player.x, this.player.z, { hit: () => found, done: () => this.got(found, 'catch') });
+  }
+
+  private unwrap() {
+    const inside = this.village.unwrap();
+    if ('item' in inside) this.got([{ item: inside.item, amount: 1 }], 'catch');
+    else { this.audio.play('coin'); this.cheer(1.2); this.ui.toast(`${inside.gems} gems were inside`, undefined, true); }
+    this.refreshSky();
+  }
+
+  private dig(item: Placed) {
+    const at = this.middle(item);
+    let found: ReturnType<Village['dig']> = 0;
+    this.doJob('dig', at.x, at.z, {
+      placed: item,
+      hit: () => {
+        found = this.village.dig(item);
+        this.deed('dig');
+        if (typeof found !== 'number') return [found];
+        this.audio.play('coin');
+        this.bits.burst('shine', at.x, 0.4, at.z, 16, 1.2);
+      },
+      done: () => {
+        if (typeof found !== 'number') { this.got([found], 'catch'); return; }
+        this.cheer();
+        this.ui.toast(`A buried purse: ${found} gems`, undefined, true);
+        this.refreshSky();
+      },
+    });
+  }
+
+  private openBottle(item: Placed) {
+    const at = this.middle(item);
+    this.doJob('pluck', at.x, at.z, {
+      placed: item,
+      hit: () => { this.audio.play('pick'); this.ui.letter = this.village.openBottle(item); this.deed('shell'); },
+      done: () => this.ui.open('letter'),
+    });
+  }
+
+  private showNews() {
+    this.village.save.today.read = true;
+    this.ui.open('news');
+  }
+
+  private async copyMoves(character: Miniteen): Promise<boolean | null> {
+    for (const length of [3, 4, 5]) {
+      const moves = Array.from({ length }, () => pick(MOVES));
+      if (!await this.ui.demonstrate(character, moves.map(([pose]) => pose))) return null;
+      for (const [i, [pose, , act]] of moves.entries()) {
+        const choice = await this.ui.say(character, `Move ${i + 1} of ${length}?`, MOVES.map(([, name]) => name), 'idle');
+        if (!MOVES[choice]) return false;
+        this.emote = { act: MOVES[choice][2], until: this.time + 1, joined: true };
+        if (MOVES[choice][0] !== pose) return false;
+        this.audio.play(act === 'sad' ? 'lift' : 'pick');
+      }
+      this.audio.play('star');
+    }
+    return true;
+  }
+
+  private hidersFor(starter: Neighbour) {
+    return [starter, ...this.neighbours.list.filter((n) => n !== starter && !n.inside && !n.asleep && !n.held).sort((a, b) => Math.hypot(a.x - this.player.x, a.z - this.player.z) - Math.hypot(b.x - this.player.x, b.z - this.player.z))].slice(0, 3);
+  }
+
+  private hidingPlaces() {
+    const { village, player } = this;
+    const spots = village.placed('island').filter((item) => item.kind === 'pine' || item.kind.startsWith('tree')).map((item) => ({ x: item.x + 0.5, z: item.z - 0.6 })).filter(({ x, z }) => {
+      const away = Math.hypot(x - player.x, z - player.z);
+      return away > 7 && away < 24 && !village.blocked('island', x, z) && village.connected('island', player.x, player.z, x, z);
+    });
+    const chosen: { x: number; z: number }[] = [];
+    while (spots.length && chosen.length < 3) {
+      const [spot] = spots.splice(Math.floor(Math.random() * spots.length), 1);
+      if (chosen.every((other) => Math.hypot(other.x - spot.x, other.z - spot.z) > 5)) chosen.push(spot);
+    }
+    return chosen;
+  }
+
+  private async startSeek(starter: Neighbour) {
+    const hiders = this.hidersFor(starter);
+    const spots = this.hidingPlaces();
+    if (this.mode !== 'play' || this.place !== 'island' || hiders.length < 3 || spots.length < 3) { this.ui.toast('There\'s nowhere good to hide around here. Try near more trees.'); return; }
+    this.busy = true;
+    this.emote = { act: 'rest', until: this.time + 2.4, joined: true };
+    await this.ui.blink(() => hiders.forEach((n, i) => n.hide(spots[i])), 'Counting to ten...');
+    this.busy = false;
+    this.seek = { hiders, starter: starter.character, until: this.time + SEEK_TIME, rustleAt: this.time + 4 };
+    this.audio.play('bite');
+    this.ui.toast('Find all three behind the trees. Listen for giggles.');
+  }
+
+  private seeking() {
+    const { seek } = this;
+    if (!seek) return;
+    const left = seek.hiders.filter((n) => n.hiding);
+    this.ui.task(`Hide and seek: ${3 - left.length} of 3 found, ${Math.max(0, Math.ceil(seek.until - this.time))}s left`);
+    if (this.time > seek.rustleAt && left.length) {
+      seek.rustleAt = this.time + 5;
+      const near = left.sort((a, b) => Math.hypot(a.x - this.player.x, a.z - this.player.z) - Math.hypot(b.x - this.player.x, b.z - this.player.z))[0];
+      near.bubble = { text: pick(HIDING.rustle), until: this.time + 2.2 };
+      this.audio.play('shake');
+    }
+    if (left.length && this.time < seek.until) return;
+    const won = !left.length;
+    const { starter, hiders } = seek;
+    this.endSeek();
+    const gems = this.village.played(starter.id, won);
+    hiders.filter((n) => n.character !== starter).forEach((n) => this.village.befriend(this.village.save.player, n.character.id, won ? 3 : 2));
+    this.deed('play');
+    this.audio.play(won ? 'catch' : 'pick');
+    if (won) this.cheer(1.6);
+    this.ui.toast(`${gems} gems for playing`, undefined, true);
+    this.ui.toast(`${starter.name}: ${GAMES.seek[starter.personality][won ? 'win' : 'lose']}`);
+    this.refreshSky();
+    this.save();
+  }
+
+  private spot(neighbour: Neighbour) {
+    neighbour.reveal();
+    neighbour.answer('hop', this.time, 1.6, this.player.x);
+    neighbour.bubble = { text: pick(HIDING.found), until: this.time + 4.5 };
+    this.audio.play('star');
+    this.cheer();
+  }
+
+  private endSeek() {
+    if (!this.seek) return;
+    this.seek.hiders.filter((n) => n.hiding).forEach((n) => n.reveal());
+    this.seek = null;
+    this.ui.task('');
+  }
+
+  private async offerDream(owner: string) {
+    const character = byId.get(owner)!;
+    const choice = await this.ui.say(character, 'Zzz...', ['Peek at the dream', 'Let them sleep'], 'rest');
+    this.ui.hush();
+    if (choice !== 0 || this.busy || this.mode !== 'play') return;
+    this.endSeek();
+    this.busy = true;
+    const [art, own] = await Promise.all([loadArt(owner), loadArt(this.village.save.player)]);
+    await this.ui.blink(() => {
+      if (this.mode !== 'play') return;
+      this.mode = 'dream';
+      this.dream = new Dream(character, art, own);
+      this.stage.scene.add(this.dream.group);
+      document.getElementById('hud')!.hidden = true;
+      const skip = document.getElementById('skip')!;
+      skip.textContent = 'Wake up';
+      skip.hidden = false;
+      this.showPlace();
+      this.stage.follow(DREAM_SPOT.x, DREAM_SPOT.z, 0, false);
+      this.dream.update(0.01);
+    }, '');
+    this.busy = false;
+    this.audio.play('star');
+  }
+
+  private dreaming(dt: number) {
+    const { dream } = this;
+    if (!dream) return;
+    dream.update(dt);
+    if (dream.time > DREAM_LENGTH && !this.busy) void this.wake();
+  }
+
+  private async wake() {
+    const { dream, village } = this;
+    if (!dream || this.busy) return;
+    this.busy = true;
+    await this.ui.blink(() => {
+      if (this.dream !== dream) return;
+      dream.dispose();
+      this.dream = null;
+      this.mode = 'play';
+      const skip = document.getElementById('skip')!;
+      skip.hidden = true;
+      skip.textContent = 'Skip to the bow';
+      document.getElementById('hud')!.hidden = false;
+      this.showPlace();
+    }, '');
+    this.busy = false;
+    const { id } = dream.dreamer;
+    if (village.dreamt(id)) void this.ui.dreamCard(dream.dreamer, DREAMS[id].title, village.save.dreams.length);
+    this.audio.play('catch');
+    this.ui.toast('A star piece came back with you', 'stardrop');
+    this.deed('dream');
+    this.save();
+  }
+
+  private crafted(item: string) {
+    const { player } = this;
+    const bench = this.village.placed(this.place).find((one) => ITEMS[one.kind]?.use === 'craft' && Math.hypot(one.x + 1 - player.x, one.z + 0.5 - player.z) < 6);
+    const at = bench ? this.middle(bench) : { x: player.x + player.dx, z: player.z };
+    this.ui.close();
+    this.deed('craft');
+    this.doJob('craft', at.x, at.z, { placed: bench, done: () => {
+      const made = ITEMS[item];
+      this.audio.play('craft');
+      this.cheer(1.4);
+      this.trophy = { prop: new Prop(made.model, made.color), until: this.time + 1.5 };
+      this.stage.scene.add(this.trophy.prop.group);
+      this.ui.toast(`Made: ${made.name}`, item);
+      const { x, z } = player;
+      window.setTimeout(() => { if (this.mode === 'play' && !this.busy && !this.actions.busy && !this.ui.panel && !this.ui.talking && player.x === x && player.z === z) this.ui.open('craft'); }, 1500);
+    } });
+  }
+
   private savePoster() {
     const canvas = document.getElementById('poster') as HTMLCanvasElement | null;
     if (!canvas) return;
@@ -982,16 +1412,16 @@ export class Game {
   private placeBubbles() {
     let used = 0;
     if (this.place === 'island' && this.mode !== 'title' && this.mode !== 'concert') for (const n of this.neighbours.list) {
-      if (used >= this.bubbles.length || n.inside || n.held) continue;
+      if (used >= this.bubbles.length || n.inside || (n.held && !n.hiding)) continue;
       const mood = this.village.save.squabble?.pair.includes(n.character.id);
       const { requests, today } = this.village.save;
       const mine = requests[n.character.id];
       const close = Math.hypot(n.x - this.player.x, n.z - this.player.z) < 9;
       const ready = close && (Object.values(requests).some((one) => one.accepted && one.to === n.character.id) || Boolean(mine?.accepted && mine.kind === 'bring' && this.village.count(mine.item) >= mine.count));
-      const talkative = close && !mine?.accepted && !today.asked.includes(n.character.id);
+      const talkative = close && !n.hiding && !mine?.accepted && !today.asked.includes(n.character.id);
       const shown = n.bubble && n.bubble.until > this.time ? n.bubble : null;
       const model = shown?.model;
-      if (!shown && !mood && !talkative && !ready) continue;
+      if (!shown && (n.hiding || (!mood && !talkative && !ready))) continue;
       this.stage.toScreen(n.x, 2.5, n.z, at);
       if (at.x < -60 || at.x > window.innerWidth + 60 || at.y < -60 || at.y > window.innerHeight + 60) continue;
       const element = this.bubbles[used++];
@@ -1018,6 +1448,7 @@ export class Game {
     }
     if (this.mode === 'title') { if (button === 'use') this.ui.press(); return; }
     if (this.busy) return;
+    if (this.actions.busy && !this.ui.panel) return;
     if (button === 'back' && this.ui.emoting) { this.ui.emotes(false); return; }
     if (button === 'use') {
       if (this.ui.panel || this.ui.emoting) { this.ui.press(); return; }
@@ -1030,10 +1461,10 @@ export class Game {
       if (this.ui.panel) this.closePanel();
       else if (this.ui.talking) this.ui.choose(99);
       else if (this.mode === 'decorate') { if (this.decor.item || this.decor.brush !== null) this.dropHeld(); else this.stopDecorating(); }
-      else if (this.mode === 'fishing') this.endFishing();
-      else if (this.mode === 'concert') this.act('skip', '');
+      else if (this.mode === 'fishing') this.land();
+      else if (this.mode === 'concert' || this.mode === 'dream') this.act('skip', '');
       else if (this.mode === 'play') this.ui.open('settings');
-    } else if (this.ui.talking || this.giftAnswer || this.ui.panel === 'movein' || this.mode === 'fishing' || this.mode === 'concert') return;
+    } else if (this.ui.talking || this.giftAnswer || this.ui.panel === 'movein' || this.mode === 'fishing' || this.mode === 'concert' || this.mode === 'dream') return;
     else if (this.mode === 'decorate' && this.decor.item && !this.ui.panel && button === 'pockets') this.stow();
     else if (this.mode === 'decorate' && this.decor.item && !this.ui.panel && button === 'craft') this.nextPaint();
     else if (button === 'turn') this.rotate();
@@ -1062,7 +1493,7 @@ export class Game {
     if (this.giftAnswer && ['open', 'decorate', 'emotes', 'use'].includes(action)) return;
     if (action === 'close') this.closePanel();
     else if (action === 'use') this.button('use');
-    else if (action === 'open') { if (!ui.talking && !this.busy && this.mode === 'play') ui.open(value as PanelName); }
+    else if (action === 'open') { if (!ui.talking && !this.busy && !this.actions.busy && this.mode === 'play') ui.open(value as PanelName); }
     else if (action === 'buy') {
       if (village.buy(value)) { audio.play('coin'); ui.toast(`Bought: ${ITEMS[value].name}`, value); } else audio.play('error');
       ui.draw();
@@ -1076,7 +1507,7 @@ export class Game {
       ui.toast(earned ? `Sold for ${earned} gems` : 'You have no fish, bugs or shells to sell.');
       ui.draw();
       this.refreshSky();
-    } else if (action === 'craft') { if (village.craft(value)) { audio.play('craft'); ui.toast(`Made: ${ITEMS[value].name}`, value); this.deed('craft'); } ui.draw(); }
+    } else if (action === 'craft') { if (village.craft(value)) this.crafted(value); else ui.draw(); }
     else if (action === 'pocket') this.usePocket(ITEMS[value]);
     else if (action === 'gift') {
       const answer = this.giftAnswer;
@@ -1097,7 +1528,7 @@ export class Game {
     else if (action === 'emote') { ui.emotes(false); this.express(value); }
     else if (action === 'emotes') ui.emotes();
     else if (action === 'poster') this.savePoster();
-    else if (action === 'skip') { if (this.show) this.show.skipped = true; }
+    else if (action === 'skip') { if (this.dream) void this.wake(); else if (this.show) this.show.skipped = true; }
     else if (action === 'grab') this.grabNearby();
     else if (action === 'paint') this.repaint(Number(value));
     else if (action === 'set') this.setting(value);
@@ -1131,7 +1562,7 @@ export class Game {
       const { player } = this;
       const tries = [[player.x + player.dx, player.z + player.dz], [player.x, player.z], [player.x + 1, player.z], [player.x - 1, player.z], [player.x, player.z + 1], [player.x, player.z - 1]];
       const planted = tries.some(([x, z]) => this.village.plant(item.id, Math.floor(x), Math.floor(z)));
-      if (planted) { this.deed('plant'); this.audio.play('place'); this.cheer(); this.ui.toast('Planted. Water it to help it grow faster.', item.id); }
+      if (planted) { this.deed('plant'); this.doJob('plant', player.x + player.dx * 0.7, player.z + player.dz * 0.7, {}); this.ui.toast('Planted. Water it to help it grow faster.', item.id); }
       else { this.audio.play('error'); this.ui.toast('Stand on open grass to plant.'); }
     } else if (['furniture', 'home', 'flower'].includes(item.kind)) {
       this.ui.close();
@@ -1141,10 +1572,11 @@ export class Game {
   }
 
   private startDecorating() {
-    if (this.mode !== 'play' || this.ui.talking) return;
+    if (this.mode !== 'play' || this.ui.talking || this.actions.busy) return;
     if (this.place !== 'island' && this.place !== 'house') { this.ui.toast(`This is ${byId.get(this.place)!.name}'s room. Give them furniture as a gift instead.`); return; }
     this.ui.close();
     this.ui.emotes(false);
+    this.endSeek();
     this.stand();
     this.path = [];
     this.then = null;
@@ -1322,11 +1754,13 @@ export class Game {
     if (from || village.count(item)) village.save.gems -= price;
     if (from) {
       this.pocketLoose(loose);
+      village.sweep(place, { ...from, x, z, turn });
       Object.assign(from, { x, z, turn, ...(color === undefined ? {} : { color }) });
       this.dropHeld();
+      this.settleIn(from);
     } else if (village.spend(item)) {
       this.pocketLoose(loose);
-      village.put(place, item, x, z, turn, color === undefined ? {} : { color });
+      this.settleIn(village.put(place, item, x, z, turn, color === undefined ? {} : { color }));
       this.deed('decorate');
       if (!village.count(item)) this.dropHeld();
     }
@@ -1335,6 +1769,13 @@ export class Game {
     this.drawDecor();
     if (place === 'island') this.neighbours.list.forEach((n) => { if (!n.inside && village.blocked('island', n.x, n.z)) Object.assign(n, n.door(village)); });
     this.moveGhost();
+  }
+
+  private settleIn(placed: Placed) {
+    const at = this.middle(placed);
+    const [w] = footprint(placed.kind, placed.turn);
+    this.actions.pop(placed, this.place === 'island' ? this.outdoors : this.inner);
+    this.bits.burst('dust', at.x, 0.1, at.z + 0.3, 6 + w * 2, 0.8, w);
   }
 
   private pocketLoose(loose: Placed[]) {
@@ -1419,7 +1860,7 @@ export class Game {
   }
 
   private tap(clientX: number, clientY: number) {
-    if (this.mode === 'title' || this.ui.panel || this.ui.talking || this.busy) return;
+    if (this.mode === 'title' || this.ui.panel || this.ui.talking || this.busy || this.actions.busy) return;
     if (this.mode === 'fishing') { this.pull(); return; }
     if (this.ui.emoting) this.ui.emotes(false);
     const ground = this.stage.groundAt(clientX, clientY);
@@ -1440,8 +1881,9 @@ export class Game {
       return;
     }
     if (this.mode !== 'play') return;
+    if (this.drifters.star && !this.drifters.star.wished && place === 'island') { this.wish(); return; }
     if (place === 'island') for (const n of this.neighbours.list) {
-      if (n.inside) continue;
+      if (n.inside || n.hiding) continue;
       this.stage.toScreen(n.x, 1.1, n.z, at);
       if (Math.hypot(at.x - clientX, (at.y - clientY) * 0.8) > window.innerHeight * 0.055) continue;
       const greet = () => { if (!n.inside && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 4.5) void this.talkTo(n.character.id, n); };
@@ -1492,6 +1934,7 @@ export class Game {
 
   private async switchTo(id: string) {
     const { village } = this;
+    this.endSeek();
     this.ui.close();
     this.busy = true;
     const resident = village.save.residents.includes(id);
@@ -1533,7 +1976,23 @@ export class Game {
     location.reload();
   }
 
+  private drawUnseen() {
+    const { scene, camera, renderer } = this.stage;
+    const thread = new Thread();
+    scene.add(thread.mesh);
+    const unseen = [this.room.group, this.air.points, this.fireworks.points, ...this.bits.group.children];
+    const before = unseen.map(({ visible }) => visible);
+    const culled: THREE.Object3D[] = [];
+    unseen.forEach((part) => { part.visible = true; });
+    scene.traverse((part) => { if (part.frustumCulled) { part.frustumCulled = false; culled.push(part); } });
+    renderer.render(scene, camera);
+    culled.forEach((part) => { part.frustumCulled = true; });
+    unseen.forEach((part, i) => { part.visible = before[i]; });
+    thread.dispose();
+  }
+
   prewarm() {
+    this.drawUnseen();
     const queue = Object.values(ITEMS);
     const models = [...Object.values(HOBBY_MODEL), 'sprout0', 'sprout1', 'sprout2', 'bobber'];
     const next = () => {

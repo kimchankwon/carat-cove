@@ -46,7 +46,14 @@ kbd{font:700 11px 'Nunito Variable',sans-serif;background:#0000000f;border-radiu
 .cards canvas{width:100%;height:auto;aspect-ratio:1;margin-bottom:2px}.cards figcaption{font:400 15px/1.1 'Jua','Nunito Variable',sans-serif;text-align:center}.cards figcaption span{display:block;font:700 11px 'Nunito Variable',sans-serif;color:var(--ink)}
 .cards .blank{background:#f4ebf0;align-content:center;color:#cbb8c8;font:400 44px 'Jua','Nunito Variable',sans-serif;box-shadow:none;border-color:#fff}
 #poster{width:100%;height:auto;border-radius:20px;display:block}
+#task{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:99px;padding:9px 20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;z-index:5;pointer-events:none}
+#shade{position:fixed;inset:0;background:#2b2440;color:#fff;display:grid;place-items:center;font:400 34px 'Jua','Nunito Variable',sans-serif;opacity:0;pointer-events:none;transition:opacity .35s;z-index:8}#shade.on{opacity:1}
+.news{display:flex;gap:18px;align-items:center;background:color-mix(in srgb,var(--who) 22%,#fff);border-radius:22px;padding:14px 20px 14px 14px;margin-bottom:6px}.news figure{margin:0;text-align:center;flex:none}.news canvas{width:132px;height:132px;display:block}.news figcaption{font:400 15px 'Jua','Nunito Variable',sans-serif}.news p{font-weight:700;font-size:16px;line-height:1.4;text-wrap:pretty}.news p+p{margin-top:10px;padding-top:10px;border-top:2px dotted #4a3a5a33}
+.away{margin:0;padding-left:20px;font-weight:700;line-height:1.5}
+.plans .event b small{display:block;font-weight:700;font-size:13px;color:var(--soft);line-height:1.3}
+.letter{background:#fff8e4;border-radius:14px;padding:24px 26px;border:2px solid #ecd9ae}.letter p{font:400 21px/1.5 'Jua','Nunito Variable',sans-serif;text-wrap:pretty}.letter div{display:flex;align-items:center;gap:8px;margin-top:16px;font-weight:800;color:var(--soft)}.letter img{width:56px;height:56px}
 #lyric{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);font:400 24px 'Jua','Nunito Variable',sans-serif;color:#fff;text-shadow:0 2px 0 #4a3a5a,0 0 12px #4a3a5a88;text-align:center;pointer-events:none;width:min(720px,90vw)}
+#lyric.told{background:var(--ink);color:#fff;text-shadow:none;border-radius:24px;padding:14px 26px;width:max-content;max-width:min(620px,calc(100vw - 32px));bottom:calc(84px + env(safe-area-inset-bottom));text-wrap:balance;font-size:21px}
 #bubbles{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 .bubble{position:absolute;left:0;top:0;width:54px;height:54px;background:var(--paper);border-radius:50% 50% 50% 10px;box-shadow:0 3px 0 #4a3a5a33;padding:6px;will-change:transform}
 .bubble img{width:100%;height:100%}
@@ -130,6 +137,7 @@ footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 .go{background:var(--deep);color:#fff;border-radius:99px;padding:13px 34px;font:400 22px 'Jua','Nunito Variable',sans-serif}.go.quiet{background:#fbe7e8;color:var(--ink)}
 .go:hover{filter:brightness(1.06)}
 @media (max-width:559px),(max-width:760px) and (min-height:480.01px){
+ #task{bottom:calc(124px + env(safe-area-inset-bottom));font-size:14px}.news{gap:12px;padding:12px 16px 12px 8px}.news canvas{width:92px;height:92px}.news figcaption{font-size:12px}.news p{font-size:15px}
  #tools{top:calc(58px + env(safe-area-inset-top));left:12px;right:12px;overflow-x:auto;justify-content:space-between}#tools{gap:0}#tools button{padding:9px clamp(3px,1.2vw,10px);font-size:clamp(11.5px,3.2vw,13.5px)}
  #purse{left:12px;right:12px;justify-content:space-between}
  #toast{top:calc(214px + env(safe-area-inset-top))}
@@ -144,6 +152,7 @@ footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
  .grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
 }
 @media (max-height:480px) and (min-width:560px){
+ #lyric.told{bottom:calc(16px + env(safe-area-inset-bottom));font-size:17px;padding:9px 20px;max-width:56vw}#task{bottom:calc(66px + env(safe-area-inset-bottom));font-size:13px;padding:6px 14px}
  #title{padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
  #title h1{font-size:46px;-webkit-text-stroke-width:9px}#title h1 br{display:none}
  #title .start{max-height:calc(100vh - 84px);max-height:calc(100dvh - 84px);padding:12px 18px}#title h2{font-size:19px;margin-bottom:8px}

@@ -1,7 +1,7 @@
 import type { Season } from './clock.ts';
 import type { Hobby } from './characters.ts';
 
-export type ItemKind = 'fish' | 'bug' | 'forage' | 'flower' | 'crop' | 'seed' | 'material' | 'furniture' | 'home';
+export type ItemKind = 'fish' | 'bug' | 'forage' | 'flower' | 'crop' | 'seed' | 'material' | 'furniture' | 'home' | 'relic';
 export type Where = 'sea' | 'river';
 
 export interface Item {
@@ -82,6 +82,19 @@ crop('potato', 'Potato', 22, 0xd2a45c, 8, 24);
 crop('rice', 'Rice', 34, 0xfff4d2, 16, 36);
 crop('pumpkin', 'Pumpkin', 60, 0xff9238, 24, 60);
 
+const relic = (id: string, name: string, sell: number, color: number, rarity: number) => add({ id, name, kind: 'relic', sell, model: id, color, rarity });
+relic('teacup', 'Boat teacup', 45, 0xffffff, 10);
+relic('marble', 'Storm marble', 50, 0x92a8d1, 10);
+relic('whistle', 'Tin whistle', 50, 0xc9d2e4, 9);
+relic('oldkey', 'Key to nowhere', 60, 0x8a7a6a, 8);
+relic('compass', 'Shop compass', 70, 0xffcf5a, 7);
+relic('locket', 'Turnip locket', 80, 0xf7a8b4, 6);
+relic('musicbox', 'Tiny music box', 95, 0xb9825a, 5);
+relic('clockhand', 'Big clock hand', 110, 0x4a4058, 4);
+relic('idol', 'Serious frog', 140, 0x7fae92, 3);
+relic('crownbit', 'Crown point', 180, 0xffcf5a, 2);
+
+add({ id: 'stardrop', name: 'Star piece', kind: 'material', sell: 25, model: 'stardrop', color: 0xffe08a });
 add({ id: 'wood', name: 'Wood', kind: 'material', sell: 4, model: 'log', color: 0xa9764a });
 add({ id: 'stone', name: 'Stone', kind: 'material', sell: 5, model: 'stone', color: 0xaab2c4 });
 add({ id: 'crystal', name: 'Carat crystal', kind: 'material', sell: 40, model: 'crystal', color: 0x92a8d1 });
@@ -134,6 +147,11 @@ furniture('boombox', 'Boombox', 260, [2, 1], { hobby: 'music', color: 0x92a8d1 }
 furniture('balloons', 'Fan balloons', 90, [1, 1]);
 crafted('arch', 'Diamond arch', 260, [3, 1], { crystal: 2, tulip: 4, lavender: 4, wood: 6 }, { solid: false });
 crafted('crystalfence', 'Crystal fence', 60, [1, 1], { stone: 2, scallop: 1 });
+crafted('starlamp', 'Star lamp', 150, [1, 1], { stardrop: 3, stone: 2 }, { light: 0xffe08a });
+crafted('moonseat', 'Moon seat', 260, [3, 1], { stardrop: 6, wood: 6 }, { seat: { height: 0.62, at: [-0.4, 0.4] }, light: 0xffe08a });
+crafted('telescope', 'Telescope', 220, [1, 1], { stardrop: 4, stone: 4, wood: 4 }, { hobby: 'puzzles' });
+crafted('startree', 'Star tree', 420, [2, 2], { stardrop: 10, wood: 10, crystal: 1 }, { light: 0xffe08a });
+add({ id: 'cake', name: 'Birthday cake', kind: 'furniture', sell: 40, model: 'cake', size: [1, 1], solid: true, hobby: 'cooking' });
 add({ id: 'trophy', name: 'Concert trophy', kind: 'furniture', sell: 0, model: 'trophy', size: [1, 1], solid: true });
 
 add({ id: 'homekit', name: 'Home kit', kind: 'home', sell: 0, model: 'home', size: [5, 4], solid: true, color: 0xf7cac9 });
@@ -142,7 +160,7 @@ export const ITEMS: Record<string, Item> = Object.fromEntries(all.map((item) => 
 export const itemsOf = (kind: ItemKind) => all.filter((item) => item.kind === kind);
 export const RECIPES = all.filter((item) => item.recipe);
 export const SHOP_POOL = all.filter((item) => item.kind === 'furniture' && item.buy);
-export const COLLECTIBLE = all.filter((item) => ['fish', 'bug', 'forage', 'flower', 'crop'].includes(item.kind));
+export const COLLECTIBLE = all.filter((item) => ['fish', 'bug', 'forage', 'flower', 'crop', 'relic'].includes(item.kind));
 
 export function available(item: Item, hour: number, season: Season) {
   if (item.seasons && !item.seasons.includes(season)) return false;
@@ -180,6 +198,8 @@ const NATURE: Record<string, Shape> = {
   rock: { size: [2, 1], solid: true, model: 'rock' },
   bush: { size: [1, 1], solid: true, model: 'bush' },
   weed: { size: [1, 1], solid: false, model: 'clover', color: 0x6fbf62 },
+  spark: { size: [1, 1], solid: false, model: 'spark', fixed: true },
+  bottle: { size: [1, 1], solid: false, model: 'bottle', fixed: true },
   bridge: { size: [9, 3], solid: false, model: 'bridge', fixed: true },
   shop: { size: [7, 4], solid: true, model: 'shop', light: 0xffe0a0 },
   house: { size: [6, 4], solid: true, model: 'house', light: 0xffe0a0 },

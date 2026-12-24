@@ -9,6 +9,9 @@ Play it at https://kimchankwon.github.io/carat-cove/
 - Fishing, bug catching, foraging, growing crops and crafting
 - Move anything on the island, paint furniture and paths, and choose where each neighbour lives
 - Daily plans, photo cards from close friends, and emotes your neighbours join in with
+- Buried finds, balloon presents, bottle messages and shooting stars to wish on
+- Hide and seek, a copy-my-moves game, and neighbours' dreams you can walk into
+- Cove News every day, with a Friday party, a Saturday fishing derby, a Sunday hunt, fireworks nights and all 14 birthdays
 - Start with three neighbours, bring in the other ten, then put on a concert with all 14
 - Keyboard and mouse, touch or gamepad
 

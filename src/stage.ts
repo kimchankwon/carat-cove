@@ -139,13 +139,13 @@ export class Stage {
     return (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.distance * (this.camera.aspect < 1 ? 1.22 : 1)) / Math.sin(this.pitch);
   }
 
-  follow(x: number, z: number, dt: number, decorating: boolean) {
-    const rate = dt > 0 ? 7 : 1e9;
+  follow(x: number, z: number, dt: number, decorating: boolean, close = false) {
+    const rate = dt > 0 ? (close ? 5 : 7) : 1e9;
     const step = dt > 0 ? dt : 1;
     this.focus.x = damp(this.focus.x, x, rate, step);
     this.focus.z = damp(this.focus.z, z, rate, step);
     this.pitch = damp(this.pitch, decorating ? 0.95 : this.showing ? 0.56 : this.indoors ? 0.78 : 0.63, 6, step);
-    this.distance = damp(this.distance, this.showing ? 27 : this.dreaming !== null && this.camera.aspect > 1.2 ? 16.5 : this.indoors ? 20 : decorating ? 29 : 25, 6, step);
+    this.distance = damp(this.distance, this.showing ? 27 : this.dreaming !== null && this.camera.aspect > 1.2 ? 16.5 : this.indoors ? 20 : decorating ? 29 : close ? 19 : 25, close ? 4 : 6, step);
     const reach = this.distance * (this.camera.aspect < 1 ? 1.22 : 1);
     this.halfWidth = Math.tan((this.camera.fov * Math.PI) / 360) * reach * this.camera.aspect * 1.75 + 4;
     this.camera.position.set(this.focus.x, Math.sin(this.pitch) * reach + 0.8, this.focus.z + Math.cos(this.pitch) * reach);

@@ -4,7 +4,7 @@ import { Audio } from './audio.ts';
 import { byId, speech, type Miniteen } from './characters.ts';
 import { Clock, isNight } from './clock.ts';
 import { Field, Prop, Thread, type Look } from './field.ts';
-import { Figure, drawPortrait, loadArt, type Act, type Pose } from './figures.ts';
+import { Figure, drawPortrait, keepCalm, loadArt, type Act, type Pose } from './figures.ts';
 import { Input, STEPS, type Button } from './input.ts';
 import { PLAZA, WIDTH, DEPTH, groundOpen, sandAmount, waterAt } from './island.ts';
 import { ITEMS, shapeOf, type Item } from './items.ts';
@@ -102,6 +102,7 @@ export class Game {
   private seat: Seat | null = null;
   private satAt = 0;
   private satFrom = { x: 0, z: 0 };
+  private partner: Neighbour | null = null;
   private emote: { act: Act; until: number; joined: boolean } | null = null;
   private trophy: { prop: Prop; until: number } | null = null;
   private dream: Dream | null = null;
@@ -116,6 +117,7 @@ export class Game {
   private shownSeason = '';
 
   constructor(canvas: HTMLCanvasElement) {
+    keepCalm(CALM);
     this.stage = new Stage(canvas);
     this.stage.scene.add(this.terrain.group, this.room.group, this.outdoors.group, this.inner.group, this.air.points, this.fireworks.points, this.bits.group, this.halos.points);
     this.actions.onStrike = (job, index) => this.struck(job, index);
@@ -140,7 +142,11 @@ export class Game {
       song: () => this.jukebox,
       village: () => this.village,
       sound: (name) => this.audio.play(name),
-      babble: (character, letter) => this.audio.babble(character.voice, letter),
+      babble: (character, letter) => {
+        this.audio.babble(character.voice, letter);
+        const speaker = this.guest?.id === character.id ? this.guest.figure : this.neighbours.list.find((n) => n.character.id === character.id)?.figure;
+        if (speaker) speaker.chatter = 0.2;
+      },
     });
     this.jukebox.onChange = () => { this.audio.duck(Boolean(this.jukebox.playing)); if (this.ui.panel === 'songs') this.ui.draw(); };
     void this.jukebox.load();
@@ -212,7 +218,7 @@ export class Game {
     }
     this.guest?.figure.dispose();
     this.guest = null;
-    this.seat = this.emote = this.target = this.then = null;
+    this.partner = this.seat = this.emote = this.target = this.then = null;
     this.neighbours.playerSeat = null;
     this.path = [];
     this.trophy?.prop.dispose();
@@ -332,6 +338,7 @@ export class Game {
       const inside = this.place !== 'island';
       if (this.dream) stage.follow(DREAM_SPOT.x, DREAM_SPOT.z, dt, false);
       else if (this.show) stage.follow(this.show.middle, this.show.stage.z + 4.6, dt, false);
+      else if (this.partner && this.ui.talking) stage.follow((player.x + this.partner.x) / 2, (player.z + this.partner.z) / 2 + 1.5, dt, false, true);
       else stage.follow(inside ? 6 : player.x, (inside ? clamp(player.z, 3.4, 4.6) : player.z) + (this.mode === 'decorate' ? stage.depth * this.barShare / 2 : 0), dt, this.mode === 'decorate');
     }
     if (this.place === 'island') this.outdoors.refresh(stage.focus.x, stage.focus.z, stage.halfWidth, 36, 14);
@@ -522,6 +529,7 @@ export class Game {
     if (moved > 0) {
       this.stepIn -= moved;
       if (this.stepIn <= 0) {
+        if (input.run && this.place === 'island') this.bits.burst('dust', player.x - player.dx * 0.25, 0.08, player.z - player.dz * 0.2, 2, 0.35, 0.3);
         this.stepIn = 1.35;
         const path = this.village.save.paths[`${Math.floor(player.x)},${Math.floor(player.z)}`];
         this.audio.play(this.place !== 'island' ? 'wood' : path ? 'step' : sandAmount(player.x, player.z) > 0.5 ? 'sand' : 'step');
@@ -915,6 +923,8 @@ export class Game {
       neighbour.held = true;
       if (!neighbour.seat) neighbour.halt();
       neighbour.sideways = player.x - neighbour.x;
+      player.sideways = neighbour.x - player.x;
+      this.partner = neighbour;
     }
     this.path = [];
     this.emote = null;
@@ -1015,6 +1025,7 @@ export class Game {
     }
     ui.hush();
     if (neighbour) neighbour.held = false;
+    this.partner = null;
     this.refreshSky();
     this.save();
     if (hiding && neighbour) await this.startSeek(neighbour);

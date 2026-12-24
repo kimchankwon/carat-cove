@@ -85,6 +85,9 @@ function tucked(standing: THREE.BufferGeometry) {
   return geometry;
 }
 
+const FIDGET = 1.1;
+let calm = false;
+export const keepCalm = (value: boolean) => { calm = value; };
 const cache = new Map<string, Promise<Art>>();
 
 async function build(id: string): Promise<Art> {
@@ -143,7 +146,22 @@ export class Figure {
   private pose: Shape3d = 'idle';
   private beat = Math.random() * 9;
   private facing = 1;
+  private turned = 1;
   private squash = 0;
+  private bend = 0;
+  private bendRate = 0;
+  private stretch = 0;
+  private stretchRate = 0;
+  private wasX = 0;
+  private wasZ = 0;
+  private paceX = 0;
+  private paceZ = 0;
+  private known = false;
+  private still = 0;
+  private fidget: { kind: number; age: number } | null = null;
+  private fidgetIn = 3 + Math.random() * 7;
+  private wasAct: Act | null = null;
+  chatter = 0;
   yaw = 0;
   readonly flex = { roll: 0, squat: 0, shift: 0, rise: 0 };
   private blink = 1 + Math.random() * 4;
@@ -168,52 +186,127 @@ export class Figure {
     this.squash = 1;
   }
 
+  private follow(dt: number, x: number, z: number) {
+    const step = Math.min(dt, 0.04);
+    const dx = x - this.wasX;
+    const dz = z - this.wasZ;
+    const carried = !this.known || Math.abs(dx) + Math.abs(dz) > 1 || dt <= 0;
+    const ease = 1 - Math.exp(-step * 14);
+    this.paceX += ((carried ? 0 : dx / dt) - this.paceX) * ease;
+    this.paceZ += ((carried ? 0 : dz / dt) - this.paceZ) * ease;
+    this.wasX = x;
+    this.wasZ = z;
+    this.known = true;
+    if (calm) { this.bend = this.stretch = 0; return; }
+    const lag = -Math.max(-6, Math.min(6, this.paceX)) * 0.034;
+    this.bendRate += ((lag - this.bend) * 150 - this.bendRate * 11) * step;
+    this.bend += this.bendRate * step;
+    this.stretchRate += (-this.stretch * 260 - this.stretchRate * 17) * step;
+    this.stretch += this.stretchRate * step;
+  }
+
+  private restless(dt: number, resting: boolean) {
+    if (!resting || calm) {
+      this.fidget = null;
+      this.still = 0;
+      return null;
+    }
+    this.still += dt;
+    if (!this.fidget) {
+      this.fidgetIn -= dt;
+      if (this.fidgetIn > 0 || this.still < 2.5) return null;
+      this.fidget = { kind: Math.floor(Math.random() * 4), age: 0 };
+      this.fidgetIn = 5 + Math.random() * 8;
+    }
+    this.fidget.age += dt;
+    if (this.fidget.age > FIDGET) this.fidget = null;
+    return this.fidget;
+  }
+
   update(dt: number, x: number, z: number, speed: number, sideways: number, act: Act | null, lift = 0) {
     this.beat += dt * (speed > 0.2 ? 0.9 + speed * 0.6 : 1.6);
     this.blink -= dt;
+    this.chatter = Math.max(0, this.chatter - dt);
     if (this.blink < -0.13) this.blink = 1.6 + Math.random() * 4;
     if (Math.abs(sideways) > 0.2) this.facing = Math.sign(sideways);
+    this.follow(dt, x, z);
     let pose: Shape3d = 'idle';
     let hop = 0;
     let sway = 0;
+    let roll = 0;
+    let shift = 0;
+    let land = 0;
     let lean = -0.32;
+    const step = Math.sin(this.beat * Math.PI);
     if (speed > 0.2) {
       pose = Math.floor(this.beat) % 2 ? 'walk1' : 'walk2';
-      hop = Math.abs(Math.sin(this.beat * Math.PI)) * 0.1;
-      sway = Math.sin(this.beat * Math.PI) * 0.05;
+      hop = Math.abs(step) * 0.1;
+      land = (1 - Math.abs(step)) ** 3 * 0.05;
+      sway = -step * 0.04;
+      roll = calm ? 0 : step * 0.045;
+      lean -= Math.max(-0.07, Math.min(0.07, this.paceZ * -0.014));
     } else if (act === 'dance') {
-      pose = (['happy', 'walk1', 'jump', 'walk2'] as const)[Math.floor(this.beat) % 4];
-      hop = Math.abs(Math.sin(this.beat * Math.PI)) * 0.26;
-      sway = Math.sin(this.beat * Math.PI) * 0.13;
+      const count = Math.floor(this.beat);
+      pose = (['happy', 'walk1', 'jump', 'walk2'] as const)[count % 4];
+      hop = Math.abs(step) * 0.24;
+      land = (1 - Math.abs(step)) ** 3 * 0.09;
+      sway = step * 0.13;
+      if (!calm) {
+        roll = Math.sin(this.beat * Math.PI * 0.5) * 0.11;
+        shift = Math.sin(this.beat * Math.PI * 0.5) * 0.13;
+        if (count % 8 === 7) this.turned = Math.cos(Math.min(1, (this.beat % 1) * 1.15) * Math.PI * 2) * this.facing;
+      }
     } else if (act === 'hop') {
       const cycle = this.beat % 3;
       pose = cycle < 1 ? 'jump' : 'idle';
       hop = cycle < 1 ? Math.sin(cycle * Math.PI) * 0.6 : 0;
+      land = cycle > 2.7 ? Math.sin(((cycle - 2.7) / 0.3) * Math.PI) * 0.1 : cycle > 1 && cycle < 1.4 ? Math.sin(((cycle - 1) / 0.4) * Math.PI) * 0.12 : 0;
     } else if (act === 'wave') {
       pose = Math.floor(this.beat * 1.6) % 2 ? 'happy' : 'idle';
       sway = Math.sin(this.beat * 4) * 0.05;
+      roll = calm ? 0 : Math.sin(this.beat * 2.5) * 0.05;
     } else if (act === 'hold') pose = 'jump';
     else if (act === 'sleep') { pose = 'sleep'; lean = -1.22; }
     else if (act) pose = act;
+    const fidget = this.restless(dt, speed <= 0.2 && !act);
+    if (fidget) {
+      const swell = Math.sin((fidget.age / FIDGET) * Math.PI);
+      if (fidget.kind === 0) roll += swell * 0.075;
+      else if (fidget.kind === 1) roll -= swell * 0.075;
+      else if (fidget.kind === 2) { land -= swell * 0.05; if (swell > 0.45) pose = 'rest'; }
+      else { hop += Math.abs(Math.sin((fidget.age / FIDGET) * Math.PI * 2)) * 0.09; land += (1 - Math.abs(Math.sin((fidget.age / FIDGET) * Math.PI * 2))) ** 3 * swell * 0.05; }
+    }
+    if (this.chatter > 0 && (pose === 'idle' || pose === 'happy')) {
+      pose = Math.floor(this.beat * 5) % 2 ? 'talk' : 'idle';
+      roll += calm ? 0 : Math.sin(this.beat * 3.1) * 0.035;
+    }
     if (this.blink < 0 && pose === 'idle') pose = 'rest';
     if (this.blink < 0 && pose === 'sit') pose = 'sitrest';
     if (this.pose !== pose) {
       this.pose = pose;
       this.body.geometry = this.art.geometries[pose];
     }
+    if (this.wasAct !== act) {
+      if (act !== 'sleep' && this.wasAct !== 'sleep') this.stretchRate += act === 'sad' || act === 'sit' ? -1.7 : 1.5;
+      this.wasAct = act;
+    }
     this.squash = Math.max(0, this.squash - dt * 4);
+    if (calm || Math.abs(this.facing - this.turned) < 0.01) this.turned = this.facing;
+    else if (act !== 'dance' || Math.floor(this.beat) % 8 !== 7) this.turned += (this.facing - this.turned) * (1 - Math.exp(-dt * 15));
     const slow = act === 'sleep' ? 0.5 : 1;
-    const breathe = Math.sin(this.beat * 1.3 * slow) * (act === 'sleep' ? 0.02 : 0.012) - Math.sin(this.squash * Math.PI) * 0.13;
-    const { roll, squat, shift, rise } = this.flex;
-    this.root.position.set(x + shift, lift + hop + rise + 0.04, z);
+    const breathe = Math.sin(this.beat * 1.3 * slow) * (act === 'sleep' ? 0.02 : 0.012) - Math.sin(this.squash * Math.PI) * 0.13 + (act === 'sleep' ? 0 : this.stretch) - land;
+    const { flex } = this;
+    this.root.position.set(x + flex.shift + shift, lift + hop + flex.rise + 0.04, z);
     this.root.rotation.y = act === 'sleep' ? this.yaw : 0;
     this.body.rotation.x = lean;
-    this.body.rotation.z = roll;
+    this.body.rotation.z = flex.roll + roll;
     const size = act === 'sleep' ? 0.85 : 0.95;
-    this.body.scale.set((1 - breathe + squat * 0.5) * this.facing * size, (1 + breathe - squat) * size, size);
-    this.body.material.uniforms.uBend.value = sway * this.facing;
-    const flat = act === 'sleep' ? 0.001 : 1 - Math.min(0.5, (hop + rise) * 0.4);
-    this.shade.setMatrixAt(0, spot.makeScale(flat, 1, flat).setPosition(x, 0, z));
+    const side = this.turned < 0 ? -1 : 1;
+    const wide = Math.max(0.16, Math.abs(this.turned)) * side;
+    this.body.scale.set((1 - breathe + flex.squat * 0.5) * wide * size, (1 + breathe - flex.squat) * size, size);
+    this.body.material.uniforms.uBend.value = sway * side + (act === 'sleep' ? 0 : this.bend * side);
+    const flat = act === 'sleep' ? 0.001 : 1 - Math.min(0.5, (hop + flex.rise) * 0.4);
+    this.shade.setMatrixAt(0, spot.makeScale(flat, 1, flat).setPosition(x + shift, 0, z));
     this.shade.instanceMatrix.needsUpdate = true;
   }
 

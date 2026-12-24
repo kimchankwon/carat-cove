@@ -84,6 +84,13 @@ export class Input {
     this.onButton(way);
   }
 
+  buzz(length: number, strength = 0.5) {
+    if (this.device === 'touch') navigator.vibrate?.(length);
+    if (this.device !== 'pad') return;
+    const pad = navigator.getGamepads?.().find((one) => one?.connected);
+    void pad?.vibrationActuator?.playEffect('dual-rumble', { duration: length * 3, weakMagnitude: strength, strongMagnitude: strength * 0.6 }).catch(() => undefined);
+  }
+
   update() {
     const on = (...codes: string[]) => codes.some((code) => this.keys.has(code));
     if (this.menu) for (const code of Object.keys(ARROWS)) this.keys.delete(code);

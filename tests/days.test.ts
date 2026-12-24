@@ -99,7 +99,7 @@ test('every line fits the speech box and leaves no slot unfilled', () => {
     for (const [kind, lines] of Object.entries(VOICES[id])) {
       assert.ok(lines.length && new Set(lines).size === lines.length, `${id} ${kind}`);
       lines.forEach((line) => {
-        assert.ok(line.length <= 130, line);
+        assert.ok(line.length <= 120, line);
         const used = [...line.matchAll(/\{(\w+)\}/g)].map(([, slot]) => slot);
         assert.ok(used.every((slot) => slots[kind]?.includes(slot)), line);
         if (kind === 'about') assert.ok(used.includes('name'), line);
@@ -138,4 +138,26 @@ test('neighbours notice what you did today, two at most for each thing', () => {
   const heard = said();
   assert.equal(heard.filter((line) => MINITEEN.some(({ id }) => NOTICES[id].fish === line)).length, 2);
   assert.ok(!heard.some((line) => line.includes('{')));
+});
+
+test('nobody is cheerful about a sad or sleeping neighbour, and indoor or snowy days stay true', () => {
+  const village = on(2027, 3, 1);
+  village.catchUp();
+  const [a, b, c] = village.save.residents;
+  village.save.squabble = { pair: [a, b], over: 'who snores louder' };
+  const speaker = MINITEEN.find((m) => m.id === c)!;
+  const names = [a, b].map((id) => MINITEEN.find((m) => m.id === id)!.name);
+  const heard = Array.from({ length: 300 }, () => village.line(speaker));
+  assert.ok(!heard.some((line) => names.some((name) => line.includes(name))));
+  village.clock.weather = () => 'snow';
+  assert.ok(!Array.from({ length: 300 }, () => village.line(speaker)).some((line) => VOICES[c].wet.includes(line)));
+});
+
+test('a neighbour never says the same line twice running', () => {
+  const village = on(2027, 3, 1);
+  village.catchUp();
+  const [a, b] = village.save.residents;
+  village.save.squabble = { pair: [a, b], over: 'who snores louder' };
+  const heard = Array.from({ length: 20 }, () => village.talk(a));
+  assert.ok(heard.every((line, i) => !i || line !== heard[i - 1]));
 });

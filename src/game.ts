@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { Air, airFor } from './air.ts';
 import { Audio } from './audio.ts';
 import { byId, speech, type Miniteen } from './characters.ts';
-import { Clock, isNight } from './clock.ts';
+import { Clock, HOUR, isNight } from './clock.ts';
 import { Field, Prop, Thread, type Look } from './field.ts';
 import { Figure, drawPortrait, keepCalm, loadArt, type Act, type Pose } from './figures.ts';
 import { Input, STEPS, type Button } from './input.ts';
@@ -41,7 +41,7 @@ interface Bug { item: Item; prop: Prop; x: number; z: number; hx: number; hz: nu
 interface Cast { x: number; z: number; where: 'sea' | 'river'; prop: Prop; rod: Prop; fish: Prop; thread: Thread; from: number; bite: number; until: number; nibble: number; now: number; thrown: number; landed: boolean; tilt: number; bang: Prop; turned: number; caught: { id: string; prop: Prop } | null }
 
 const SEEK_TIME = 100;
-const MOVES: [Pose, string, Act][] = [['jump', 'Arms up', 'hold'], ['happy', 'One wave', 'wave'], ['sad', 'Look sad', 'sad'], ['rest', 'Eyes shut', 'rest']];
+const MOVES: [Pose, string, Act][] = [['jump', 'Arms up', 'hold'], ['happy', 'One wave', 'wave'], ['sad', 'Sulk', 'sad'], ['rest', 'Eyes shut', 'rest']];
 const WALK = 4.3;
 const RUN = 6.9;
 const at = { x: 0, y: 0 };
@@ -211,7 +211,7 @@ export class Game {
     this.endSeek();
     this.dream?.dispose();
     this.dream = null;
-    document.getElementById('skip')!.textContent = 'Skip to the bow';
+    document.getElementById('skip')!.textContent = 'Skip to the end';
     this.actions.clear(this.outdoors);
     this.drifters.clear();
     this.endFishing();
@@ -345,12 +345,15 @@ export class Game {
       stage.follow(PLAZA.x + Math.sin(drift) * 13, PLAZA.z + 5 + Math.cos(drift * 0.8) * 8, dt, false);
     } else {
       this.movePlayer(dt, free && !this.actions.busy);
+      const ahead = CALM || this.place !== 'island' ? 0 : 0.17;
+      this.lead.x = damp(this.lead.x, this.going.x * ahead, 2, dt);
+      this.lead.z = damp(this.lead.z, this.going.z * ahead, 2, dt);
       if (this.called && (!this.then || !this.path.length)) this.call(null);
       const inside = this.place !== 'island';
       if (this.dream) stage.follow(DREAM_SPOT.x, DREAM_SPOT.z, dt, false);
       else if (this.show) stage.follow(this.show.middle, this.show.stage.z + 4.6, dt, false);
       else if (this.partner && (this.ui.talking || this.ui.panel === 'gift')) stage.follow((player.x + this.partner.x) / 2, (player.z + this.partner.z) / 2 + 1.5, dt, false, true);
-      else stage.follow(inside ? 6 : player.x, (inside ? clamp(player.z, 3.4, 4.6) : player.z) + (this.mode === 'decorate' ? stage.depth * this.barShare / 2 : 0), dt, this.mode === 'decorate');
+      else stage.follow(inside ? 6 : player.x + this.lead.x, (inside ? clamp(player.z, 3.4, 4.6) : player.z + this.lead.z) + (this.mode === 'decorate' ? stage.depth * this.barShare / 2 : 0), dt, this.mode === 'decorate');
     }
     if (this.place === 'island') this.outdoors.refresh(stage.focus.x, stage.focus.z, stage.halfWidth, 36, 14);
     else this.inner.refresh(stage.focus.x, stage.focus.z, 30, 30, 30);
@@ -389,8 +392,13 @@ export class Game {
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = 15;
+      const before = village.save.today.day;
+      if (village.clock.now() - village.save.lastSeen >= 3 * HOUR) {
+        village.catchUp();
+        village.news.slice(0, 3).forEach((news) => this.ui.toast(news));
+      }
       this.save();
-      if (village.startDay()) this.neighbours.list.forEach((n) => n.halt());
+      if (village.startDay() || before !== village.save.today.day) this.neighbours.list.forEach((n) => n.halt());
       this.redraw('island');
     }
   }
@@ -497,11 +505,31 @@ export class Game {
     }
   }
 
+  private readonly going = { x: 0, z: 0 };
+  private readonly lead = { x: 0, z: 0 };
+
+  private halt() {
+    this.going.x = this.going.z = 0;
+  }
+
+  private slip(alongX: boolean, step: number) {
+    const { player } = this;
+    const [ax, az] = alongX ? [Math.sign(player.dx), 0] : [0, Math.sign(player.dz)];
+    for (const side of [-1, 1]) for (const reach of [0.2, 0.4]) {
+      const [sx, sz] = alongX ? [0, side] : [side, 0];
+      if (this.collides(player.x + ax * 0.1 + sx * reach, player.z + az * 0.1 + sz * reach) || this.collides(player.x + sx * step, player.z + sz * step)) continue;
+      player.x += sx * step;
+      player.z += sz * step;
+      return;
+    }
+  }
+
   private movePlayer(dt: number, free: boolean) {
     const { player, input } = this;
     let { x, z } = input;
     if (!free || this.mode === 'concert' || this.mode === 'dream') x = z = 0;
     const steering = Math.hypot(x, z) > 0.1;
+    if (!free || this.seat) this.halt();
     if (this.seat && (steering || this.path.length)) this.stand();
     if (steering) {
       this.path = [];
@@ -517,11 +545,13 @@ export class Game {
         if (!this.path.length) {
           const { then } = this;
           this.then = null;
+          this.halt();
           then?.();
         }
       } else {
         x = (next.x - player.x) / away;
         z = (next.z - player.z) / away;
+        if (this.path.length === 1) pace = Math.min(pace, 1.6 + away * 8);
       }
     }
     const amount = Math.min(1, Math.hypot(x, z));
@@ -530,10 +560,30 @@ export class Game {
     if (amount > 0.1) {
       player.dx = x / amount;
       player.dz = z / amount;
-      const step = pace * amount * Math.min(dt, 0.05);
-      if (!this.collides(player.x + player.dx * step, player.z)) player.x += player.dx * step;
-      if (!this.collides(player.x, player.z + player.dz * step)) player.z += player.dz * step;
       player.sideways = player.dx;
+    }
+    const { going } = this;
+    const goal = amount > 0.1 ? pace * amount : 0;
+    if (steering || !goal) {
+      const rate = goal ? 15 : 19;
+      going.x = damp(going.x, goal * player.dx, rate, dt);
+      going.z = damp(going.z, goal * player.dz, rate, dt);
+      if (!goal && Math.hypot(going.x, going.z) < 0.3) this.halt();
+    } else {
+      const speed = damp(Math.hypot(going.x, going.z), goal, 15, dt);
+      going.x = player.dx * speed;
+      going.z = player.dz * speed;
+    }
+    const stride = Math.min(dt, 0.05);
+    if (going.x || going.z) {
+      const stuckX = this.collides(player.x + going.x * stride, player.z);
+      if (!stuckX) player.x += going.x * stride;
+      const stuckZ = this.collides(player.x, player.z + going.z * stride);
+      if (!stuckZ) player.z += going.z * stride;
+      if (steering && stuckX && Math.abs(player.dz) < 0.3) this.slip(true, WALK * 0.6 * stride);
+      else if (steering && stuckZ && Math.abs(player.dx) < 0.3) this.slip(false, WALK * 0.6 * stride);
+      if (stuckX) going.x = 0;
+      if (stuckZ) going.z = 0;
     }
     const moved = Math.hypot(player.x - beforeX, player.z - beforeZ);
     player.speed = dt > 0 ? moved / dt : 0;
@@ -546,7 +596,7 @@ export class Game {
         this.audio.play(this.place !== 'island' ? 'wood' : path ? 'step' : sandAmount(player.x, player.z) > 0.5 ? 'sand' : 'step');
       }
       if (this.place !== 'island' && player.z > ROOM.depth - 0.55 && Math.abs(player.x - 6) < 1.3) void this.leaveRoom();
-    } else if (this.path.length && amount > 0.1) {
+    } else if (dt > 0 && this.path.length && amount > 0.1) {
       this.path = [];
       this.then = null;
     }
@@ -640,6 +690,7 @@ export class Game {
     this.audio.play(fresh ? 'catch' : sound);
     this.cheer(sound === 'catch' ? 1.6 : 0.6);
     if (fresh || sound === 'catch') {
+      if (!CALM) this.input.buzz(25);
       const item = ITEMS[(fresh ?? found[0]).item];
       this.trophy?.prop.dispose();
       this.trophy = { prop: new Prop(item.model, item.color), until: this.time + (fresh ? 2.6 : 1.6) };
@@ -673,6 +724,7 @@ export class Game {
   }
 
   private struck(job: Job, index: number) {
+    if (!CALM && job !== 'pluck' && job !== 'net') this.input.buzz(15, 0.4);
     if (job === 'shake') this.audio.play('shake');
     else if (job === 'mine') this.audio.play('knock');
     else if (job === 'dig' || job === 'plant' || job === 'pull') this.audio.play(index ? 'place' : 'sand');
@@ -827,6 +879,7 @@ export class Game {
       cast.until = time + 1.05;
       this.lookIn = 0;
       this.audio.play('bite');
+      if (!CALM) this.input.buzz(45, 0.9);
       this.bits.burst('drop', cast.x, -0.1, cast.z, 14, 1.1);
       this.bits.ripple(cast.x, cast.z, 1.5);
     } else if (cast.now && time > cast.until) {
@@ -1055,7 +1108,7 @@ export class Game {
     const { village } = this;
     const friends = village.save.residents.filter((id) => id !== character.id).sort((a, b) => village.friendship(character.id, b) - village.friendship(character.id, a));
     const closest = friends[0];
-    if (closest && Math.random() < 0.3 && village.friendship(character.id, closest) >= 6) return fill(pick(speech(character, 'praise')), { name: byId.get(closest)!.name, item: one(pick(byId.get(closest)!.loves)) });
+    if (closest && village.mood(character.id) !== 'sad' && village.mood(closest) !== 'sad' && Math.random() < 0.3 && village.friendship(character.id, closest) >= 6) return fill(pick(speech(character, 'praise')), { name: byId.get(closest)!.name, item: one(pick(byId.get(closest)!.loves)) });
     return village.line(character);
   }
 
@@ -1392,7 +1445,7 @@ export class Game {
       this.mode = 'play';
       const skip = document.getElementById('skip')!;
       skip.hidden = true;
-      skip.textContent = 'Skip to the bow';
+      skip.textContent = 'Skip to the end';
       document.getElementById('hud')!.hidden = false;
       this.showPlace();
     }, '');
@@ -1793,7 +1846,7 @@ export class Game {
     } else if (village.spend(item)) {
       this.pocketLoose(loose);
       this.settleIn(village.put(place, item, x, z, turn, color === undefined ? {} : { color }));
-      this.deed('decorate');
+      if (place === 'island') this.deed('decorate');
       if (!village.count(item)) this.dropHeld();
     }
     this.audio.play('place');

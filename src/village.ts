@@ -1,5 +1,5 @@
 import { MINITEEN, STARTERS, byId, routineAt, speech, type Miniteen, type SpeechKind, type Stop } from './characters.ts';
-import { Clock, HOUR, homeHemisphere, isNight, type Hemisphere } from './clock.ts';
+import { Clock, HOUR, homeHemisphere, type Hemisphere } from './clock.ts';
 import { COLLECTIBLE, ITEMS, SHOP_POOL, available, draw, itemsOf, keepsake, shapeOf } from './items.ts';
 import { DEPTH, PLAZA, WIDTH, buildable, groundOpen, layIsland, sandAmount } from './island.ts';
 import { clamp, hashText, pick, seeded } from './math.ts';
@@ -9,7 +9,7 @@ import { FIRST_STEPS, OPENS, STEP_REWARD, plansFor, type Deed, type Opening, typ
 import { BIRTHDAY, HEADLINES, LETTERS } from './tales.ts';
 import { NOTICED, NOTICES } from './voices.ts';
 
-const LONG_AWAY = 3;
+const LONG_AWAY = 54 * HOUR;
 
 export interface Placed {
   id: number;
@@ -619,9 +619,9 @@ export class Village {
     scatter(() => 'weed', clamp(WILD.weed - wild(['weed']), 0, 6), (x, z) => !sandy(x, z));
     scatter(() => pick(flowers, random), clamp(WILD.flower - wild(flowers), 0, 4), (x, z) => !sandy(x, z));
     for (const [from, request] of Object.entries(this.save.requests)) if (!request.accepted) delete this.save.requests[from];
-    const away = Math.floor(this.gone / (24 * HOUR));
+    const away = this.gone >= LONG_AWAY ? Math.round(this.gone / (24 * HOUR)) : 0;
     this.gone = 0;
-    this.save.today = { day, talked: [], gifted: [], asked: [], stock, finds: [], ...(away >= LONG_AWAY ? { away } : {}) };
+    this.save.today = { day, talked: [], gifted: [], asked: [], stock, finds: [], ...(away ? { away } : {}) };
     this.changed('island');
     return true;
   }
@@ -761,18 +761,19 @@ export class Village {
     });
     if (!seen.length) return null;
     const deed = pick(seen);
-    this.noticed.push(today.day + deed);
+    this.noticed = [...this.noticed.filter((one) => one.startsWith(today.day)), today.day + deed];
     return this.fresh([NOTICES[character.id][deed]]);
   }
 
   private about(character: Miniteen) {
-    const others = this.save.residents.filter((id) => id !== character.id);
+    const hour = this.clock.hour();
+    const others = this.save.residents.filter((id) => id !== character.id && this.mood(id) !== 'sad' && routineAt(byId.get(id)!, hour).doing !== 'sleep' && routineAt(byId.get(id)!, (hour + 23) % 24).doing !== 'sleep');
     return others.length ? fill(this.fresh(speech(character, 'about')), { name: byId.get(pick(others))!.name }) : null;
   }
 
   private fresh(lines: string[]) {
     const unheard = lines.filter((line) => !this.said.includes(line));
-    const line = pick(unheard.length ? unheard : lines);
+    const line = unheard.length ? pick(unheard) : this.said.find((old) => lines.includes(old))!;
     this.said = [...this.said.filter((old) => old !== line), line].slice(-160);
     return line;
   }
@@ -784,8 +785,10 @@ export class Village {
     if (topical) return topical;
     const greeting: SpeechKind[] = [];
     const hour = this.clock.hour();
-    greeting.push(hour >= 5 && hour < 11 ? 'morning' : isNight(hour) ? 'night' : 'day');
-    if (this.clock.weather() !== 'clear') greeting.push('wet');
+    if (hour >= 5 && hour < 11) greeting.push('morning');
+    else if (hour >= 12 && hour < 18) greeting.push('day');
+    else if (hour >= 20 || hour < 5) greeting.push('night');
+    if (this.clock.weather() === 'rain') greeting.push('wet');
     if (this.hearts(character.id) >= 4) greeting.push('close');
     const heard = greeting.flatMap((kind) => speech(character, kind)).filter((line) => !this.said.includes(line));
     if (heard.length && Math.random() < 0.45) return this.fresh(heard);

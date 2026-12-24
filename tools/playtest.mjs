@@ -145,7 +145,7 @@ const checks = {
     await state(page, (g) => void g.enterRoom('house'));
     await until(page, (g) => g.place === 'house' && !g.busy);
     await stand(page, 9.5, 2.6, 0, -1);
-    await page.waitForSelector('#prompt:has-text("Change who you are")');
+    await page.waitForSelector('#prompt:has-text("Play as someone else")');
     await page.keyboard.press('KeyE');
     const next = await state(page, (g) => g.village.save.residents[0]);
     await page.click(`[data-act=switch][data-value=${next}]`);
@@ -546,7 +546,7 @@ const checks = {
       assert.ok(await page.locator('#hud').isVisible());
       assert.equal((await page.locator('#lyric').textContent()), '');
     }
-    assert.equal(await page.locator('#skip').textContent(), 'Skip to the bow');
+    assert.equal(await page.locator('#skip').textContent(), 'Skip to the end');
     return errors;
   },
   async news() {

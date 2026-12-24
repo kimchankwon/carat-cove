@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rgb } from './math.ts';
 
 type Triple = [number, number, number];
@@ -70,7 +70,7 @@ export class Sculpt {
   }
 
   build() {
-    const merged = mergeGeometries(this.parts)!;
+    const merged = mergeVertices(mergeGeometries(this.parts)!);
     this.parts.forEach((part) => part.dispose());
     merged.computeBoundingBox();
     merged.userData.glows = this.glows;

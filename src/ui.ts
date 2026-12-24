@@ -28,7 +28,7 @@ const NEWS_OPENINGS: Record<number, string> = {
   3: 'Neighbours have been dreaming loudly. Knock on the door of anyone asleep to peek at their dream.',
   4: 'Keep an eye on the sky after 7 in the evening. Wishes on shooting stars leave star pieces behind, and the workbench has new things to make with them.',
   5: 'Some neighbours want to play hide and seek now. Ask anyone who is outdoors.',
-  6: 'Fridays are for dancing in the plaza, Saturdays for the fishing derby and Sundays for the hunt.',
+  6: 'From now on: dancing in the plaza on Fridays, a fishing derby on Saturdays and a bug hunt on Sundays (a shell hunt in winter).',
 };
 
 export type PanelName = 'pockets' | 'journal' | 'craft' | 'shop' | 'settings' | 'songs' | 'movein' | 'mirror' | 'gift' | 'poster' | 'news' | 'letter';
@@ -459,7 +459,7 @@ export class Ui {
         const now = this.onNow(village);
         if (now) body += `<h3 class="head">On the island today</h3><div class="plans">${now}</div>`;
         body += `<h3 class="head">Plans for today</h3><div class="plans">${village.plans().map((plan, i) => { const done = Boolean(today.paid?.includes(i)); const at = Math.min(plan.count, today.did?.[plan.deed] ?? 0); return `<article class="${done ? 'done' : ''}"><span class="tick">${done ? '✓' : `${at}/${plan.count}`}</span><b>${plan.text}</b><i class="price">${GEM}${plan.gems}</i></article>`; }).join('')}</div><h3 class="head">Favours</h3>${asked.length ? `<div class="plans">${asked.map(([id, request]) => `<article><canvas width="96" height="96" data-face="${id}" data-pose="idle"></canvas><b>${request.kind === 'bring' ? `Bring ${byId.get(id)!.name} ${several(request.item, request.count)} (you have ${Math.min(village.count(request.item), request.count)})` : `Take the ${ITEMS[request.item].name.toLowerCase()} to ${byId.get(request.to!)!.name} for ${byId.get(id)!.name}`}</b><i class="price">${GEM}${request.gems}</i></article>`).join('')}</div>` : '<p class="empty">Nobody needs help right now. Neighbours with a question mark have something to ask.</p>'}${save.squabble ? `<h3 class="head">An argument</h3><p class="empty">${byId.get(save.squabble.pair[0])!.name} and ${byId.get(save.squabble.pair[1])!.name} had an argument over ${safe(save.squabble.over)}. Talk to either of them to help them make up.</p>` : ''}${this.concertPlan(village)}`;
-      } else if (this.tab === 'cards') body += `<p class="count">${save.cards.length} of 14. Reach five hearts with someone and they'll give you theirs.</p><div class="cards">${MINITEEN.map((m) => save.cards.includes(m.id) ? `<figure style="--who:${css(m.color)}"><canvas width="240" height="240" data-face="${m.id}" data-pose="happy"></canvas><figcaption>${m.name}<span>${m.member}</span></figcaption></figure>` : '<figure class="blank"><span>?</span></figure>').join('')}</div>`;
+      } else if (this.tab === 'cards') body += `<p class="count">${save.cards.length} of 14. Reach five hearts with a neighbour and they'll give you their photo card.</p><div class="cards">${MINITEEN.map((m) => save.cards.includes(m.id) ? `<figure style="--who:${css(m.color)}"><canvas width="240" height="240" data-face="${m.id}" data-pose="happy"></canvas><figcaption>${m.name}<span>${m.member}</span></figcaption></figure>` : '<figure class="blank"><span>?</span></figure>').join('')}</div>`;
       else if (this.tab === 'dreams') body += `<p class="count">${save.dreams.length} of 14. ${village.opened('dream') ? 'Visit a neighbour while they sleep, or during an afternoon nap, and peek at their dream.' : 'Give it a few days. Something will turn up here.'}</p><div class="cards">${MINITEEN.map((m) => save.dreams.includes(m.id) ? `<figure style="--who:${css(m.color)}"><canvas width="240" height="240" data-face="${m.id}" data-pose="rest"></canvas><figcaption>${safe(DREAMS[m.id].title)}<span>${m.name}</span></figcaption></figure>` : '<figure class="blank"><span>?</span></figure>').join('')}</div>`;
       else if (this.tab === 'friends') body += `<div class="friends">${save.residents.map((id) => {
         const m = byId.get(id)!;
@@ -475,7 +475,7 @@ export class Ui {
       body = this.faces(village.waiting().map((m) => m.id), 'movein');
     } else if (this.panel === 'mirror') {
       title = 'Play as';
-      body = `<p class="count">Your island, gems and friendships stay. ${village.player.name} becomes a neighbour if they swap with someone who lives here.</p>${this.faces(MINITEEN.filter((m) => m.id !== save.player).map((m) => m.id), 'switch')}`;
+      body = `<p class="count">Your island, gems and friendships stay. If you pick a neighbour, ${village.player.name} moves into their home.</p>${this.faces(MINITEEN.filter((m) => m.id !== save.player).map((m) => m.id), 'switch')}`;
     } else if (this.panel === 'gift') {
       title = 'Give a gift';
       const gifts = held.filter((item) => !keepsake(item) && item.kind !== 'seed');

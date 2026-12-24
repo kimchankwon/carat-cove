@@ -248,7 +248,7 @@ export const GAMES: Record<'copy' | 'seek', Record<Personality, { start: string;
       lose: 'The trees kept us hidden this time, though it looked like you had a nice walk.',
     },
     cheeky: {
-      start: 'Three of us are slipping into the north wood. I hope you brought your detective hat.',
+      start: 'Three of us are slipping off behind the trees. I hope you brought your detective hat.',
       win: 'How did you spot all three so fast? Somebody must have stepped on a twig.',
       lose: 'The bushes won today. You nearly caught me peeking out from behind my tree, though.',
     },
@@ -260,7 +260,7 @@ export const GAMES: Record<'copy' | 'seek', Record<Personality, { start: string;
     lively: {
       start: 'Three of us are diving into the trees. Count to ten and come track us all down.',
       win: 'You found all three of us! I barely had time to stop giggling before you spotted me.',
-      lose: 'Time ran out just in time for us. You were only a few steps away, so you nearly had us.',
+      lose: "Time's up, and not a second too soon for us! You were only a few steps away.",
     },
     dreamy: {
       start: 'Three of us are going to pretend to be particularly quiet bushes. Come find us.',
@@ -370,11 +370,11 @@ export const HIDING = {
     'ahem, nothing here.',
   ],
   found: [
-    'Busted. My ears gave me away over the hedge, did they?',
+    "Found me. My ears were sticking out past the trunk, weren't they?",
     'Ah, fair enough. I thought this fern was much wider than it turned out to be.',
     'You found me. Honestly, my ankles were starting to fall asleep anyway.',
     'You caught me. To be fair, this tree trunk turned out to be much thinner than I thought.',
-    'Oh, well spotted. I was convinced nobody ever checks behind the hydrangeas.',
+    'Oh, well spotted. I was convinced nobody ever checks behind this tree.',
     'Drat, right as I was getting comfortable in the clover.',
     'You saw my shadow sticking out the side, I just know it.',
     "Well found! Next round I'm wearing green socks so I blend in with the grass.",

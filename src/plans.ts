@@ -20,7 +20,7 @@ const PLANS: Plan[] = [
   { deed: 'talk', count: 3, gems: 60, text: 'Chat with 3 neighbours' },
   { deed: 'fish', count: 3, gems: 80, text: 'Catch 3 fish' },
   { deed: 'bug', count: 2, gems: 80, text: 'Catch 2 bugs' },
-  { deed: 'shell', count: 5, gems: 60, text: 'Pick up 5 shells or beach finds' },
+  { deed: 'shell', count: 5, gems: 60, text: 'Pick up 5 shells, starfish or crabs' },
   { deed: 'gather', count: 5, gems: 60, text: 'Shake trees or tap rocks 5 times' },
   { deed: 'plant', count: 3, gems: 60, text: 'Plant 3 seeds' },
   { deed: 'water', count: 3, gems: 60, text: 'Water 3 sprouts' },

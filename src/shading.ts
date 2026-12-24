@@ -14,6 +14,8 @@ export const shared = {
   uRim: { value: new THREE.Vector3(1, 0.8, 0.9) },
   uFog: { value: new THREE.Vector3(0.5, 0.5, 0.8) },
   uFogRange: { value: new THREE.Vector2(24, 60) },
+  uGloom: { value: 0 },
+  uLantern: { value: new THREE.Vector3(0, 0, 6) },
   uLightPos: { value: vectors(LIGHT_COUNT) },
   uLightCol: { value: colors(LIGHT_COUNT) },
   uRipple: { value: vectors(RIPPLE_COUNT) },
@@ -28,6 +30,8 @@ uniform vec3 uLit;
 uniform vec3 uRim;
 uniform vec3 uFog;
 uniform vec2 uFogRange;
+uniform float uGloom;
+uniform vec3 uLantern;
 uniform vec4 uLightPos[${LIGHT_COUNT}];
 uniform vec3 uLightCol[${LIGHT_COUNT}];
 vec3 pointLights(vec3 world) {
@@ -39,6 +43,12 @@ vec3 pointLights(vec3 world) {
     sum += uLightCol[i] * falloff * falloff;
   }
   return sum;
+}
+vec3 gloom(vec3 color, vec3 world, vec3 lights) {
+  if (uGloom <= 0.0) return color;
+  float near = smoothstep(uLantern.z + 2.6, uLantern.z - 2.2, distance(world.xz, uLantern.xy));
+  float seen = clamp(max(near, dot(lights, vec3(0.55))), 0.0, 1.0);
+  return color * mix(vec3(1.0), mix(vec3(0.17, 0.16, 0.34), vec3(1.0), seen), uGloom);
 }
 vec3 applyFog(vec3 color, float depth) {
   return mix(color, uFog, smoothstep(uFogRange.x, uFogRange.y, depth));
@@ -110,10 +120,12 @@ void main() {
   float lambert = dot(n, normalize(vec3(-0.35, 0.85, 0.45))) * 0.5 + 0.5;
   float band = smoothstep(0.32, 0.4, lambert) * 0.55 + smoothstep(0.66, 0.78, lambert) * 0.45;
   vec3 color = vTint * mix(uShade, uLit, band);
-  color += vTint * pointLights(vWorld);
+  vec3 lights = pointLights(vWorld);
+  color += vTint * lights;
   float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
   color += uRim * rim * 0.85;
   color = mix(color, vTint * (1.12 + uGlowBoost), vGlow);
+  color = gloom(color, vWorld, lights + vGlow);
   color += uStatus * (0.35 + rim);
   color = mix(color, uFlashColor, uFlash);
   if (uDissolve > 0.0) color += uDissolveColor * smoothstep(0.16, 0.0, grain - uDissolve * 1.1) * 2.4;

@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { REWARDS, type RewardId } from './data';
+import { DUNGEON_IDS, DUNGEONS, gateColor, gateShape, propShape, RAILS, wallShape, type DungeonId, type GateId } from './dungeons';
 import { clamp, damp, pick, rand, rgb, TAU } from './math';
 import { floorFragment } from './floors';
 import { FAIR_COUNT, fairground, obstacle, warmStage } from './props';
 import { ActorMaterial, lightingChunk, shared } from './shading';
-import { forms, Sculpt } from './sculpt';
 import { paintSky } from './sky';
 import type { Fx } from './fx';
 import { Shape } from './fx';
@@ -36,16 +35,42 @@ void main(){
   vec3 stone = mix(vHue, mix(wave, uCheerColor, 0.12), uCheer > 0.99 ? 0.9 : 0.0);
   vec3 lamp = mix(uFog * 1.12 + 0.05, mix(stone, vec3(1.0), smoothstep(0.78, 1.02, vHeight) * 0.5) * (0.95 + uBeat * 0.35), vLit);
   vec3 c = mix(mix(uFog * 0.8, vec3(0.86, 0.88, 1.0), 0.12 + vLit * 0.3 + vHeight * 0.25), lamp, vPart);
+  c *= mix(vec3(1.0), vec3(0.3, 0.28, 0.5) + vPart * vLit * 0.6, uGloom);
   gl_FragColor = vec4(mix(c, uFog, smoothstep(uFogRange.x + 6.0, uFogRange.y + 16.0, vDepth)), 1.0);
 }`;
 
 export interface Rock { x: number; z: number; r: number }
 
-export interface Portal { x: number; z: number; reward: RewardId; root: THREE.Group; age: number }
+export interface Portal { x: number; z: number; gate: GateId; root: THREE.Group; age: number }
+
+export const GATE_GAP = 5.8;
+const portalVertex = `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const portalFragment = `
+uniform float uTime; uniform vec3 uGlow; uniform vec3 uDeep; uniform float uPeak; varying vec2 vUv;
+void main(){
+  if (uPeak > 0.5 && abs(vUv.x) > (1.0 - vUv.y) * 0.5) discard;
+  vec2 p = vUv * vec2(0.82, 1.0); float r = length(p); float a = atan(p.y, p.x);
+  float depth = 0.55 / (r + 0.12); float ring = 0.5 + 0.5 * sin(depth * 7.0 + uTime * 4.2 + sin(a * 3.0 + depth) * 0.9);
+  float ray = 0.5 + 0.5 * sin(a * 8.0 + depth * 2.0 - uTime * 0.8);
+  vec3 c = mix(uDeep * 0.5, uGlow, ring * 0.5 * smoothstep(0.0, 0.7, r) + ray * 0.16);
+  c += uGlow * exp(-r * 4.5) * 1.3 + vec3(0.5) * exp(-r * 9.0);
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+const PAINTS = ['base', 'tile', 'accent', 'edge', 'sky', 'haze', 'cloud', 'blush'] as const;
+type Paint = Record<(typeof PAINTS)[number], number>;
+const blend = (from: Paint, to: Paint) => Object.fromEntries(PAINTS.map((name) => {
+  const a = rgb(from[name]);
+  const b = rgb(to[name]);
+  const [red, green, blue] = a.map((value, i) => Math.round((value * 0.22 + b[i] * 0.78) * 255));
+  return [name, (red << 16) | (green << 8) | blue];
+})) as Paint;
 
 export class World {
   halfX = 13;
   halfZ = 9;
+  icy = false;
+  dungeon: DungeonId | null = null;
   era: Era = eraOf(1);
   stage = 1;
   private sky: THREE.CanvasTexture | null = null;
@@ -57,7 +82,8 @@ export class World {
   private set: THREE.Mesh | null = null;
   private crowd: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null = null;
   private material = new ActorMaterial();
-  private portalGeometry: THREE.BufferGeometry;
+  private veil = new THREE.PlaneGeometry(2.5, 2.95).translate(0, 1.5, -0.12);
+  private flap = new THREE.PlaneGeometry(3.9, 3.3).translate(0, 1.65, -0.12);
   private shadowMesh: THREE.InstancedMesh;
   private shadowCount = 0;
   private dummy = new THREE.Object3D();
@@ -66,18 +92,11 @@ export class World {
   constructor(private scene: THREE.Scene, private fx: Fx) {
     const plane = new THREE.PlaneGeometry(150, 150).rotateX(-Math.PI / 2);
     this.floor = new THREE.Mesh(plane, new THREE.ShaderMaterial({
-      uniforms: { ...shared, uBase: { value: new THREE.Vector3() }, uTile: { value: new THREE.Vector3() }, uAccent: { value: new THREE.Vector3() }, uEdge: { value: new THREE.Vector3() }, uSky: { value: new THREE.Vector3() }, uCloud: { value: new THREE.Vector3() }, uBlush: { value: new THREE.Vector3() }, uHalf: { value: new THREE.Vector2(13, 9) }, uMotif: { value: 0 } },
+      uniforms: { ...shared, uBase: { value: new THREE.Vector3() }, uTile: { value: new THREE.Vector3() }, uAccent: { value: new THREE.Vector3() }, uEdge: { value: new THREE.Vector3() }, uSky: { value: new THREE.Vector3() }, uCloud: { value: new THREE.Vector3() }, uBlush: { value: new THREE.Vector3() }, uHalf: { value: new THREE.Vector2(13, 9) }, uMotif: { value: 0 }, uDungeon: { value: -1 }, uPulse: { value: new THREE.Vector4() } },
       vertexShader: `varying vec3 vWorld; varying float vDepth; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vec4 v = viewMatrix * w; vDepth = -v.z; gl_Position = projectionMatrix * v; }`,
       fragmentShader: floorFragment,
     }));
     scene.add(this.floor);
-    this.portalGeometry = new Sculpt()
-      .add(new THREE.TorusGeometry(1.15, 0.16, 10, 40), { color: 0xffffff, at: [0, 1.35, 0], glow: 0.55 })
-      .add(forms.gem, { color: 0xffffff, at: [0, 2.72, 0], scale: [0.24, 0.36, 0.24], glow: 1 })
-      .add(forms.crystal, { color: 0xe0d0ff, topColor: 0xffffff, at: [-1.2, 0, 0], scale: 0.34, turn: [0, 0, 0.2] })
-      .add(forms.crystal, { color: 0xe0d0ff, topColor: 0xffffff, at: [1.2, 0, 0], scale: 0.34, turn: [0, 0, -0.2] })
-      .add(forms.taper, { color: 0xb8a8e0, topColor: 0xffffff, at: [0, 0.08, 0], scale: [1.4, 0.16, 0.7] })
-      .build();
     this.shadowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
@@ -99,10 +118,14 @@ export class World {
 
   private setLook(stage: number) {
     this.stage = stage;
-    const era = (this.era = eraOf(stage));
+    const album = eraOf(stage);
+    const place = this.dungeon && DUNGEONS[this.dungeon];
+    const era = (this.era = place ? { ...album, ...blend(album, place) } : album);
     const uniforms = this.floor.material.uniforms;
     for (const [name, color] of [['uBase', era.base], ['uTile', era.tile], ['uAccent', era.accent], ['uEdge', era.edge], ['uSky', era.sky], ['uCloud', era.cloud], ['uBlush', era.blush]] as const) uniforms[name].value.set(...rgb(color));
     uniforms.uMotif.value = stage - 1;
+    uniforms.uDungeon.value = this.dungeon ? DUNGEON_IDS.indexOf(this.dungeon) : -1;
+    shared.uGloom.value = place ? place.gloom : 0;
     const [r, g, b] = rgb(era.haze);
     const [sr, sg, sb] = rgb(era.sky);
     shared.uFog.value.set(r, g, b);
@@ -113,13 +136,25 @@ export class World {
     this.scene.background = this.sky;
   }
 
-  build(boss: boolean, stage = 1, lights = 0, open = false) {
+  pulse(x: number, y = 0, z = 0, w = 0) { this.floor.material.uniforms.uPulse.value.set(x, y, z, w); }
+
+  free(x: number, z: number, radius: number) {
+    if (this.dungeon === 'mine' && RAILS.some((rail) => Math.abs(z - rail * this.halfZ) < 1.1 + radius)) return false;
+    if (this.dungeon === 'camp' && Math.hypot(x, z + 0.6) < 3 + radius) return false;
+    if (this.dungeon === 'bunker' && Math.abs(Math.abs(x) - this.halfX * 0.52) < 1.4 + radius && [-0.5, 0.32].some((row) => Math.abs(z - row * this.halfZ) < 1.4 + radius)) return false;
+    return this.rocks.every((rock) => Math.hypot(rock.x - x, rock.z - z) >= rock.r + radius);
+  }
+
+  build(boss: boolean, stage = 1, lights = 0, open = false, dungeon: DungeonId | null = null) {
+    this.dungeon = dungeon;
+    this.icy = dungeon === 'rink';
     this.setLook(stage);
     this.closePortals();
     this.sticks.forEach((stick) => stick.dispose());
     this.sticks = [];
     this.halfX = boss ? 15 : pick([11.5, 13, 14.5]);
     this.halfZ = boss ? 10.5 : pick([8, 9, 10]);
+    if (dungeon) [this.halfX, this.halfZ] = DUNGEONS[dungeon].room;
     if (open) { this.halfX = 13; this.halfZ = 5.5; }
     this.floor.material.uniforms.uHalf.value.set(this.halfX, this.halfZ);
     this.rocks = [];
@@ -134,20 +169,20 @@ export class World {
       parts.push(copy);
     };
     warmStage(stage);
-    const wanted = open ? 0 : boss ? 0 : 2 + ((Math.random() * 4) | 0);
+    const wanted = open || boss ? 0 : dungeon ? DUNGEONS[dungeon].rocks : 2 + ((Math.random() * 4) | 0);
     for (let tries = 0; this.rocks.length < wanted && tries < 80; tries++) {
       const x = rand(-this.halfX + 3, this.halfX - 3);
-      const z = rand(-this.halfZ + 2.6, this.halfZ - 2.6);
+      const z = rand(-this.halfZ + 4.8, this.halfZ - 2.4);
       const scale = rand(0.85, 1.2);
-      if (Math.hypot(x, z - this.halfZ * 0.55) < 3.4 || this.rocks.some((rock) => Math.hypot(rock.x - x, rock.z - z) < 4.6)) continue;
+      if (Math.hypot(x, z - this.halfZ * 0.55) < 3.4 || !this.free(x, z, scale) || this.rocks.some((rock) => Math.hypot(rock.x - x, rock.z - z) < 4.6)) continue;
       this.rocks.push({ x, z, r: scale });
-      place(obstacle(stage), x, z, scale, rand(-0.4, 0.4));
+      place(dungeon ? propShape(dungeon) : obstacle(stage), x, z, scale, rand(-0.4, 0.4));
     }
     for (let tries = 0; this.sticks.length < lights && tries < 200; tries++) {
       const side = lights > 1 ? (this.sticks.length ? 1 : -1) : pick([-1, 1]);
       const x = side * rand(3.6, this.halfX - 2.6);
       const z = rand(-this.halfZ + 4.8, this.halfZ - 3);
-      if (this.rocks.some((rock) => Math.hypot(rock.x - x, rock.z - z) < rock.r + 2)) continue;
+      if (!this.free(x, z, dungeon === 'mine' ? 0.6 : 2)) continue;
       const stick = new LightStick(x, z, stage);
       this.sticks.push(stick);
       this.scene.add(stick.root);
@@ -155,7 +190,11 @@ export class World {
     }
     for (const side of [-1, 1]) {
       place(landmark(stage), side * this.halfX * 0.58, -this.halfZ - 2.7, 1.05, -side * 0.2);
-      place(landmark(stage), side * (this.halfX + 3.4), 1.2, 0.95, -side * 0.45);
+      place(dungeon ? wallShape(dungeon) : landmark(stage), side * (this.halfX + (dungeon ? 2.6 : 3.4)), 1.2, dungeon ? 1.2 : 0.95, -side * 0.45);
+      if (!dungeon) continue;
+      place(wallShape(dungeon), side * (this.halfX + 2.2), -this.halfZ * 0.55, 1.1, -side * 0.6);
+      place(wallShape(dungeon), side * this.halfX * 0.2, -this.halfZ - 2.2, 1.15, 0);
+      place(wallShape(dungeon), side * (this.halfX * 0.92), -this.halfZ - 1.7, 1.15, -side * 0.35);
     }
     const around = 30;
     let prop = (Math.random() * FAIR_COUNT) | 0;
@@ -167,7 +206,7 @@ export class World {
       if (front && Math.abs(x) < this.halfX - 1) continue;
       if (Math.abs(Math.abs(x) - this.halfX * 0.58) < 3.4 && z < 0 || Math.abs(z - 1.2) < 3 && Math.abs(x) < this.halfX + 6.4) continue;
       if (i % 3) { place(cloudBank(), x, z, rand(0.9, 1.6), rand(-0.4, 0.4)); continue; }
-      place(fairground(prop++ % FAIR_COUNT), x, z, rand(1, 1.25), rand(-0.4, 0.4));
+      place(dungeon ? (i % 2 ? wallShape(dungeon) : propShape(dungeon)) : fairground(prop++ % FAIR_COUNT), x, z, rand(1, 1.25), rand(-0.4, 0.4));
     }
     this.set?.geometry.dispose();
     this.set?.removeFromParent();
@@ -254,28 +293,34 @@ export class World {
     return this.rocks.some((rock) => Math.hypot(rock.x - x, rock.z - z) < rock.r * 0.85);
   }
 
-  openPortals(rewards: RewardId[]) {
-    rewards.forEach((reward, index) => {
-      const material = new ActorMaterial();
-      const root = new THREE.Group();
-      const mesh = new THREE.Mesh(this.portalGeometry, material);
-      root.add(mesh);
-      const x = (index - (rewards.length - 1) / 2) * 5.2;
-      const z = -this.halfZ + 2.8;
+  makeGate(gate: GateId) {
+    const root = new THREE.Group();
+    const color = rgb(gateColor(gate));
+    const deep = rgb(gate === 'boss' ? 0x3a1030 : DUNGEONS[gate].sky);
+    root.add(new THREE.Mesh(gateShape(gate), new ActorMaterial()), new THREE.Mesh(gate === 'camp' ? this.flap : this.veil, new THREE.ShaderMaterial({
+      uniforms: { uTime: shared.uTime, uGlow: { value: new THREE.Vector3(...color) }, uDeep: { value: new THREE.Vector3(...deep) }, uPeak: { value: gate === 'camp' ? 1 : 0 } }, vertexShader: portalVertex, fragmentShader: portalFragment,
+    })));
+    return root;
+  }
+
+  openPortals(gates: GateId[]) {
+    gates.forEach((gate, index) => {
+      const root = this.makeGate(gate);
+      const x = (index - (gates.length - 1) / 2) * GATE_GAP;
+      const z = -this.halfZ + 2.2;
       root.position.set(x, 0, z);
+      root.rotation.y = -x * 0.045;
       root.scale.setScalar(0.01);
       this.scene.add(root);
-      material.own.uStatus.value.set(...rgb(REWARDS[reward].color)).multiplyScalar(0.55);
-      this.portals.push({ x, z, reward, root, age: 0 });
-      this.fx.shockwave(x, z, 3, REWARDS[reward].color, 0.6);
+      this.portals.push({ x, z, gate, root, age: -index * 0.16 });
     });
-    this.rocks = this.rocks.filter((rock) => rock.z > -this.halfZ + 5.5 || rewards.every((_, i) => Math.abs(rock.x - (i - (rewards.length - 1) / 2) * 5.2) > 2.4));
+    this.rocks = this.rocks.filter((rock) => rock.z > -this.halfZ + 5.5 || this.portals.every((portal) => Math.abs(rock.x - portal.x) > 2.4));
   }
 
   closePortals() {
     for (const portal of this.portals) {
       portal.root.removeFromParent();
-      ((portal.root.children[0] as THREE.Mesh).material as THREE.Material).dispose();
+      for (const mesh of portal.root.children as THREE.Mesh[]) (mesh.material as THREE.Material).dispose();
     }
     this.portals = [];
   }
@@ -290,15 +335,21 @@ export class World {
   update(dt: number, time: number) {
     this.coverSky();
     for (const portal of this.portals) {
+      const before = portal.age;
       portal.age += dt;
+      if (portal.age <= 0) continue;
+      const color = gateColor(portal.gate);
+      if (before <= 0) {
+        this.fx.shockwave(portal.x, portal.z, 4, color, 0.6);
+        this.fx.ripple(portal.x, portal.z, 0.9, color);
+        this.fx.burst({ x: portal.x, y: 0.4, z: portal.z, count: 26, color: [color, 0xffffff], speed: 8, up: 4, size: 0.7, life: 0.7, shape: Shape.smoke, alpha: 0.6 });
+      }
       const grow = Math.min(1, portal.age * 2.6);
-      portal.root.scale.setScalar(grow * (1 + Math.sin(portal.age * 14) * 0.12 * Math.exp(-portal.age * 5)));
-      const { color } = REWARDS[portal.reward];
-      this.fx.glow(portal.x, 1.35, portal.z, 2.7 * grow, color, 0.62, Shape.soft);
-      this.fx.glow(portal.x, 1.35, portal.z + 0.1, 1.9 * grow, color, 0.5, Shape.ring, 0, 1);
-      this.fx.glow(portal.x, 1.35, portal.z + 0.1, 1.5 * grow, 0xffffff, 0.35, Shape.star, time * 0.8);
-      this.fx.holdLight(portal.x, 1, portal.z + 0.8, 4.2, color, 0.55 * grow);
-      if (Math.random() < dt * 16) this.fx.burst({ x: portal.x, y: 0.3, z: portal.z, count: 1, color, speed: 0.6, up: 2, size: 0.18, life: 1.1, shape: Shape.gem, jitter: 1 });
+      const settle = Math.sin(portal.age * 14) * 0.16 * Math.exp(-portal.age * 5);
+      portal.root.scale.set(grow * (1 - settle), grow * (1 + settle), grow);
+      this.fx.glow(portal.x, 1.5, portal.z + 0.4, 4.4 * grow, color, 0.3 + Math.sin(time * 3 + portal.x) * 0.05);
+      this.fx.holdLight(portal.x, 1, portal.z + 1.6, 5, color, 0.6 * grow);
+      if (Math.random() < dt * 16) this.fx.burst({ x: portal.x, y: 0.4, z: portal.z + 0.4, count: 1, color, speed: 0.6, up: 2, size: 0.2, life: 1.1, shape: Shape.gem, jitter: 1 });
     }
     this.moteTimer -= dt;
     if (this.moteTimer <= 0) {

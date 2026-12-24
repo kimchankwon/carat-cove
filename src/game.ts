@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Audio } from './audio';
-import { PETAL, baseStats, BOSS_STAGES, CARDS, ELEMENTS, FOES, HEROES, LAST_STAGE, type Card, type ElementId, type RewardId, type Stats } from './data';
+import { PETAL, baseStats, BOSS_STAGES, CARDS, ELEMENTS, FOES, HEROES, LAST_STAGE, type Card, type ElementId, type Stats } from './data';
+import { Delve, type Struck } from './delve';
+import { DUNGEONS, FIGHTING, warmDungeons, type DungeonId, type GateId } from './dungeons';
 import { Foe } from './foe';
 import { Fx, Shape, type ShapeId } from './fx';
 import type { Input } from './input';
@@ -60,7 +62,9 @@ export class Game {
   foes: Foe[] = [];
   phase: Phase = 'title';
   stageNumber = 1;
-  reward: RewardId = 'card';
+  dungeon: DungeonId | null = null;
+  visited: DungeonId[] = [];
+  readonly delve = new Delve(this);
   heroIndex = 0;
   rules: Rules = DIFFICULTIES.easy;
   difficulty: Difficulty = 'easy';
@@ -122,6 +126,8 @@ export class Game {
     const total = MONSTER_IDS.length + LAST_STAGE + 1;
     let done = 0;
     for (let stage = 1; stage <= LAST_STAGE; stage++) { warmStage(stage); progress(++done / total); await pause(); }
+    warmDungeons();
+    holder.add(this.world.makeGate('boss'));
     for (const id of MONSTER_IDS) { const body = monsterArt[id](); new Outline(body); holder.add(body.root); progress(++done / total); await pause(); }
     const ghost = new THREE.Mesh(art.geometries.idle, new GhostMaterial(art.texture));
     holder.add(ghost);
@@ -223,12 +229,14 @@ export class Game {
     this.player = new Player(this, HEROES[heroIndex], art, this.stats);
     this.save.runs++;
     ready();
-    this.enterStage(1, 'card');
+    this.visited = [];
+    this.enterStage(1, null);
     await this.hooks.curtain(false);
   }
 
   dropRun() {
     this.wipe();
+    this.delve.leave();
     this.player?.dispose();
     this.stage.drain = 0;
   }
@@ -255,14 +263,17 @@ export class Game {
     this.fx.clear();
   }
 
-  enterStage(stage: number, reward: RewardId) {
+  enterStage(stage: number, dungeon: DungeonId | null) {
     this.wipe();
     this.stageNumber = stage;
-    this.reward = reward;
     const bossId = BOSS_STAGES[stage];
-    this.world.build(!!bossId, stage, bossId ? 2 : reward === 'shop' ? 0 : 1);
+    if (bossId) dungeon = null;
+    this.dungeon = dungeon;
+    if (dungeon) this.visited.push(dungeon);
+    this.world.build(!!bossId, stage, bossId ? 2 : dungeon === 'market' ? 0 : 1, false, dungeon);
+    this.delve.enter(dungeon);
     this.cheered = false;
-    this.pieces.reset(!!bossId);
+    this.pieces.reset(!!bossId, !!dungeon);
     const { player } = this;
     player.x = 0;
     player.z = this.world.halfZ - 2.2;
@@ -279,28 +290,30 @@ export class Game {
       this.arrive(0.9, () => { this.boss = this.spawnFoe(bossId, 0, -2.5); this.hooks.bossIntro(bossId); });
       this.waves = [];
       this.waveTimer = 3;
-    } else if (reward === 'shop') {
+    } else if (dungeon === 'market') {
       this.audio.play(stage, 0, 1);
       this.phase = 'cleared';
       this.after(0.9, () => void this.runShop());
     } else {
       this.audio.play(stage, stage % 6 > 2 ? 2 : 1);
-      this.planWaves(stage, reward === 'elite');
+      this.planWaves(stage, dungeon);
       this.waveTimer = 0.7;
     }
     this.hooks.stageStart(this);
   }
 
-  private planWaves(stage: number, elite: boolean) {
+  private planWaves(stage: number, dungeon: DungeonId | null) {
+    const place = dungeon && DUNGEONS[dungeon];
+    const elite = !!place?.elite && stage > 2;
     const choices = MONSTER_IDS.filter((id) => !FOES[id].boss && FOES[id].from <= stage);
     const count = stage < 3 ? 2 : stage < 9 ? 3 : 4;
-    const budget = (6.5 + stage * 1.95) * (elite ? 0.72 : 1) * this.rules.crowd;
+    const budget = (6.5 + stage * 1.95) * (elite ? 0.72 : 1) * (place?.crowd ?? 1) * this.rules.crowd;
     this.flipAt = Math.ceil(count / 2) - 1;
     this.waves = Array.from({ length: count }, (_, index) => {
       let left = (budget / count) * (0.85 + index * 0.2) + 1.2;
       const wave: MonsterId[] = [];
       while (left > 0.6 && wave.length < 10 + this.rules.pack) {
-        const id = weightedPick(choices, (candidate) => (FOES[candidate].cost > left + 0.8 ? 0.02 : FOES[candidate].from === stage ? 3 : 1.4 / Math.sqrt(FOES[candidate].cost)));
+        const id = weightedPick(choices, (candidate) => (place?.crew[candidate] ?? 1) * (FOES[candidate].cost > left + 0.8 ? 0.02 : FOES[candidate].from === stage ? 3 : 1.4 / Math.sqrt(FOES[candidate].cost)));
         wave.push(id);
         left -= FOES[id].cost;
       }
@@ -372,7 +385,8 @@ export class Game {
     });
   }
 
-  private strikeWhere(damage: number, options: StrikeOptions, x: number, z: number, test: (foe: Foe) => boolean) {
+  private strikeWhere(damage: number, options: StrikeOptions, x: number, z: number, test: (spot: Struck) => boolean) {
+    if (options.source === 'basic' || options.source === 'skill' || options.source === 'ultimate') this.delve.touch(test, options.angle ?? this.player.aim);
     let seen: Set<Foe> | undefined;
     if (options.once) {
       seen = this.onceSeen.get(options.once);
@@ -481,6 +495,7 @@ export class Game {
   private killFoe(foe: Foe, angle: number, power: number) {
     foe.die();
     this.runLog.kills++;
+    this.delve.feed();
     this.quick.kills = this.time < this.quick.until ? this.quick.kills + 1 : 1;
     this.quick.until = this.time + 0.9;
     if (this.quick.kills === 4 && this.phase === 'fight') this.remark('spree');
@@ -657,13 +672,15 @@ export class Game {
     return count;
   }
 
-  drawCards(count: number, element: ElementId | null, rare: boolean): Card[] {
+  drawCards(count: number, rare: boolean): Card[] {
     const drawn: Card[] = [];
+    const held = (Object.keys(ELEMENTS) as ElementId[]).filter((element) => this.elementCount(element) > 0);
+    const favoured = held.length && Math.random() < 0.7 ? weightedPick(held, (element) => this.elementCount(element) ** 2) : null;
     const luck = (this.stats.fortune - 1) * 0.6 + this.stageNumber * 0.02;
     while (drawn.length < count) {
       let pool = CARDS.filter((card) => (this.cards.get(card.id) ?? 0) < card.max && !drawn.includes(card));
-      const matching = pool.filter((card) => card.element === element);
-      if (element && matching.length) pool = matching;
+      const matching = pool.filter((card) => card.element === favoured);
+      if (favoured && !drawn.length && matching.length) pool = matching;
       if (rare && pool.some((card) => card.rarity > 0)) pool = pool.filter((card) => card.rarity > 0);
       if (!pool.length) break;
       drawn.push(weightedPick(pool, (card) => [1, 0.55 + luck, 0.16 + luck * 0.7][card.rarity] * (card.element && this.elementCount(card.element) ? 1.35 : 1)));
@@ -700,14 +717,27 @@ export class Game {
       this.hooks.ended(this, true);
       return;
     }
-    const { reward } = this;
     if (bossCleared) {
       this.player.heal(this.player.maxHp * 0.4 * this.rules.heal);
-      await this.offer(this.drawCards(3, null, true), 'Boss cleared. Take a rare card.');
-    } else if (reward === 'heal') this.player.heal(this.player.maxHp * 0.35 * this.rules.heal);
-    else if (reward === 'crystals') for (let i = 0; i < Math.round(28 * this.stats.fortune); i++) this.dropPickup(this.player.x + rand(-2, 2), 4, this.player.z - 2, false);
-    else await this.offer(this.drawCards(3, reward in ELEMENTS ? (reward as ElementId) : null, reward === 'elite'), reward === 'elite' ? 'Rare find. Pick one.' : 'Pick a card.');
+      await this.offer(this.drawCards(3, true), 'Boss cleared. Take a rare card.');
+    } else {
+      this.claimPrize();
+      const { dungeon } = this;
+      await this.offer(this.drawCards(dungeon === 'rink' ? 4 : 3, dungeon === 'manor'), dungeon === 'manor' ? 'Rare find. Pick one.' : 'Pick a card.');
+      if (token === this.runToken && dungeon === 'escape' && !this.delve.late) await this.offer(this.drawCards(3, false), 'You beat the clock. Pick another.');
+    }
     if (token === this.runToken) this.openPortals();
+  }
+
+  private claimPrize() {
+    const { player, dungeon, stats, rules } = this;
+    if (dungeon === 'camp') player.heal(player.maxHp * 0.25 * rules.heal);
+    else if (dungeon === 'mine') for (let i = 0; i < Math.round(18 * stats.fortune); i++) this.dropPickup(player.x + rand(-2, 2), 4, player.z - 2, false);
+    else if (dungeon === 'circuit') { player.gauge = 100; this.audio.chant(); this.fx.shockwave(player.x, player.z, 3, 0xffe14d); }
+    else if (dungeon === 'greenhouse') { stats.maxHp += 10; player.heal(10); }
+    else if (dungeon === 'bunker') { stats.damage += 0.05; this.fx.shockwave(player.x, player.z, 3, 0xff7a9c); }
+    else return;
+    this.announce(DUNGEONS[dungeon].prize);
   }
 
   private async offer(cards: Card[], title: string) {
@@ -736,27 +766,33 @@ export class Game {
   private openPortals() {
     this.phase = 'portals';
     const next = this.stageNumber + 1;
-    if (BOSS_STAGES[next]) { this.world.openPortals(['boss']); return; }
-    const options: RewardId[] = [];
-    const add = (reward: RewardId) => { if (!options.includes(reward)) options.push(reward); };
-    const elements = Object.keys(ELEMENTS) as ElementId[];
-    add(pick(elements));
-    const count = Math.random() < 0.6 ? 3 : 2;
-    while (options.length < count) {
-      add(weightedPick<RewardId>(['card', ...elements, 'elite', 'heal', 'crystals', 'shop'], (reward) =>
-        reward === 'heal' ? (this.player.hp < this.player.maxHp * 0.5 ? 2.2 : 0.4) : reward === 'shop' ? (this.crystals > 35 ? 2 : 0.2) : reward === 'elite' ? (next > 2 ? 1.2 : 0) : reward === 'crystals' ? 0.7 : reward === 'card' ? 1 : 0.6));
-    }
+    if (BOSS_STAGES[next]) { this.world.openPortals(['boss']); this.delve.makeWay(); return; }
+    const last = this.visited[this.visited.length - 1];
+    const hurt = this.player.hp < this.player.maxHp * 0.5;
+    const appeal = (id: DungeonId) => (id === last || DUNGEONS[id].from > next ? 0 : 1 / (1 + this.visited.filter((other) => other === id).length * 2.5) * (id === 'camp' && hurt ? 3 : 1));
+    const options: DungeonId[] = [];
+    while (options.length < 3) options.push(weightedPick(FIGHTING.filter((id) => !options.includes(id) && appeal(id) > 0), appeal));
+    if (last !== 'market' && Math.random() < (this.crystals > 35 ? 0.5 : 0.06)) options[2] = 'market';
     this.world.openPortals(options);
+    this.delve.makeWay();
+    this.audio.boom(0.5);
+    this.stage.shake(0.25);
   }
 
-  private async travel(reward: RewardId) {
+  reinforce() {
+    const { stageNumber: stage } = this;
+    const strong = MONSTER_IDS.filter((id) => !FOES[id].boss && FOES[id].from <= stage && FOES[id].cost >= (stage > 5 ? 2 : 1));
+    this.arrive(0.8, () => this.spawnFoe(pick(strong), 0, -this.world.halfZ * 0.4, true));
+  }
+
+  private async travel(gate: GateId) {
     this.phase = 'travel';
     const token = this.runToken;
     this.audio.dash();
     this.audio.ui('pick');
     await this.hooks.curtain(true);
     if (token !== this.runToken) return;
-    this.enterStage(this.stageNumber + 1, reward);
+    this.enterStage(this.stageNumber + 1, gate === 'boss' ? null : gate);
     await this.hooks.curtain(false);
   }
 
@@ -823,6 +859,8 @@ export class Game {
       finished.forEach((process) => process.done?.());
     }
     this.updateLights(dt);
+    this.delve.update(dt);
+    shared.uLantern.value.set(this.player.x, this.player.z, this.dungeon === 'manor' ? 5.2 : 6.6);
     this.player.update(dt);
     for (const foe of [...this.foes]) foe.update(dt);
     this.separate();
@@ -846,7 +884,7 @@ export class Game {
       }
     } else if (this.phase === 'portals') {
       const portal = this.world.portals.find((candidate) => candidate.age > 0.6 && Math.hypot(candidate.x - this.player.x, candidate.z - this.player.z) < 1.25);
-      if (portal) void this.travel(portal.reward);
+      if (portal) void this.travel(portal.gate);
     }
   }
 
@@ -934,6 +972,7 @@ export class Game {
       }
       shot.x += shot.vx * dt;
       shot.z += shot.vz * dt;
+      if (shot.life > 0 && !shot.hostile && shot.source !== 'proc' && this.delve.touch((spot) => Math.hypot(spot.x - shot.x, spot.z - shot.z) < spot.radius + shot.radius, shot.angle) && shot.pierce-- <= 0) shot.life = 0;
       if (shot.life > 0 && this.world.blocked(shot.x, shot.z)) {
         shot.life = 0;
         fx.burst({ x: shot.x, y: 0.9, z: shot.z, count: 5, color: [shot.color, 0xffffff], speed: 4, size: 0.22, life: 0.3, shape: Shape.star });

@@ -9,6 +9,7 @@ const url = arg('url', 'http://localhost:5317/');
 const heroes = arg('heroes', 'choitcherry').split(',');
 const seconds = Number(arg('seconds', 60));
 const startStage = Number(arg('stage', 1));
+const dungeon = arg('dungeon', '');
 const god = arg('god', '0') === '1';
 const level = arg('level', 'easy');
 const shots = Number(arg('shots', 4));
@@ -38,7 +39,7 @@ for (const hero of heroes) {
     await page.waitForTimeout(1300);
     await page.screenshot({ path: `${out}/select.png` });
   }
-  const result = await page.evaluate(async ({ hero, startStage, god, level }) => {
+  const result = await page.evaluate(async ({ hero, startStage, god, level, dungeon }) => {
     const { game, begin, stage } = window.hushfall;
     game.save.difficulty = level;
     const { HEROES, CARDS } = await import('/src/data.ts').catch(() => ({ HEROES: null, CARDS: null }));
@@ -51,16 +52,18 @@ for (const hero of heroes) {
     });
     if (startStage > 1) {
       for (let i = 1; i < startStage; i++) {
-        const options = game.drawCards(3, null, i % 6 === 0);
+        const options = game.drawCards(3, i % 6 === 0);
         if (options[0] && CARDS) game.addCard(options[0]);
       }
       game.player.hp = game.player.maxHp;
-      game.enterStage(startStage, 'card');
+      game.enterStage(startStage, null);
     }
+    if (dungeon) game.enterStage(startStage, dungeon);
     window.botLog = { stages: [], frames: [], renders: [], start: performance.now() };
     const { botLog } = window;
     let last = performance.now();
     let stageSeen = game.stageNumber;
+    let placeSeen = game.dungeon;
     let strafe = 1;
     const tick = () => {
       const now = performance.now();
@@ -68,8 +71,9 @@ for (const hero of heroes) {
       if (now - last > 9 && botLog.renders.length < 40) botLog.renders.push(`${((now - botLog.start) / 1000).toFixed(1)}s ${(now - last).toFixed(0)}ms stage${game.stageNumber} ${game.phase}`);
       last = now;
       if (game.stageNumber !== stageSeen) {
-        botLog.stages.push({ stage: stageSeen, at: Math.round((now - botLog.start) / 1000), hp: Math.round(game.player.hp) });
+        botLog.stages.push({ dungeon: placeSeen, stage: stageSeen, at: Math.round((now - botLog.start) / 1000), hp: Math.round(game.player.hp) });
         stageSeen = game.stageNumber;
+        placeSeen = game.dungeon;
       }
       if (game.phase === 'choice') (document.querySelector('.modal .card:not([disabled])') ?? document.querySelector('.modal [data-leave]'))?.click();
       if (god && game.player) game.player.hp = game.player.maxHp;
@@ -107,7 +111,7 @@ for (const hero of heroes) {
       if (threatened && Math.random() < 0.05) { input.moveX = -dz / d; input.moveZ = dx / d; input.press('dash'); }
     };
     return { index, renderer: stage.renderer.getContext().getParameter(stage.renderer.getContext().RENDERER) };
-  }, { hero, startStage, god, level });
+  }, { hero, startStage, god, level, dungeon });
   if (!shots) await page.waitForTimeout(seconds * 1000);
   for (let i = 0; i < shots; i++) {
     await page.waitForTimeout((seconds * 1000) / shots);
@@ -118,7 +122,7 @@ for (const hero of heroes) {
     const frames = [...window.botLog.frames].sort((a, b) => a - b);
     const at = (q) => +(frames[Math.floor(frames.length * q)] ?? 0).toFixed(2);
     return {
-      phase: game.phase, stage: game.stageNumber, hp: Math.round(game.player.hp), kills: game.runLog.kills, dealt: game.runLog.dealt, taken: game.runLog.taken, fightSeconds: Math.round(game.runLog.seconds), stages: window.botLog.stages.map((s) => `${s.stage}:${s.at}s/${s.hp}hp`).join(' '), slow: window.botLog.renders,
+      phase: game.phase, stage: game.stageNumber, hp: Math.round(game.player.hp), kills: game.runLog.kills, dealt: game.runLog.dealt, taken: game.runLog.taken, fightSeconds: Math.round(game.runLog.seconds), stages: window.botLog.stages.map((s) => `${s.stage}:${s.dungeon ?? 'open'}:${s.at}s/${s.hp}hp`).join(' '), slow: window.botLog.renders,
       fps: Math.round((frames.length * 1000) / frames.reduce((a, b) => a + b, 0)), p50: at(0.5), p95: at(0.95), p99: at(0.99), worst: at(0.9999), over8ms: +((100 * frames.filter((f) => f > 8.34).length) / frames.length).toFixed(1), cpu: +meter.cpu.toFixed(2), calls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles, quality: stage.quality,
       cards: Object.fromEntries(game.cards),
     };

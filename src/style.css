@@ -107,7 +107,7 @@ body.touch .cheered { bottom: auto; top: 128px; }
 .slot.big svg { width: 38px; }
 .slot.big.ready { animation: glow .6s infinite alternate; }
 @keyframes glow { to { box-shadow: 0 0 0 4px #fff, 0 0 34px var(--hero); } }
-.covered .title .logo, .covered .title nav, .covered .moves, .covered .route, .covered .portal-tag, .covered .shout, .covered .pause-btn, .covered .bossbar { visibility: hidden; }
+.covered .title .logo, .covered .title nav, .covered .moves, .covered .route, .covered .portal-tag, .covered .gate-info, .covered .timer, .covered .shout, .covered .pause-btn, .covered .bossbar { visibility: hidden; }
 .moves div { text-align: center; }
 .moves kbd { font: 800 12px 'Nunito Variable'; display: block; width: max-content; margin: 5px auto 0; padding: 1px 8px; border-radius: 7px; background: rgba(28, 34, 72, .78); }
 .pips { position: absolute; bottom: 6px; display: flex; gap: 3px; z-index: 1; }
@@ -149,6 +149,17 @@ body.touch .cheered { bottom: auto; top: 128px; }
 .rec i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #ff3b4e; margin-right: 7px; animation: blink 1.2s steps(2, jump-none) infinite; }
 @keyframes blink { 50%, 100% { opacity: .15; } }
 .portal-tag { position: absolute; left: 0; top: 0; font-family: 'Jua'; font-size: 18px; padding: 5px 14px 4px; border-radius: 12px; background: var(--c); color: var(--ink); white-space: nowrap; will-change: transform; }
+.portal-tag { opacity: .82; transition: opacity .16s; } .portal-tag.near { opacity: 1; box-shadow: 0 0 0 3px #fff; }
+.gate-info { position: absolute; left: 24px; bottom: 24px; width: min(360px, 36vw); padding: 14px 20px 16px; border-radius: 18px; background: rgba(28, 30, 60, .86); box-shadow: inset 0 0 0 3px var(--c); pointer-events: none; }
+.gate-info[hidden], .timer[hidden] { display: none; }
+.gate-info h3 { font-size: 26px; color: var(--c); line-height: 1.1; } .gate-info p { font-weight: 700; font-size: 17px; margin: 4px 0 8px; text-wrap: balance; }
+.gate-info span { font-weight: 800; font-size: 15px; padding: 3px 12px; border-radius: 99px; background: var(--c); color: var(--ink); }
+body.touch .gate-info { padding: 10px 16px 12px; } body.touch .gate-info h3 { font-size: 20px; } body.touch .gate-info p { font-size: 14px; }
+@media (max-width: 760px) { .gate-info { left: 50%; translate: -50% 0; bottom: auto; top: 118px; width: calc(100vw - 40px); text-align: center; } .gate-info h3 { display: none; } }
+@media (max-height: 480px) { body.touch .gate-info { left: 14px; translate: none; bottom: 14px; top: auto; width: 250px; text-align: left; } }
+.timer { position: absolute; left: 50%; translate: -50% 0; top: 46px; font-family: 'Jua'; font-size: 40px; line-height: 1; padding: 8px 22px 5px; border-radius: 16px; background: #fffaf0; color: #3a1c2c; box-shadow: inset 0 0 0 4px #c89038; font-variant-numeric: tabular-nums; }
+.timer.hurry { color: #fff; background: #e03c44; box-shadow: inset 0 0 0 4px #ffd45c; animation: throb .5s infinite alternate; }
+@keyframes throb { to { scale: 1.1; } }
 .cutin { position: absolute; inset: 0; overflow: hidden; animation: cut .8s both; }
 .cutin .band { position: absolute; left: -10%; right: -10%; top: 74%; height: 108px; margin-top: -54px; background: var(--hero); transform: rotate(-5deg); animation: band .8s cubic-bezier(.1, .9, .2, 1) both; }
 .cutin canvas { position: absolute; width: 220px; height: 220px; left: 9%; top: 74%; margin-top: -140px; animation: slidein .8s cubic-bezier(.1, .9, .2, 1) both; }
@@ -251,8 +262,10 @@ body.touch .slot[data-r=ultimate] { right: calc(28px + env(safe-area-inset-right
 }
 @media (prefers-reduced-motion: reduce) { .logo .cloudy { animation: none; } }
 .levels p { width: fit-content; padding: 3px 14px; border-radius: 99px; background: rgba(28, 34, 72, .72); }
-.hint { position: absolute; left: 50%; translate: -50% 0; bottom: 142px; width: max-content; max-width: calc(100vw - 32px); padding: 7px 18px; border-radius: 99px; background: rgba(28, 34, 72, .78); font-weight: 700; font-size: 16px; text-align: center; pointer-events: none; animation: hint 5.5s both; }
+.tutor { position: absolute; left: 50%; translate: -50% 0; bottom: 142px; width: max-content; max-width: calc(100vw - 32px); padding: 7px 18px; border-radius: 99px; background: rgba(28, 34, 72, .78); font-weight: 700; font-size: 16px; text-align: center; pointer-events: none; animation: hint 5.5s both; }
 @keyframes hint { 0%, 100% { opacity: 0; } 8%, 92% { opacity: 1; } }
-.covered .hint { visibility: hidden; }
-body.touch .hint { bottom: auto; top: 37%; font-size: 14px; }
-@media (max-height: 480px) { body.touch .hint { top: auto; bottom: 14px; left: 42%; } }
+.covered .tutor { visibility: hidden; }
+body.touch .tutor { bottom: auto; top: 37%; font-size: 14px; }
+@media (max-height: 480px) { body.touch .tutor { top: auto; bottom: 14px; left: 42%; } }
+@media (max-width: 760px) { .portal-tag { font-size: 14px; padding: 5px 8px 4px; } .timer { top: 118px; font-size: 30px; } }
+@media (max-height: 520px) { .cards:has(.card:nth-child(4)) { width: calc(100vw - 28px); gap: 8px; } .cards:has(.card:nth-child(4)) .card { width: auto; flex: 1 1 0; min-width: 0; padding: 10px 11px; } .cards:has(.card:nth-child(4)) .card h3 { font-size: 18px; } .cards:has(.card:nth-child(4)) .card p { font-size: 13.5px; } }

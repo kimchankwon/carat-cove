@@ -22,7 +22,7 @@ async function open(options, clock = false) {
 
 const setup = (page, stage, body = '') => page.evaluate(async ([number, code]) => {
   const { game } = window.hushfall;
-  game.enterStage(number, 'card');
+  game.enterStage(number, null);
   await new Promise((resolve) => { setTimeout(resolve, 1300); });
   if (code) new Function('game', code)(game);
 }, [stage, body]);
@@ -50,13 +50,13 @@ async function screens(name, options) {
     await page.waitForTimeout(900);
     await shot(label);
   }
-  await page.evaluate(() => { const { game } = window.hushfall; game.crystals = 70; game.enterStage(4, 'shop'); });
+  await page.evaluate(() => { const { game } = window.hushfall; game.crystals = 70; game.enterStage(4, 'market'); });
   await page.waitForTimeout(1700);
   await shot('08-shop');
   await press('[data-leave]');
   await page.waitForTimeout(1400);
   await shot('09-portals');
-  await page.evaluate(() => { const { game } = window.hushfall; void game.offer(game.drawCards(3, null, true), 'Pick a card.'); });
+  await page.evaluate(() => { const { game } = window.hushfall; void game.offer(game.drawCards(3, true), 'Pick a card.'); });
   await page.waitForTimeout(900);
   await shot('10-cards');
   await press('.card');

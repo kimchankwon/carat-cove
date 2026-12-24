@@ -130,19 +130,5 @@ export const CARDS: Card[] = [
   { id: 'encore', name: 'To You', text: 'Come back once with half your health.', element: null, rarity: 2, max: 1, apply: (s) => { s.revive += 1; } },
 ];
 
-export type RewardId = 'card' | ElementId | 'elite' | 'heal' | 'crystals' | 'shop' | 'boss';
-export const REWARDS: Record<RewardId, { name: string; color: number }> = {
-  card: { name: 'Card', color: 0xffc2dc },
-  spark: { name: 'Spark card', color: 0xffe14d },
-  frost: { name: 'Frost card', color: 0x7fdcff },
-  bloom: { name: 'Bloom card', color: 0xff8fc4 },
-  bass: { name: 'Bass card', color: 0xa98bff },
-  elite: { name: 'Elite card', color: 0xff5a6e },
-  heal: { name: 'Rest', color: 0x8cf0a4 },
-  crystals: { name: 'Crystals', color: 0x9fe8ff },
-  shop: { name: 'Shop', color: 0xffb45a },
-  boss: { name: 'Boss', color: 0xff3b6b },
-};
-
 export const LAST_STAGE = 17;
 export const BOSS_STAGES: Record<number, MonsterId> = { 6: 'warden', 12: 'metronome', 17: 'hollow' };

@@ -186,12 +186,13 @@ export class Player {
       this.ghostTimer -= dt;
       game.fx.burst({ x: this.x, y: 0.8, z: this.z, count: 2, color: [this.hero.color, this.hero.accent], speed: 2, size: 0.3, life: 0.45, shape: Shape.gem, jitter: 0.4 });
       if (stats.dashShock) game.strikeArea(this.x, this.z, 1.7, 14 * stats.dashShock, { source: 'proc', color: 0xffe14d, once: `dash${game.dashSerial}`, force: 4 });
+      game.delve.dashed(this.x, this.z, this.dashAngle);
       if (this.dashing <= 0) this.endDash();
     } else {
       const active = this.alive && game.controllable && this.airborne <= 0;
       const goalX = active ? input.moveX * speed : 0;
       const goalZ = active ? input.moveZ * speed : 0;
-      const grip = goalX || goalZ ? 17 : 13;
+      const grip = game.world.icy ? (goalX || goalZ ? 3.4 : 1.2) : goalX || goalZ ? 17 : 13;
       this.vx = damp(this.vx, goalX, grip, dt);
       this.vz = damp(this.vz, goalZ, grip, dt);
     }

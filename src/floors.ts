@@ -55,9 +55,25 @@ const MOTIFS = [
    float one = min(boxShape(p - vec2(-1.9, 0.0), vec2(0.48, 2.3)), boxShape(spin(p - vec2(-2.4, -1.8), 0.7), vec2(0.8, 0.36))); float seven = min(boxShape(p - vec2(1.3, -1.92), vec2(1.6, 0.42)), boxShape(spin(p - vec2(1.62, 0.32), -0.36), vec2(0.45, 2.15))); float digits = min(one, seven); color = mix(color, vec3(1.0), fill(digits) * 0.4); color = mix(color, vec3(1.0), clamp(mark, 0.0, 1.0) * 0.75);`,
 ];
 
+const LAYERS = [
+  `vec2 g = floor(p / 1.7); float check = mod(g.x + g.y, 2.0); color = mix(color, color * 0.62, check * 0.75); float rug = abs(p.x) - 1.7; color = mix(color, vec3(0.55, 0.14, 0.3), fill(rug) * 0.85); color = mix(color, uAccent, line(rug + 0.22, 0.08)); vec2 d = vec2(p.x, mod(p.y, 2.4) - 1.2); color = mix(color, uAccent, line(abs(d.x) + abs(d.y) - 0.55, 0.06) * 0.8);`,
+  `color *= 0.86 + 0.26 * noise2(p * 1.3); vec2 s = floor(p * 1.1); vec2 f = fract(p * 1.1) - 0.5; float spark = step(0.93, hash21(s)); color = mix(color, uAccent, fill((abs(f.x) + abs(f.y) - 0.16) * 2.0) * spark * (0.6 + 0.4 * sin(uTime * 3.0 + s.x * 5.0)));
+   for (int k = 0; k < 2; k++) { float y = p.y - (k == 0 ? uPulse.x : uPulse.y); float bed = fill(abs(y) - 1.05); color = mix(color, color * 0.62, bed); color = mix(color, vec3(0.52, 0.33, 0.2), fill(boxShape(vec2(mod(p.x + 0.6, 1.2) - 0.6, y), vec2(0.2, 0.86)))); color = mix(color, vec3(0.8, 0.85, 0.95), line(abs(y) - 0.52, 0.09)); }`,
+  `float sheen = noise2(p * vec2(0.35, 1.1) + uTime * 0.05); color = mix(color, vec3(0.92, 0.98, 1.0), 0.34 + sheen * 0.3); float cut = 0.0; for (int k = 0; k < 4; k++) { float a = float(k) * 1.7; vec2 c = vec2(cos(a) * 7.0, sin(a) * 6.0); cut += line(length(p - c) - 3.4 - float(k) * 0.9, 0.035); } color = mix(color, vec3(1.0), clamp(cut, 0.0, 1.0) * 0.8);
+   float r = length(p); color = mix(color, vec3(0.25, 0.45, 0.9), (line(r - 2.6, 0.08) + line(p.x, 0.1) + line(abs(p.x) - 7.4, 0.12)) * 0.55); float streak = smoothstep(0.985, 1.0, sin((p.x + p.y) * 0.5 - uTime * 0.7)); color += streak * 0.14;`,
+  `float grass = noise2(p * 2.4) * 0.6 + noise2(p * 6.0) * 0.4; color = mix(color, mix(uBase * 0.82, uTile, smoothstep(0.35, 0.7, grass)), 0.72); float r = length((p - vec2(0.0, -0.6)) * vec2(0.9, 1.0)); color = mix(color, vec3(0.5, 0.36, 0.26) * (0.9 + 0.2 * noise2(p * 4.0)), fill(r - 2.7 - noise2(p * 1.6) * 0.8) * 0.85); vec2 c = floor(p / 1.4); vec2 f = fract(p / 1.4) - 0.5; float bloom = step(0.86, hash21(c)); color = mix(color, vec3(1.0, 0.92, 0.7), fill((length(f) - 0.09) * 2.0) * bloom);`,
+  `vec2 g = p / 3.6 + 0.5; vec2 cell = floor(g); vec2 f = (fract(g) - 0.5) * 3.6; float parity = mod(cell.x + cell.y, 2.0); float plate = boxShape(f, vec2(1.66)); color = mix(uBase * 0.72, mix(color, mix(uBase, uTile, parity * 0.6), 0.7), fill(plate)); color = mix(color, uTile * 1.3, fill(length(abs(f) - 1.42) - 0.09));
+   float on = 1.0 - step(0.5, abs(parity - uPulse.x)); float hatch = step(0.5, fract((f.x + f.y) * 0.9 - uTime * 0.8)); color = mix(color, uAccent, on * uPulse.y * fill(plate + 0.12) * (0.24 + 0.34 * hatch * uPulse.y)); color = mix(color, uAccent, on * line(plate + 0.16, 0.14) * smoothstep(0.0, 0.12, uPulse.y)); float arc = smoothstep(0.1, 0.0, abs(noise2(f * 1.6 + floor(uTime * 24.0) * 3.1) - 0.5)); color = mix(color, vec3(1.0, 0.97, 0.75), on * uPulse.z * fill(plate) * (0.35 + 0.65 * arc));`,
+  `color = mix(color, uBase * (0.86 + 0.3 * noise2(p * 1.8)), 0.5); vec2 g = p / 2.2; for (int k = 0; k < 2; k++) { vec2 q = g + float(k) * 4.3; vec2 c = floor(q); vec2 f = spin(fract(q) - 0.5, hash21(c) * 6.28); float leaf = length(vec2(f.x * 2.6, f.y * (1.0 + f.x))) - 0.36; float on = step(0.36, hash21(c + 3.0)); color = mix(color, mix(uTile, vec3(0.2, 0.5, 0.32), hash21(c + 7.0)), fill(leaf) * on * 0.75); color = mix(color, uTile * 1.2, line(f.x, 0.02) * fill(leaf) * on); } float vine = p.y - sin(p.x * 0.7) * 1.6; color = mix(color, vec3(0.2, 0.46, 0.3), line(abs(vine) - 3.2, 0.14));`,
+  `vec2 g = p / vec2(3.4, 2.6); vec2 f = (fract(g) - 0.5) * vec2(3.4, 2.6); float plate = boxShape(f, vec2(1.62, 1.22)); color = mix(uBase * 0.6, mix(color, uBase * (0.92 + 0.2 * hash21(floor(g))), 0.6), fill(plate)); color = mix(color, uTile * 1.35, fill(length(abs(f) - vec2(1.4, 1.0)) - 0.09)); float stripe = step(0.5, fract((p.x + p.y) * 0.5)); color = mix(color, mix(vec3(0.12, 0.1, 0.18), vec3(1.0, 0.82, 0.24), stripe), step(-1.0, edge) * 0.85);
+   for (int k = 0; k < 4; k++) { vec2 c = uHalf * vec2(k < 2 ? -0.52 : 0.52, mod(float(k), 2.0) < 0.5 ? -0.5 : 0.32); float r = length(p - c); color = mix(color, uAccent, line(fract(r / 1.5 - uTime * 0.6) - 0.5, 0.08) * smoothstep(4.6, 1.2, r) * (0.35 + uBeat * 0.6)); }`,
+  `float r = length(p); float a = atan(p.x, -p.y) / 6.2832; a = a < 0.0 ? a + 1.0 : a; float face = fill(r - 5.9); vec3 dial = mix(uTile, vec3(1.0, 0.97, 0.88), 0.5); color = mix(color, dial, face * 0.82); color = mix(color, mix(vec3(0.95, 0.66, 0.3), vec3(1.0, 0.26, 0.28), uPulse.y * (0.6 + 0.4 * sin(uTime * 12.0))), face * step(a, uPulse.x) * step(r, 5.2) * 0.55); float tick = fract(a * 12.0 + 0.5) - 0.5; color = mix(color, vec3(0.24, 0.14, 0.2), fill(boxShape(vec2(tick * r * 0.52, r - 5.0), vec2(0.09, 0.42)))); color = mix(color, uAccent, line(r - 5.9, 0.22)); vec2 h = spin(p, uPulse.x * 6.2832); color = mix(color, vec3(0.24, 0.14, 0.2), fill(boxShape(h + vec2(0.0, 2.2), vec2(0.12, 2.3)))); color = mix(color, uAccent, fill(r - 0.42));`,
+  `vec2 g = p / 1.3; g.x += mod(floor(g.y), 2.0) * 0.5; vec2 f = fract(g) - 0.5; float stone = boxShape(f, vec2(0.36)) - 0.08; color = mix(color * 0.66, mix(color, uTile * (0.82 + 0.3 * hash21(floor(g))), 0.6), fill(stone * 1.3)); color += vec3(0.22, 0.12, 0.02) * smoothstep(0.55, 1.0, noise2(p * 0.4));`,
+];
+
 export const floorFragment = `
 ${lightingChunk}
-uniform vec3 uBase; uniform vec3 uTile; uniform vec3 uAccent; uniform vec3 uEdge; uniform vec3 uSky; uniform vec3 uCloud; uniform vec3 uBlush; uniform vec2 uHalf; uniform int uMotif;
+uniform vec3 uBase; uniform vec3 uTile; uniform vec3 uAccent; uniform vec3 uEdge; uniform vec3 uSky; uniform vec3 uCloud; uniform vec3 uBlush; uniform vec2 uHalf; uniform int uMotif; uniform int uDungeon; uniform vec4 uPulse;
 uniform vec4 uRipple[${RIPPLE_COUNT}]; uniform vec3 uRippleCol[${RIPPLE_COUNT}];
 varying vec3 vWorld; varying float vDepth;
 ${helpers}
@@ -69,6 +85,7 @@ void main(){
   vec3 color = uBase; float mark = 0.0;
   if (edge < 0.0) {
 ${MOTIFS.map((code, i) => `    ${i ? 'else ' : ''}if (uMotif == ${i}) { ${code} }`).join('\n')}
+${LAYERS.map((code, i) => `    ${i ? 'else ' : ''}if (uDungeon == ${i}) { ${code} }`).join('\n')}
     color *= 0.9 + 0.1 * smoothstep(0.0, -2.0, edge);
     color = mix(color, uEdge, smoothstep(-0.2, -0.12, edge) * 0.85);
   } else {
@@ -86,7 +103,11 @@ ${MOTIFS.map((code, i) => `    ${i ? 'else ' : ''}if (uMotif == ${i}) { ${code} 
     color = mix(color, mix(uBlush, uCloud, smoothstep(0.1, lip, edge)), smoothstep(lip + 0.05, lip, edge));
     color = mix(color, ink, smoothstep(0.1, 0.05, abs(edge - lip)) * 0.8);
   }
-  color += (color * 0.5 + 0.1) * pointLights(vec3(vWorld.x, 0.4, vWorld.z));
+  vec3 lights = pointLights(vec3(vWorld.x, 0.4, vWorld.z));
+  color += (color * 0.5 + 0.1) * lights;
+  vec3 lit = color;
+  color = gloom(color, vWorld, lights);
+  if (uDungeon == 4 && edge < 0.0) color = max(color, lit * uPulse.y);
   for (int i = 0; i < ${RIPPLE_COUNT}; i++) {
     float age = uRipple[i].z; if (age <= 0.0) continue;
     float d = distance(p, uRipple[i].xy); float front = age * 13.0;

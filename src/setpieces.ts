@@ -201,14 +201,19 @@ export class SetPieces {
 
   constructor(private game: Game) {}
 
-  reset(boss: boolean) { this.timer = boss ? 9 : 5.5; }
+  private gap = 13;
+
+  reset(boss: boolean, dungeon: boolean) {
+    this.timer = dungeon ? 12 : boss ? 9 : 5.5;
+    this.gap = dungeon ? 22 : 13;
+  }
 
   update(dt: number) {
     const { game } = this;
     if ((this.timer -= dt) > 0 || !game.foes.some((foe) => foe.alive)) return;
     const pulse = game.audio.bar / 4;
     const beat = pulse < 0.42 ? pulse * 1.5 : pulse;
-    this.timer = 13 + rand(0, 3);
+    this.timer = this.gap + rand(0, 3);
     game.announce(eraOf(game.stageNumber).cue, true);
     (SOLO[game.stageNumber - 1] ?? maestro)(game, beat);
   }

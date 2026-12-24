@@ -133,12 +133,15 @@ export class Foe {
     this.phaseTime += step;
     if (this.alive) this.think(step);
     else if (this.phaseTime >= this.phaseSpan) this.gone = true;
-    const drag = Math.exp(-(this.phase === 'strike' && (this.attack === 'charge' || this.attack === 'lunge') ? 0.4 : this.alive ? 7 : 14) * dt);
+    const drag = Math.exp(-(this.phase === 'strike' && (this.attack === 'charge' || this.attack === 'lunge') ? 0.4 : this.alive ? (game.world.icy ? 1.5 : 7) : 14) * dt);
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     this.vx *= drag;
     this.vz *= drag;
-    if (game.world.confine(this, this.radius) && this.phase === 'strike' && this.attack === 'charge' && this.alive) {
+    const pushed = Math.hypot(this.vx, this.vz);
+    const walled = game.world.confine(this, this.radius);
+    if (walled && game.world.icy && this.alive && pushed > 6.4 && this.phase !== 'spawn') game.delve.slam(this, pushed);
+    if (walled && this.phase === 'strike' && this.attack === 'charge' && this.alive) {
       game.stage.shake(0.22);
       game.audio.boom(0.4);
       game.fx.shockwave(this.x, this.z, 2, this.spec.colors[1]);
@@ -232,8 +235,8 @@ export class Foe {
     } else if (distance < this.radius + 0.9) throttle = 0;
     const speed = this.spec.speed * this.game.rules.speed * (this.elite ? 1.12 : 1) * (this.enraged ? 1.2 : 1) * throttle;
     const pulse = id === 'hushling' || id === 'echo' ? 0.5 + Math.abs(Math.sin(this.clock * 7)) : 1;
-    this.vx = damp(this.vx, Math.cos(heading) * speed * pulse, 8, dt);
-    this.vz = damp(this.vz, Math.sin(heading) * speed * pulse, 8, dt);
+    this.vx = damp(this.vx, Math.cos(heading) * speed * pulse, this.game.world.icy ? 2.6 : 8, dt);
+    this.vz = damp(this.vz, Math.sin(heading) * speed * pulse, this.game.world.icy ? 2.6 : 8, dt);
   }
 
   private choose(distance: number, toward: number) {

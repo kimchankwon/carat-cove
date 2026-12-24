@@ -29,6 +29,9 @@ const checks = {
     await page.keyboard.up('KeyS');
     const after = await state(page, (g) => ({ x: g.player.x, z: g.player.z }));
     assert.ok(after.z - before.z > 1.5, `moved ${after.z - before.z}`);
+    await page.waitForTimeout(600);
+    const rest = await state(page, (g) => ({ z: g.player.z, speed: g.player.speed }));
+    assert.ok(rest.speed === 0 && rest.z - after.z < 0.6, `glided ${rest.z - after.z}`);
     await page.mouse.click(980, 560);
     await page.waitForTimeout(1500);
     assert.ok((await state(page, (g) => g.player.x)) > after.x + 1, 'click to walk');
@@ -161,6 +164,30 @@ const checks = {
     assert.equal(await state(page, (g) => g.village.save.player), next);
     return errors;
   },
+  async resuming() {
+    const { page, errors } = await open({ url });
+    await state(page, (g) => { g.save(); g.ui.open('journal'); g.village.clock.offset += 4 * 24 * 3600e3; g.saveIn = 0; });
+    await page.waitForTimeout(400);
+    assert.equal(await state(page, (g) => g.village.save.today.away), undefined, 'waits while a panel is open');
+    await state(page, (g) => { g.save(); g.ui.close(); });
+    await until(page, (g) => g.village.save.today.away === 4);
+    assert.equal(await state(page, (g) => g.village.missed()), false);
+    return errors;
+  },
+  async pacing() {
+    const { page, errors } = await open({ url });
+    const slowest = await page.evaluate(async () => {
+      const { game } = window.cove;
+      const { player } = game;
+      game.update = () => undefined;
+      const speeds = [];
+      game.walkTo(player.x + 7, player.z + 2, null);
+      for (let i = 0; i < 40; i++) { game.movePlayer(1 / 30, true); speeds.push(player.speed); }
+      return Math.min(...speeds.slice(10, 30));
+    });
+    assert.ok(slowest > 3.9, `slowest ${slowest}`);
+    return errors;
+  },
   async growing() {
     const { page, errors } = await open({ url });
     await state(page, (g) => { g.village.save.requestsDone = 4; });
@@ -173,11 +200,17 @@ const checks = {
     await page.evaluate(() => { const { game } = window.cove; for (let z = 30; z < 95; z++) for (let x = 14; x < 110; x++) if (!game.village.canPlace('island', 'stage', x, z, 0)) { void game.startConcert(game.village.put('island', 'stage', x, z, 0)); return; } });
     await answer(page, 'Start the show');
     await until(page, (g) => g.mode === 'concert');
+    const drawn = (g) => { const blocking = g.village.placed('island').filter((item) => g.inTheWay(item, window.staged)); return [blocking.length, blocking.filter((item) => g.outdoors.drawn.has(item)).length]; };
+    await state(page, (g) => { window.staged = { stage: g.show.stage, middle: g.show.middle }; });
     await page.waitForTimeout(2500);
+    const during = await state(page, drawn);
+    assert.ok(during[0] > 0, 'something tall stands before the stage');
+    assert.equal(during[1], 0, 'nothing tall hides the stage');
     await page.screenshot({ path: 'playtest-output/concert.png' });
     await state(page, (g) => { g.show.began -= 60; });
     await until(page, (g) => g.mode === 'play' && g.village.save.concerts === 1);
     await page.waitForSelector('#poster');
+    assert.ok((await state(page, drawn))[1] > 0, 'it all comes back');
     await page.waitForTimeout(800);
     await page.screenshot({ path: 'playtest-output/poster.png' });
     assert.equal(await state(page, (g) => g.village.count('trophy')), 1);

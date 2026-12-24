@@ -12,6 +12,7 @@
     "characters": "node tools/sync_characters.mjs",
     "playtest": "node tools/playtest.mjs",
     "speed": "node tools/speed.mjs",
+    "profile": "node tools/profile.mjs",
     "budget": "node tools/budget.mjs"
   },
   "dependencies": {

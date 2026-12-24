@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { Air, airFor } from './air.ts';
 import { Audio } from './audio.ts';
 import { byId, speech, type Miniteen } from './characters.ts';
-import { Clock, HOUR, isNight } from './clock.ts';
+import { Clock, isNight } from './clock.ts';
 import { Field, Prop, Thread, type Look } from './field.ts';
 import { Figure, drawPortrait, keepCalm, loadArt, type Act, type Pose } from './figures.ts';
 import { Input, STEPS, type Button } from './input.ts';
@@ -274,11 +274,18 @@ export class Game {
     return { model: picked ? 'tree' : shape.model, scale: wild ? 0.86 + ((placed.id * 37) % 30) / 100 : 1, color: placed.color ?? shape.color ?? 0xffffff };
   }
 
+  private inTheWay(item: Placed, show: { stage: Placed; middle: number } | null = this.show) {
+    if (!show || item === show.stage) return false;
+    const [w, d] = footprint(item.kind, item.turn);
+    const ahead = item.z + d - show.stage.z;
+    return ahead > 4 && ahead < 17 && Math.abs(item.x + w / 2 - show.middle) < 10 && geometryOf(shapeOf(item.kind).model).boundingBox!.max.y > 1.2;
+  }
+
   private redraw(place: string) {
-    const list = this.village.placed(place);
+    const list = this.village.placed(place).filter((item) => place !== 'island' || !this.inTheWay(item));
     if (place === 'island') this.outdoors.load(list);
     else if (place === this.place) this.inner.load(list);
-    this.lampCache = this.village.placed(this.place).filter((item) => shapeOf(item.kind).light).map((item) => {
+    this.lampCache = this.village.placed(this.place).filter((item) => !this.inTheWay(item)).filter((item) => shapeOf(item.kind).light).map((item) => {
       const [w, d] = footprint(item.kind, item.turn);
       const building = ['home', 'house', 'shop'].includes(item.kind);
       return { x: item.x + w / 2, y: 1.6, z: item.z + (building ? d + 0.6 : d / 2), reach: building ? 6 : 7.5, color: shapeOf(item.kind).light! };
@@ -289,7 +296,7 @@ export class Game {
       const [w, d] = footprint(item.kind, item.turn);
       return [{ x: item.x + w / 2 + top[0], y: top[1], z: item.z + d / 2 + top[2], kind: item.kind === 'fountain' ? 'spray' : 'smoke' }];
     }));
-    if (place === this.place) this.halos.load(this.dream ? [] : this.village.placed(place).filter((item) => shapeOf(item.kind).light).flatMap((item) => {
+    if (place === this.place) this.halos.load(this.dream ? [] : list.filter((item) => shapeOf(item.kind).light).flatMap((item) => {
       const [w, d] = footprint(item.kind, item.turn);
       const [cos, sin] = [[1, 0], [0, -1], [-1, 0], [0, 1]][item.turn % 4];
       const { model, light } = shapeOf(item.kind);
@@ -389,16 +396,17 @@ export class Game {
       if (this.mode === 'decorate') this.measureBar();
       if (this.mode !== 'title') this.checkProgress();
     }
+    if (this.mode === 'play' && this.place === 'island' && free && !this.actions.busy && !this.busy && !this.seek && village.missed()) {
+      village.catchUp();
+      village.news.slice(0, 3).forEach((news) => this.ui.toast(news));
+      this.neighbours.list.forEach((n) => n.halt());
+      this.redraw('island');
+    }
     this.saveIn -= dt;
     if (this.saveIn <= 0) {
       this.saveIn = 15;
-      const before = village.save.today.day;
-      if (village.clock.now() - village.save.lastSeen >= 3 * HOUR) {
-        village.catchUp();
-        village.news.slice(0, 3).forEach((news) => this.ui.toast(news));
-      }
       this.save();
-      if (village.startDay() || before !== village.save.today.day) this.neighbours.list.forEach((n) => n.halt());
+      if (!village.missed() && village.startDay()) this.neighbours.list.forEach((n) => n.halt());
       this.redraw('island');
     }
   }
@@ -529,7 +537,7 @@ export class Game {
     let { x, z } = input;
     if (!free || this.mode === 'concert' || this.mode === 'dream') x = z = 0;
     const steering = Math.hypot(x, z) > 0.1;
-    if (!free || this.seat) this.halt();
+    if (!free || this.seat || !['play', 'decorate'].includes(this.mode)) this.halt();
     if (this.seat && (steering || this.path.length)) this.stand();
     if (steering) {
       this.path = [];
@@ -538,17 +546,16 @@ export class Game {
     }
     let pace = input.run ? RUN : WALK;
     if (!steering && this.path.length && free) {
-      const next = this.path[0];
-      const away = Math.hypot(next.x - player.x, next.z - player.z);
-      if (away < Math.max(0.08, pace * dt * 1.2)) {
-        this.path.shift();
-        if (!this.path.length) {
-          const { then } = this;
-          this.then = null;
-          this.halt();
-          then?.();
-        }
+      const near = Math.max(0.08, pace * dt * 1.2);
+      while (this.path.length && Math.hypot(this.path[0].x - player.x, this.path[0].z - player.z) < near) this.path.shift();
+      if (!this.path.length) {
+        const { then } = this;
+        this.then = null;
+        this.halt();
+        then?.();
       } else {
+        const next = this.path[0];
+        const away = Math.hypot(next.x - player.x, next.z - player.z);
         x = (next.x - player.x) / away;
         z = (next.z - player.z) / away;
         if (this.path.length === 1) pace = Math.min(pace, 1.6 + away * 8);
@@ -1195,12 +1202,16 @@ export class Game {
     const [w] = footprint(stagePlace.kind, stagePlace.turn);
     const middle = stagePlace.x + w / 2;
     this.endSeek();
-    const crowd = new Crowd(middle, stagePlace.z + 5, (x, z) => !village.blocked('island', x, z));
-    this.outdoors.group.add(crowd.group);
     this.path = [];
     this.then = null;
     this.mode = 'concert';
+    const crowd = new Crowd(middle, stagePlace.z + 5, (x, z) => {
+      const there = village.itemAt('island', Math.floor(x), Math.floor(z));
+      return !village.blocked('island', x, z) || Boolean(there && this.inTheWay(there, { stage: stagePlace, middle }));
+    });
+    this.outdoors.group.add(crowd.group);
     this.show = { began: this.time, stage: stagePlace, middle, crowd, bowed: false, skipped: false };
+    this.redraw('island');
     document.getElementById('skip')!.hidden = false;
     this.stage.showing = true;
     this.neighbours.list.forEach((n) => { n.halt(); n.held = true; n.inside = false; n.figure?.show(true); });
@@ -1240,6 +1251,7 @@ export class Game {
     show!.crowd.dispose();
     const { middle, stage } = show!;
     this.show = null;
+    this.redraw('island');
     this.stage.showing = false;
     this.mode = 'play';
     document.getElementById('hud')!.hidden = false;

@@ -50,9 +50,10 @@ npm run dev
 | `npm run playtest` | A bot plays every feature against the dev server |
 | `npm run speed` | Times every frame with all 14 characters. 99% must finish within 8.33 ms. Run it before a release |
 | `npm run speed -- --headed=1` | Counts missed screen refreshes in a visible window |
+| `npm run profile` | Lists what each frame spends its time and memory on |
 | `npm run budget` | Checks draw calls, triangles and download size. Runs on every push |
 
-`playtest` and `speed` need Google Chrome and `npm run dev` running.
+`playtest`, `speed` and `profile` need Google Chrome and `npm run dev` running.
 
 ## Character art
 

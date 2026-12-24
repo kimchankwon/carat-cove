@@ -9,6 +9,7 @@ import { FIRST_STEPS, OPENS, STEP_REWARD, plansFor, type Deed, type Opening, typ
 import { BIRTHDAY, HEADLINES, LETTERS } from './tales.ts';
 import { NOTICED, NOTICES } from './voices.ts';
 
+const AWAY = 3 * HOUR;
 const LONG_AWAY = 54 * HOUR;
 
 export interface Placed {
@@ -631,7 +632,7 @@ export class Village {
     this.save.lastSeen = this.clock.now();
     this.gone = this.save.days ? gone : 0;
     this.news = [];
-    if (gone < 3 * HOUR) {
+    if (gone < AWAY) {
       this.startDay();
       return;
     }
@@ -872,8 +873,12 @@ export class Village {
     return this.save.residents.length >= 13;
   }
 
+  missed() {
+    return this.clock.now() - this.save.lastSeen >= AWAY;
+  }
+
   touch() {
-    this.save.lastSeen = this.clock.now();
+    if (!this.missed()) this.save.lastSeen = this.clock.now();
   }
 }
 

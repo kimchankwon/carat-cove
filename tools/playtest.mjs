@@ -264,8 +264,14 @@ const checks = {
     assert.equal(at[0], true, 'they noticed');
     await page.waitForSelector('#talk:not([hidden])');
     assert.equal(await page.evaluate(() => window.friend.x), at[1], 'they waited');
+    assert.ok(await page.evaluate(() => Math.abs(window.friend.x - window.cove.game.player.x) > 0.7), 'side by side');
     await answer(page, 'Bye');
     await until(page, () => !window.friend.called && !window.friend.held);
+    await state(page, (g) => { Object.assign(g.player, { x: window.friend.x + 7, z: window.friend.z }); });
+    await page.waitForTimeout(600);
+    assert.equal(await state(page, (g) => { const n = window.friend; n.halt(); const spot = g.stage.toScreen(n.x, 1.1, n.z, {}); g.tap(spot.x, spot.y); return n.called; }), true);
+    await state(page, (g) => g.express('rest'));
+    await until(page, () => !window.friend.called);
     return errors;
   },
   async touch() {

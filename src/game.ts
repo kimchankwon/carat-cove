@@ -283,7 +283,7 @@ export class Game {
       stage.follow(PLAZA.x + Math.sin(drift) * 13, PLAZA.z + 5 + Math.cos(drift * 0.8) * 8, dt, false);
     } else {
       this.movePlayer(dt, free);
-      if (this.called && !this.then) this.call(null);
+      if (this.called && (!this.then || !this.path.length)) this.call(null);
       const inside = this.place !== 'island';
       if (this.show) stage.follow(this.show.middle, this.show.stage.z + 4.6, dt, false);
       else stage.follow(inside ? 6 : player.x, (inside ? clamp(player.z, 3.4, 4.6) : player.z) + (this.mode === 'decorate' ? stage.depth * this.barShare / 2 : 0), dt, this.mode === 'decorate');
@@ -1445,7 +1445,7 @@ export class Game {
       this.stage.toScreen(n.x, 1.1, n.z, at);
       if (Math.hypot(at.x - clientX, (at.y - clientY) * 0.8) > window.innerHeight * 0.055) continue;
       const greet = () => { if (!n.inside && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 4.5) void this.talkTo(n.character.id, n); };
-      this.walkTo(n.x, n.z + 1, greet);
+      this.walkTo(n.x + (this.player.x < n.x ? -1.5 : 1.5), n.z + 0.2, greet);
       if (this.then === greet) this.call(n);
       return;
     }

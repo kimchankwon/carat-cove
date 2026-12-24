@@ -1,4 +1,4 @@
-import { GhostTrail, PlushFigure, turnAmount, type PlushArt } from './plush';
+import { GhostTrail, PlushFigure, type PlushArt } from './plush';
 import type { Hero, Stats } from './data';
 import { Shape } from './fx';
 import type { Game } from './game';
@@ -374,9 +374,8 @@ export class Player {
     else figure.setPose('idle');
     const dashStretch = this.dashing > 0 ? 0.2 : 0;
     figure.root.position.set(this.x + Math.cos(this.aim) * swing * 0.28, this.y + hop + cheerHop, this.z + Math.sin(this.aim) * swing * 0.28);
-    figure.roll((this.vz * dt) / 1.24, (-this.vx * dt) / 1.24);
     const spinTurn = this.spin > 0 ? this.stepTimer * 26 : 0;
-    figure.root.rotation.set(-0.5 + clamp(this.vz * 0.02, -0.2, 0.2), spinTurn || (Math.sin(this.aim) * -0.05 + this.side * 0.3) * turnAmount, this.lean - (this.dashing > 0 ? Math.cos(this.dashAngle) * 0.42 : 0) - swing * this.side * 0.16);
+    figure.root.rotation.set(-0.5 + clamp(this.vz * 0.02, -0.2, 0.2), spinTurn || 0, this.lean - (this.dashing > 0 ? Math.cos(this.dashAngle) * 0.42 : 0) - swing * this.side * 0.16);
     figure.root.scale.set(size * this.side * (1 - this.stretch * 0.6 + dashStretch * 0.6), size * (1 + this.stretch - dashStretch * 0.6), size);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 6);
     const blink = this.invulnerable > 0.1 && this.alive && this.hurtFlash <= 0 && this.airborne <= 0 ? (Math.sin(this.stepTimer * 46) > 0.2 ? 0.45 : 0) : 0;

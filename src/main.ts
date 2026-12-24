@@ -33,7 +33,6 @@ const game = new Game(stage, audio, input, save, {
   bossIntro: (id) => ui.bossIntro(id),
   ultimate: (g) => ui.ultimate(g),
   caption: (text, big) => ui.caption(text, big),
-  tape: (song) => ui.tape(song),
 });
 applySettings(save, audio, stage);
 if (coarse) game.fx.density = 0.6;
@@ -138,7 +137,7 @@ function frame(now: number) {
   if (!game.paused) shared.uTime.value += step;
   if (game.phase === 'title') animateLineup(step, shared.uTime.value);
   game.update(step);
-  ui.update(game);
+  ui.update(game, dt);
   stage.updateCamera(step, shared.uTime.value);
   if (!game.paused) game.fx.flush();
   stage.render();

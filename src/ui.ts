@@ -35,6 +35,8 @@ const RARITY = ['Common', 'Rare', 'Star'];
 
 export class Ui {
   private root = document.getElementById('ui')!;
+  private card: HTMLElement | null = null;
+  private cardShown = 0;
   private curtainNode = document.getElementById('curtain')!;
   private touch = document.getElementById('touch')!;
   private hud: HTMLElement | null = null;
@@ -49,7 +51,6 @@ export class Ui {
   onQuit: () => void = () => undefined;
   onRetry: () => void = () => undefined;
   selected = 0;
-  private stageNumber = 1;
   screen: 'title' | 'select' | 'run' = 'title';
 
   constructor(private save: Save, private audio: Audio, private stage: Stage) {
@@ -216,8 +217,9 @@ export class Ui {
     apply();
   }
 
-  update(game: Game) {
+  update(game: Game, dt: number) {
     if (!this.hud || !game.player) return;
+    this.tickCard(game, dt);
     const { player } = game;
     const { refs } = this;
     const hp = Math.ceil(player.hp);
@@ -271,39 +273,45 @@ export class Ui {
     node.addEventListener('animationend', () => node.remove());
   }
 
-  tape(song: string) {
-    if (!this.hud) return;
-    this.hud.querySelector('.tape')?.remove();
-    const node = this.make(`<div class="tape"><b>Side B</b>${song}</div>`, this.hud);
-    node.addEventListener('animationend', () => node.remove());
-  }
-
   caption(text: string, big: boolean) {
     if (!this.hud) return;
     const kind = big ? 'song' : 'aside';
     this.hud.querySelectorAll(`.caption.${kind}`).forEach((node) => node.remove());
     const node = this.make(`<div class="caption ${kind}"><span>${text}</span></div>`, this.hud);
-    if (big) node.append(this.make(`<small>${eraOf(this.stageNumber).cue}</small>`, node));
-    else node.style.setProperty('--tilt', `${(Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 3)}deg`);
+    if (!big) node.style.setProperty('--tilt', `${(Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 3)}deg`);
     this.audio.pop();
     node.addEventListener('animationend', (event) => { if (event.target === node) node.remove(); });
   }
 
-  private episode(album: string, song: string, stage: number, line: string, long: boolean) {
-    this.hud?.querySelector('.episode')?.remove();
+  private episode(album: string, stage: number, line: string) {
+    this.hud?.querySelectorAll('.episode, .hint').forEach((node) => node.remove());
     if (!this.hud) return;
     const boss = BOSS_STAGES[stage] ? ' finale' : '';
-    const node = this.make(`<div class="episode${long ? ' long' : ''}${boss}"><i class="reel"></i><div class="label"><b>EP.${String(stage).padStart(2, '0')}</b><h2>${song}</h2><span>${album}</span></div><i class="reel"></i><p>${line}</p></div>`, this.hud);
-    node.addEventListener('animationend', (event) => { if (event.target === node) node.remove(); });
+    this.card = this.make(`<div class="episode${boss}"><i class="reel"></i><div class="label"><b>EP.${String(stage).padStart(2, '0')}</b><h2>${album}</h2></div><i class="reel"></i><p>${line}</p></div>`, this.hud);
+    this.cardShown = 0;
+  }
+
+  private tickCard(game: Game, dt: number) {
+    if (!this.card || !this.curtainNode.classList.contains('open')) return;
+    this.cardShown += dt;
+    const { input } = game;
+    const acting = Math.hypot(input.moveX, input.moveZ) > 0.2 || Object.values(input.held).some(Boolean);
+    if (this.cardShown < (acting ? 0.45 : 1.7)) return;
+    const { card } = this;
+    this.card = null;
+    card.classList.add('gone');
+    window.setTimeout(() => card.remove(), 200);
   }
 
   stageStart(game: Game) {
     this.hud?.querySelectorAll('.route i').forEach((node, i) => { node.classList.toggle('done', i + 1 < game.stageNumber); node.classList.toggle('here', i + 1 === game.stageNumber); });
-    const { album, song, line } = eraOf(game.stageNumber);
+    const { album, line } = eraOf(game.stageNumber);
     const { stageNumber } = game;
-    this.stageNumber = stageNumber;
+    this.episode(album, stageNumber, game.reward === 'shop' ? 'Take a breath' : line);
     const teach = stageNumber === 1 ? (game.input.device === 'touch' ? 'Left thumb moves. Hold the big button to attack.' : 'WASD to move, hold click to attack, Space to dash, E and R for skills') : stageNumber === 2 ? 'Stand by the light stick to switch it on. You hit harder inside its ring.' : '';
-    this.episode(album, song, stageNumber, teach || (game.reward === 'shop' ? 'Take a breath' : line), !!teach);
+    if (!teach || !this.hud) return;
+    const hint = this.make(`<div class="hint">${teach}</div>`, this.hud);
+    hint.addEventListener('animationend', () => hint.remove());
   }
 
   bossIntro(id: MonsterId) { this.shout('', copy.monsters[id].title); }

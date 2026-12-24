@@ -209,7 +209,7 @@ export class SetPieces {
     const pulse = game.audio.bar / 4;
     const beat = pulse < 0.42 ? pulse * 1.5 : pulse;
     this.timer = 13 + rand(0, 3);
-    game.announce(eraOf(game.stageNumber).song, true);
+    game.announce(eraOf(game.stageNumber).cue, true);
     (SOLO[game.stageNumber - 1] ?? maestro)(game, beat);
   }
 }

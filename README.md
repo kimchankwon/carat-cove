@@ -44,7 +44,7 @@ Vite, TypeScript and three.js. There is no game engine.
 - `src/kits.ts` has the 14 skills and 14 ultimates
 - `src/audio.ts` synthesises every sound and the music in the browser
 - `src/eras.ts`, `src/floors.ts`, `src/props.ts` and `src/setpieces.ts` hold the look and song event of each stage
-- `src/songs.ts` has two original tracks per stage: side A follows the tempo, key and style of the album's title track, side B does the same for a B-side, and the tape flips partway through the fight
+- `src/songs.ts` has two original chiptune tracks per stage: side A follows the tempo, key and style of the album's title track, side B does the same for a B-side, and the tape flips partway through the fight
 - `art/vector` holds the character drawings, and `npm run sprites` renders them for the game
 
 The frame rate follows the display, so 120 Hz screens run at 120 fps when the device can keep up. Quality drops by itself on slower devices, and can be fixed in Settings.

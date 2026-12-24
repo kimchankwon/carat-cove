@@ -51,7 +51,6 @@ export interface Hooks {
   bossIntro(id: MonsterId): void;
   ultimate(game: Game): void;
   caption(text: string, big: boolean): void;
-  tape(song: string): void;
 }
 
 export class Game {
@@ -325,8 +324,7 @@ export class Game {
   }
 
   flipTape() {
-    const name = this.audio.flip();
-    if (name) this.hooks.tape(name);
+    this.audio.flip();
   }
 
   private nextWave() {

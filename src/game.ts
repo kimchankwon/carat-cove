@@ -19,7 +19,8 @@ import type { Deed } from './plans.ts';
 import { BumpBooth, CABINETS, TossBooth, type Booth, type CabinetName } from './booths.ts';
 import { Companions } from './companions.ts';
 import { HushfallScreen, hushfallPay } from './hushfall.ts';
-import { BREEDS, breedOf, outlook, tidyName, type Pet } from './pets.ts';
+import { outlook } from './petpanels.ts';
+import { BREEDS, breedOf, tidyName, type Pet } from './pets.ts';
 import { SHOP_PETS } from './rooms.ts';
 import { LEVELS, type Level } from './toss.ts';
 import { DREAM_LENGTH, DREAM_SPOT, Dream, skyOf } from './dreams.ts';
@@ -1532,14 +1533,17 @@ export class Game {
   private minding() {
     const { village, ui } = this;
     if (!village.save.pets.length) return;
-    const before = village.save.pets.map(outlook);
+    const shown = ui.panel === 'pets' ? village.save.pets.filter((pet) => pet.id === ui.pets.pet) : village.save.pets;
+    const before = shown.map(outlook);
+    const slept = shown.map((pet) => pet.asleep);
     village.tendPets();
     if (!ui.panel) return;
     ui.refreshNeeds();
-    this.woken ||= village.save.pets.some((pet, i) => outlook(pet) !== before[i]);
+    if (shown.some((pet, i) => pet.asleep !== slept[i])) ui.pets.words = '';
+    this.woken ||= shown.some((pet, i) => outlook(pet) !== before[i]);
     if (!this.woken || ui.naming) return;
     this.woken = false;
-    if (['pets', 'cabinet', 'result', 'petshop'].includes(ui.panel)) { ui.pets.words = ''; ui.draw(); }
+    if (['pets', 'cabinet', 'result', 'petshop'].includes(ui.panel)) ui.draw();
   }
 
   private careFor(pet: Pet | null) {
@@ -1664,7 +1668,7 @@ export class Game {
     const { cast, visitors } = cabinet === 'bump' ? this.bumpers : { cast: [], visitors: [] };
     ui.close();
     const slow = window.setTimeout(() => ui.toast('Getting ready...'), 600);
-    const pictures = Promise.all([petArt(pet.breed), ...cast.map((id) => loadArt(id)), ...visitors.map((id) => petArt(id))]);
+    const pictures = Promise.all([petArt(pet.breed), ...cast.map((id) => loadArt(id)), ...visitors.map((id) => petArt(id))]).catch(() => null);
     const loaded = await Promise.race([pictures, new Promise<null>((resolve) => { window.setTimeout(() => resolve(null), READY_WITHIN); })]);
     window.clearTimeout(slow);
     const rules = CABINETS[cabinet].rules[level];
@@ -2354,7 +2358,8 @@ export class Game {
       const [left, top] = [at.x, at.y];
       this.stage.toScreen(one.x + w, 0, front, at);
       if (clientX < left || clientX > at.x || clientY < top || clientY > at.y) continue;
-      this.walkTo(one.x + w / 2, front + 0.5, () => { this.player.dx = 0; this.player.dz = -1; this.findTarget()?.run(); });
+      const behind = front >= village.size(place)[1];
+      this.walkTo(one.x + w / 2, behind ? one.z - 0.5 : front + 0.5, () => { this.player.dx = 0; this.player.dz = behind ? 1 : -1; this.findTarget()?.run(); });
       return;
     }
     const item = village.itemAt(place, Math.floor(ground.x), Math.floor(ground.z), true);

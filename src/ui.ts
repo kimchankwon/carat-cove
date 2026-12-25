@@ -272,7 +272,7 @@ export class Ui {
   renamed({ id, name }: Pet) {
     by('panel').querySelectorAll(`[data-pet-name="${id}"]`).forEach((element) => { element.textContent = name; });
     const input = by('panel').querySelector<HTMLInputElement>('[data-set=petname]');
-    if (input) input.value = name;
+    if (input) { input.value = name; input.blur(); }
   }
 
   get naming() {

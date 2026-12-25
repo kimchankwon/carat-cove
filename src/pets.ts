@@ -120,7 +120,6 @@ export function cuddle(pet: Pet, now: number) {
   return rested;
 }
 
-export const outlook = (pet: Pet) => [moodOf(pet), pet.asleep, ...NEEDS.map((need) => pet[need] >= 99), Math.floor(pet.energy / 5)].join();
 export const canPlay = (pet: Pet, cost: number) => !pet.asleep && pet.energy >= cost + FLOOR;
 
 export function played(pet: Pet, cost: number, joy: number) {

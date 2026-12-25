@@ -145,9 +145,9 @@ export class Foe {
     const step = dt * pace * (this.alive ? game.delve.pace : 1);
     this.clock += step;
     this.phaseTime += step;
-    if (this.alive && !held) this.think(step);
+    if (!this.alive) this.gone = this.phaseTime >= this.phaseSpan;
+    else if (!held) this.think(step);
     if (this.warning && this.alive && this.phase === 'windup') this.game.fx.pace(this.warning, this.phaseTime);
-    else if (this.phaseTime >= this.phaseSpan) this.gone = true;
     const drag = Math.exp(-(this.phase === 'strike' && !held && (this.attack === 'charge' || this.attack === 'lunge') ? 0.4 : this.alive ? (game.world.icy ? 1.5 : 7) : 14) * dt);
     this.x += this.vx * dt;
     this.z += this.vz * dt;

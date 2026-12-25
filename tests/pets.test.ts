@@ -178,6 +178,17 @@ test('trees and flowers the player arranged stay where they are', () => {
   for (const kind of Object.keys(PUBLIC)) assert.equal(village.placed('island').filter((item) => item.kind === kind).length, 1);
 });
 
+test('earnings over the daily limit load as a used up limit', () => {
+  const save = JSON.parse(JSON.stringify(fresh().save)) as Save;
+  save.today.earned = { cabinets: TILL.cabinets + 60, hushfall: 20 };
+  const village = new Village(readSave(JSON.stringify(save)), new Clock());
+  const { gems } = village.save;
+  assert.equal(village.left('cabinets'), 0);
+  assert.equal(village.earn('cabinets', 40), 0);
+  assert.equal(village.left('hushfall'), TILL.hushfall - 20);
+  assert.equal(village.save.gems, gems);
+});
+
 test('a crowded island waits for room instead of removing anything', () => {
   const text = old((save) => {
     save.places.island = save.places.island.filter((item) => ['house', 'shop', 'home', 'bridge'].includes(item.kind));

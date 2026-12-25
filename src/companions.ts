@@ -188,7 +188,7 @@ export class Companions {
       return;
     }
     if (buddy.path.length) {
-      if (buddy.path.some(({ x, z }) => village.blocked(this.place, x, z))) buddy.path = [];
+      if (buddy.path.some(({ x, z }) => village.blocked(this.place, x, z))) { buddy.path = []; buddy.play = null; }
       else { this.step(buddy, buddy.path, 1.5, dt); return; }
     }
     if (buddy.play) { this.perform(buddy, buddy.play, 2.6); buddy.play = null; }
@@ -196,7 +196,7 @@ export class Companions {
     if (buddy.wait < 0 && !buddy.act) {
       buddy.wait = 3 + Math.random() * 6;
       const toy = Math.random() < 0.5 ? this.toy(village) : null;
-      if (toy) { go(toy.x, toy.z); buddy.play = toy.act; }
+      if (toy) { go(toy.x, toy.z); buddy.play = buddy.path.length || Math.hypot(toy.x - buddy.x, toy.z - buddy.z) < 0.6 ? toy.act : null; }
       else if (Math.random() < 0.6) { const goal = this.open(village); go(goal.x, goal.z); }
       else { buddy.wait = 0; this.idle(buddy, dt, player); return; }
     }

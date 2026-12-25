@@ -87,7 +87,7 @@ export function readSave(text: string): Save {
       ...(Array.isArray(today.dreamt) ? { dreamt: texts(today.dreamt).filter(somebody) } : {}),
       ...(Array.isArray(today.gamed) ? { gamed: texts(today.gamed).filter(somebody) } : {}),
       ...(isNumber(today.wishes) ? { wishes: today.wishes } : {}),
-      ...(isRecord(today.earned) ? { earned: only<number>(today.earned, (till, value) => Object.hasOwn(TILL, till) && isNumber(value) && value >= 0 && value <= TILL[till as Till]) } : {}),
+      ...(isRecord(today.earned) ? { earned: Object.fromEntries(Object.entries(only<number>(today.earned, (till, value) => Object.hasOwn(TILL, till) && isNumber(value) && value >= 0)).map(([till, value]) => [till, Math.min(value, TILL[till as Till])])) } : {}),
       ...(isNumber(today.won) ? { won: Math.min(3, amount(today.won)) } : {}),
     },
     days: Math.floor(amount(raw.days, Math.max(1, residents.length - 2))),

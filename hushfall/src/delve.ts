@@ -514,10 +514,10 @@ export class Delve {
     if (!live) return;
     const { x, z } = live;
     const delay = Math.max(0.9, beat * 2) * game.rules.windup;
-    const warning = game.fx.warnCircle(x, z, 4, delay);
+    let warning: ReturnType<typeof game.fx.warnCircle> | null = game.fx.warnCircle(x, z, 4, delay);
     const answered = () => live.rest > 0;
     game.audio.warn();
-    game.process(delay, (t) => { if (answered()) { game.fx.cancel(warning); return; } live.punch = Math.max(live.punch, t * 0.4 * Math.abs(Math.sin(t * 20))); });
+    game.process(delay, (t) => { if (answered()) { game.fx.cancel(warning); warning = null; return; } live.punch = Math.max(live.punch, t * 0.4 * Math.abs(Math.sin(t * 20))); });
     game.after(delay, () => {
       if (this.id !== 'bunker' || game.phase !== 'fight' || answered()) return;
       live.punch = 1;

@@ -742,6 +742,15 @@ const checks = {
     assert.equal(await frame.evaluate(() => window.hushfall.game.save.hero), 'kimja');
     await frame.evaluate(() => void window.hushfall.begin(4));
     await frame.waitForFunction(() => window.hushfall.game.phase === 'fight', null, { timeout: 40000 });
+    const met = await frame.evaluate(async () => {
+      const { game } = window.hushfall;
+      const seen = new Set();
+      const until = performance.now() + 6000;
+      while (performance.now() < until) { game.player.hp = game.player.maxHp; game.foes.forEach((foe) => seen.add(foe)); await new Promise((done) => setTimeout(done, 50)); }
+      return { seen: seen.size, lost: [...seen].filter((foe) => foe.alive && !game.foes.includes(foe)).length };
+    });
+    assert.ok(met.seen > 0, 'monsters arrive');
+    assert.equal(met.lost, 0, 'living monsters stay until they are beaten');
     for (let i = 0; i < 200; i++) {
       const phase = await frame.evaluate(() => { const { game } = window.hushfall; game.player.hp = game.player.maxHp; for (const foe of game.foes) if (foe.alive) game.damageFoe(foe, 99999, {}); return game.phase; });
       if (phase === 'choice') await frame.click('.card').catch(() => {});
@@ -771,6 +780,13 @@ const checks = {
   },
   async petdetails() {
     const { page, errors } = await open({ url });
+    await state(page, (g) => void g.enterRoom('arcade'));
+    await until(page, (g) => g.place === 'arcade' && !g.busy);
+    const prizes = await state(page, (g) => { const at = { x: 0, y: 0 }; const { x, z } = g.middle(g.village.placed('arcade').find((item) => item.kind === 'prizecounter')); g.stage.toScreen(x, 0.6, z, at); return at; });
+    await page.mouse.click(prizes.x, prizes.y);
+    await until(page, (g) => g.ui.panel === 'scores');
+    await state(page, (g) => { g.closePanel(); void g.leaveRoom(); });
+    await until(page, (g) => g.place === 'island' && !g.busy);
     await adopted(page, 'mimitchi');
     await page.keyboard.press('KeyI');
     await page.waitForSelector('#panel [data-act=tab]');

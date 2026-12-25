@@ -79,6 +79,9 @@ export function petCare(village: Village, view: PetView, kit: Kit): Panel {
   };
 }
 
+const COSTS = Object.values(CABINETS).flatMap(({ rules }) => LEVELS.map((level) => rules[level].cost));
+export const outlook = (pet: Pet) => [moodOf(pet), pet.asleep, ...NEEDS.map((need) => pet[need] >= 99), ...COSTS.map((cost) => canPlay(pet, cost))].join();
+
 export function whyNot(pet: Pet, cost: number) {
   if (pet.asleep) return 'Asleep';
   return canPlay(pet, cost) ? '' : 'Too tired';

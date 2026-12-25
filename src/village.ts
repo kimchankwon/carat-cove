@@ -96,7 +96,8 @@ export const SQUABBLES = ['who ate the last tangerine', 'whose turn it is to wat
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const FIRST_ID = 100000;
-const isWild = (item: Placed) => item.kind === 'weed' || (item.id < FIRST_ID && (WILD_KINDS.includes(item.kind) || isLoose(item)));
+const SCATTERED = ['weed', 'spark', 'mushroom'];
+const isWild = (item: Placed) => SCATTERED.includes(item.kind) || (item.id < FIRST_ID && (WILD_KINDS.includes(item.kind) || isLoose(item)));
 const isLoose = ({ kind }: Placed) => kind === 'weed' || ['forage', 'flower'].includes(ITEMS[kind]?.kind);
 export const footprint = (kind: string, turn: number): [number, number] => {
   const [w, d] = shapeOf(kind).size;

@@ -15,7 +15,11 @@ export class HushfallScreen {
     (window as Window & { hushfallCabinet?: Cabinet }).hushfallCabinet = cabinet;
     this.cover.id = 'hushfall';
     this.cover.innerHTML = '<p role="status">Starting Hushfall...</p><button class="go quiet">Back to the arcade</button>';
-    this.cover.querySelector('button')!.addEventListener('click', () => cabinet.leave());
+    const back = this.cover.querySelector('button')!;
+    let pressedHere = false;
+    back.addEventListener('keydown', (event) => { if (event.repeat) event.preventDefault(); else pressedHere = true; });
+    back.addEventListener('keyup', (event) => { if (!pressedHere) event.preventDefault(); });
+    back.addEventListener('click', () => cabinet.leave());
     this.frame.title = 'MINITEEN in Carat Land: Hushfall';
     this.frame.allow = 'autoplay; gamepad; fullscreen';
     this.frame.src = 'hushfall/index.html';
@@ -23,7 +27,7 @@ export class HushfallScreen {
     this.covered = [...document.body.children].filter((element) => !element.hasAttribute('inert'));
     this.covered.forEach((element) => element.setAttribute('inert', ''));
     document.body.append(this.cover);
-    this.cover.querySelector('button')!.focus({ preventScroll: true });
+    back.focus({ preventScroll: true });
     const began = performance.now();
     this.watch = window.setInterval(() => {
       if (navigator.getGamepads?.().some((pad) => pad?.buttons[1]?.pressed)) { cabinet.leave(); return; }

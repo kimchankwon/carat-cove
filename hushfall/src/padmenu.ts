@@ -45,7 +45,9 @@ export class PadMenu {
   }
 
   private press(menu: HTMLElement) {
-    const target = this.focused(menu) ?? this.first(menu);
+    const focused = this.focused(menu);
+    const target = focused ?? this.first(menu);
+    if (!focused && target?.matches('.card')) { target.focus(); return; }
     if (target instanceof HTMLSelectElement) this.cycle(target, 1);
     else target?.click();
   }

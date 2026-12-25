@@ -128,7 +128,7 @@ function animateLineup(dt: number, time: number) {
   game.world.update(dt, time);
 }
 
-const padMenu = new PadMenu(() => ui.menu, () => audio.unlock());
+const padMenu = new PadMenu(() => ui.menu, () => audio.unlock(), () => input.release());
 let running = 0;
 let previous = performance.now();
 const frames: number[] = [];

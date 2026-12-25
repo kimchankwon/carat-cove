@@ -1626,6 +1626,7 @@ export class Game {
     const pet = this.village.pet(this.ui.pets.pet);
     if (!pet) return;
     pet.name = tidyName(name, breedOf.get(pet.breed)!.name);
+    this.ui.pets.words = '';
     this.ui.renamed(pet);
     this.save();
   }

@@ -14,7 +14,7 @@ import type { Weather } from './clock.ts';
 import { DREAMS } from './tales.ts';
 import type { Board } from './booths.ts';
 import type { Pet } from './pets.ts';
-import { cabinetPanel, petCare, petShop, refreshNeeds, resultPanel, scoresPanel, type Kit, type PetView } from './petpanels.ts';
+import { cabinetPanel, feeling, petCare, petShop, refreshNeeds, resultPanel, scoresPanel, type Kit, type PetView } from './petpanels.ts';
 
 export const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
@@ -269,7 +269,10 @@ export class Ui {
     if (this.panel) refreshNeeds(by('panel'), this.hooks.village());
   }
 
-  renamed({ id, name }: Pet) {
+  renamed(pet: Pet) {
+    const { id, name } = pet;
+    const mood = by('panel').querySelector('.feeling');
+    if (mood) mood.textContent = feeling(pet);
     by('panel').querySelectorAll(`[data-pet-name="${id}"]`).forEach((element) => { element.textContent = name; });
     const input = by('panel').querySelector<HTMLInputElement>('[data-set=petname]');
     if (input) { input.value = name; input.blur(); }

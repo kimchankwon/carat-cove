@@ -6,13 +6,16 @@ import { MINITEEN } from '../src/characters.ts';
 import { BUILDINGS, ITEMS, PUBLIC, shapeOf } from '../src/items.ts';
 import { readSave } from '../src/keep.ts';
 import { BREEDS, CHECK_UP, FLOOR, NEEDS, canPlay, cuddle, feed, mealOf, moodOf, newPet, settle, tidyName } from '../src/pets.ts';
+import { layIsland } from '../src/island.ts';
 import { PUBLIC_ROOMS } from '../src/rooms.ts';
 import { TILL, Village, doorOf, footprint, type Save } from '../src/village.ts';
 
 const fresh = (player = 'tamtam') => Village.create(player, new Clock());
 const old = (change: (save: Save) => void = () => undefined) => {
   const save = JSON.parse(JSON.stringify(fresh().save)) as Save;
-  save.places.island = save.places.island.filter((item) => !Object.hasOwn(PUBLIC, item.kind));
+  const { placed, paths } = layIsland(save.residents, {}, false);
+  save.places.island = placed;
+  save.paths = paths;
   for (const key of ['pets', 'out', 'best'] as const) delete (save as Partial<Save>)[key];
   change(save);
   return JSON.stringify(save);
@@ -165,16 +168,23 @@ test('an old island gets both buildings and keeps everything the player put down
   assert.equal(again.news.some((line) => line.includes('opened')), false);
 });
 
-test('trees and flowers the player arranged stay where they are', () => {
+for (const [how, moves] of [['moved', true], ['placed', false]] as const) test(`plants the player ${how} stay where they are`, () => {
   const [sx, sz] = PUBLIC.petshop.spot;
+  const arranged: number[] = [];
   const text = old((save) => {
-    for (let z = sz - 4; z < sz + 8; z += 2) for (let x = sx - 4; x < sx + 10; x += 2) save.places.island.push({ id: save.nextId++, kind: (x + z) % 4 ? 'tulip' : 'tree', x, z, turn: 0 });
+    const wild = save.places.island.filter((item) => ['tree', 'pine'].includes(item.kind));
+    for (let z = sz - 4; z < sz + 8; z += 2) for (let x = sx - 4; x < sx + 10; x += 2) {
+      if (moves) Object.assign(wild[arranged.length], { x, z });
+      else save.places.island.push({ id: save.nextId++, kind: 'tulip', x, z, turn: 0 });
+      arranged.push(moves ? wild[arranged.length].id : save.nextId - 1);
+    }
   });
   const save = readSave(text);
-  const arranged = save.places.island.filter((item) => item.id >= 100000 && ['tulip', 'tree'].includes(item.kind)).map((item) => item.id);
+  const before = new Map(save.places.island.map((item) => [item.id, `${item.kind} ${item.x} ${item.z}`]));
   const village = new Village(save, new Clock());
-  const left = new Set(village.placed('island').map((item) => item.id));
-  assert.ok(arranged.length > 20 && arranged.every((id) => left.has(id)));
+  const after = new Map(village.placed('island').map((item) => [item.id, `${item.kind} ${item.x} ${item.z}`]));
+  assert.ok(arranged.length > 20);
+  arranged.forEach((id) => assert.equal(after.get(id), before.get(id)));
   for (const kind of Object.keys(PUBLIC)) assert.equal(village.placed('island').filter((item) => item.kind === kind).length, 1);
 });
 

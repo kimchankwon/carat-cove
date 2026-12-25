@@ -10,7 +10,7 @@ export class PadMenu {
   private way = '';
   private repeatAt = 0;
 
-  constructor(private open: () => HTMLElement | null, private onAny: () => void) {}
+  constructor(private open: () => HTMLElement | null, private onAny: () => void, private onChoose: () => void) {}
 
   update(now: number) {
     const pad = navigator.getGamepads?.().find((one) => one?.connected);
@@ -49,7 +49,11 @@ export class PadMenu {
     const target = focused ?? this.first(menu);
     if (!focused && target?.matches('.card')) { target.focus(); return; }
     if (target instanceof HTMLSelectElement) this.cycle(target, 1);
-    else target?.click();
+    else if (target) {
+      target.click();
+      if (target.isConnected) target.focus();
+      this.onChoose();
+    }
   }
 
   private cycle(list: HTMLSelectElement, step: number) {

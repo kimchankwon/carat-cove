@@ -59,7 +59,7 @@ export interface Layout {
 
 export const FIRST_HOMES: [number, number][] = [[33, 62], [68, 36], [55, 74], [74, 68]];
 
-export function layIsland(residents: string[], colors: Record<string, number>): Layout {
+export function layIsland(residents: string[], colors: Record<string, number>, withHalls = true): Layout {
   const random = seeded(17);
   const placed: Placed[] = [];
   const paths: Record<string, number> = {};
@@ -90,15 +90,17 @@ export function layIsland(residents: string[], colors: Record<string, number>): 
   BRIDGES.forEach((bridge) => put('bridge', bridge.x, bridge.z, {}, [9, 3], 1));
   put('house', 43, 44, { color: 0xf7a8b4 }, [6, 4], 2);
   put('shop', 58, 42, { color: 0x92a8d1 }, [7, 4], 2);
-  for (const [kind, { spot, color }] of Object.entries(PUBLIC)) put(kind, ...spot, { color }, shapeOf(kind).size, 2);
+  if (withHalls) for (const [kind, { spot, color }] of Object.entries(PUBLIC)) put(kind, ...spot, { color }, shapeOf(kind).size, 2);
   residents.forEach((owner, i) => put('home', ...FIRST_HOMES[i], { owner, color: colors[owner] }, [5, 4], 2));
 
   const { x: px, z: pz } = PLAZA;
   trail([[46, 48], [48, 55], [px, pz]]);
   trail([[61, 46], [px, pz]]);
   residents.forEach((_, i) => trail([[FIRST_HOMES[i][0] + 2, FIRST_HOMES[i][1] + 4], [px, pz]]));
-  trail([[41, 58], [48, 59], [px, pz]]);
-  trail([[79, 61], [72, 61], [px, pz]]);
+  if (withHalls) {
+    trail([[41, 58], [48, 59], [px, pz]]);
+    trail([[79, 61], [72, 61], [px, pz]]);
+  }
   trail([[px, pz], [82, 45]]);
   trail([[92, 45], [112, 48], [116, 66]]);
   trail([[px, pz], [84, 78], [100, 81]]);

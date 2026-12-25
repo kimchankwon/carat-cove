@@ -97,7 +97,13 @@ export const SQUABBLES = ['who ate the last tangerine', 'whose turn it is to wat
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const FIRST_ID = 100000;
 const SCATTERED = ['weed', 'spark', 'mushroom'];
-const isWild = (item: Placed) => SCATTERED.includes(item.kind) || (item.id < FIRST_ID && (WILD_KINDS.includes(item.kind) || isLoose(item)));
+const untouched = () => {
+  const laid = new Map(layIsland(STARTERS.slice(0, 3), {}, false).placed.map((item) => [item.id, item]));
+  return (item: Placed) => {
+    const first = laid.get(item.id);
+    return !!first && first.kind === item.kind && first.x === item.x && first.z === item.z && first.turn === item.turn;
+  };
+};
 const isLoose = ({ kind }: Placed) => kind === 'weed' || ['forage', 'flower'].includes(ITEMS[kind]?.kind);
 export const footprint = (kind: string, turn: number): [number, number] => {
   const [w, d] = shapeOf(kind).size;
@@ -334,6 +340,8 @@ export class Village {
     const spots: [number, number][] = [];
     for (let z = 2; z < DEPTH - d - 4; z++) for (let x = 2; x < WIDTH - w - 2; x++) spots.push([x, z]);
     spots.sort(([ax, az], [bx, bz]) => Math.hypot(ax - sx, az - sz) - Math.hypot(bx - sx, bz - sz));
+    const still = untouched();
+    const isWild = (item: Placed) => SCATTERED.includes(item.kind) || ((WILD_KINDS.includes(item.kind) || isLoose(item)) && still(item));
     const held = new Map<string, Placed>();
     for (const item of this.placed('island')) {
       const [iw, id] = footprint(item.kind, item.turn);

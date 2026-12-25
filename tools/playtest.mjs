@@ -841,9 +841,14 @@ const checks = {
     await frame.waitForSelector('.select');
     await press(15);
     assert.equal(await frame.evaluate(() => document.activeElement.classList.contains('main')), true);
+    await frame.evaluate(() => document.querySelector('[data-level=medium]').focus());
+    await press(0);
+    assert.equal(await frame.evaluate(() => document.activeElement.dataset.level), 'medium', 'the chosen difficulty keeps focus');
+    await frame.evaluate(() => { document.querySelector('[data-level=easy]').click(); document.querySelector('.info .main').focus(); });
     await press(0);
     await frame.waitForSelector('.hud', { timeout: 20000, state: 'attached' });
     await page.waitForTimeout(1500);
+    assert.equal(await frame.evaluate(() => window.hushfall.game.input.take('dash')), false, 'starting a run does not dash');
     await press(9);
     await frame.waitForSelector('[data-resume]');
     await press(9);

@@ -30,7 +30,7 @@ export function refreshNeeds(box: HTMLElement, village: Village) {
   });
 }
 
-function feeling(pet: Pet, favourite: string) {
+export function feeling(pet: Pet, favourite = ITEMS[breedOf.get(pet.breed)!.loves].name) {
   return {
     asleep: 'Fast asleep. Energy fills up while they nap.',
     sleepy: 'Worn out. A nap would help.',

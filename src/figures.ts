@@ -13,7 +13,7 @@ const SHEET = 1152;
 export const TALL = 2.05;
 
 export interface Art {
-  image: HTMLImageElement;
+  image: HTMLImageElement | HTMLCanvasElement;
   cell: number;
   texture: THREE.Texture;
   geometries: Record<Shape3d, THREE.BufferGeometry>;
@@ -90,10 +90,59 @@ let calm = false;
 export const keepCalm = (value: boolean) => { calm = value; };
 const cache = new Map<string, Promise<Art>>();
 
-async function build(id: string): Promise<Art> {
+const TRIES = 3;
+const PATIENCE = 15000;
+
+async function fetchImage(id: string) {
   const image = new Image();
   image.src = `${import.meta.env.BASE_URL}chars/${id}.webp`;
-  await image.decode();
+  let timer = 0;
+  const late = new Promise<never>((_, reject) => { timer = window.setTimeout(() => reject(new Error(`${id} took too long`)), PATIENCE); });
+  await Promise.race([image.decode(), late]).finally(() => clearTimeout(timer));
+  return image;
+}
+
+/** A plain cushion in every pose, for a character whose picture won't load. */
+function standIn() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SHEET;
+  const context = canvas.getContext('2d')!;
+  const cell = SHEET / COLUMNS;
+  POSES.forEach((pose, i) => {
+    const x = (i % COLUMNS + 0.5) * cell;
+    const y = (Math.floor(i / COLUMNS) + 0.5) * cell;
+    const mouth = pose === 'sad' ? 1 : 0;
+    context.fillStyle = '#fffaf6';
+    context.strokeStyle = '#4a3a5a';
+    context.lineWidth = 9;
+    context.beginPath();
+    context.ellipse(x, y + 30, 112, 128, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.fillStyle = '#4a3a5a';
+    for (const side of [-1, 1]) { context.beginPath(); context.arc(x + side * 39, y, 10, 0, Math.PI * 2); context.fill(); }
+    context.beginPath();
+    context.arc(x, y + 22 + mouth * 24, 16, Math.PI * (mouth + 0.15), Math.PI * (mouth + 0.85));
+    context.stroke();
+  });
+  return canvas;
+}
+
+/** One missing picture must never stop the island from opening, so this always gives something to draw. */
+async function loadImage(id: string): Promise<Art['image']> {
+  for (let attempt = 1; attempt <= TRIES; attempt++) {
+    try {
+      return await fetchImage(id);
+    } catch (error) {
+      console.warn(`Could not load ${id}, try ${attempt} of ${TRIES}`, error);
+      if (attempt < TRIES) await new Promise((resolve) => { setTimeout(resolve, 400 * attempt); });
+    }
+  }
+  return standIn();
+}
+
+async function build(id: string): Promise<Art> {
+  const image = await loadImage(id);
   const cell = image.width / COLUMNS;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SHEET;

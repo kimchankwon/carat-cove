@@ -16,6 +16,8 @@ export class Input {
   onButton: (button: Button) => void = () => undefined;
   onTap: (x: number, y: number) => void = () => undefined;
   onHover: (x: number, y: number, held: boolean) => void = () => undefined;
+  grab: ((phase: 'down' | 'move' | 'up', x: number, y: number) => void) | null = null;
+  private grabbed = -1;
   pilot: ((input: Input) => void) | null = null;
   private keys = new Set<string>();
   private stick = { id: -1, x: 0, z: 0, ox: 0, oy: 0 };
@@ -44,12 +46,18 @@ export class Input {
       this.touch = event.pointerType === 'touch';
       this.device = this.touch ? 'touch' : 'keys';
       (document.activeElement as HTMLElement | null)?.blur?.();
+      if (this.grab) {
+        if (this.grabbed < 0) this.grabbed = event.pointerId;
+        this.grab('down', event.clientX, event.clientY);
+        return;
+      }
       if (this.touch && event.clientX < window.innerWidth * 0.5 && event.clientY > window.innerHeight * 0.45 && this.stick.id < 0) {
         this.stick = { id: event.pointerId, x: 0, z: 0, ox: event.clientX, oy: event.clientY };
       }
       this.down = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
     });
     window.addEventListener('pointermove', (event) => {
+      if (event.pointerId === this.grabbed) { this.grab?.('move', event.clientX, event.clientY); return; }
       if (event.pointerId === this.stick.id) {
         const dx = (event.clientX - this.stick.ox) / 52;
         const dy = (event.clientY - this.stick.oy) / 52;
@@ -63,6 +71,11 @@ export class Input {
       } else if ((event.pointerType === 'mouse' && event.target === canvas) || this.down?.id === event.pointerId) this.onHover(event.clientX, event.clientY, this.down?.id === event.pointerId);
     });
     const release = (event: PointerEvent) => {
+      if (event.pointerId === this.grabbed) {
+        this.grabbed = -1;
+        this.grab?.('up', event.clientX, event.clientY);
+        return;
+      }
       const { down } = this;
       const dragged = down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 14;
       if (event.pointerId === this.stick.id) {

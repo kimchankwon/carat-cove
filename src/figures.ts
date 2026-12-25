@@ -10,6 +10,8 @@ const ROWS = 3;
 const GRID = 40;
 const HIP = 0.36;
 const SHEET = 1152;
+const PET_SHEET = 768;
+export const PET_SIZE = 0.6;
 export const TALL = 2.05;
 
 export interface Art {
@@ -93,9 +95,12 @@ const cache = new Map<string, Promise<Art>>();
 const TRIES = 3;
 const PATIENCE = 15000;
 
+const isPet = (id: string) => id.startsWith('pets/');
+export const petArt = (breed: string) => loadArt(`pets/${breed}`);
+
 async function fetchImage(id: string) {
   const image = new Image();
-  image.src = `${import.meta.env.BASE_URL}chars/${id}.webp`;
+  image.src = `${import.meta.env.BASE_URL}${isPet(id) ? id : `chars/${id}`}.webp`;
   let timer = 0;
   const late = new Promise<never>((_, reject) => { timer = window.setTimeout(() => reject(new Error(`${id} took too long`)), PATIENCE); });
   await Promise.race([image.decode(), late]).finally(() => clearTimeout(timer));
@@ -144,18 +149,17 @@ async function loadImage(id: string): Promise<Art['image']> {
 async function build(id: string): Promise<Art> {
   const image = await loadImage(id);
   const cell = image.width / COLUMNS;
+  const sheet = isPet(id) ? PET_SHEET : SHEET;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SHEET;
+  canvas.width = canvas.height = sheet;
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
   context.imageSmoothingQuality = 'high';
-  context.drawImage(image, 0, 0, SHEET, SHEET);
+  context.drawImage(image, 0, 0, sheet, sheet);
   const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
   const geometries = {} as Record<Shape3d, THREE.BufferGeometry>;
-  POSES.forEach((pose, i) => { geometries[pose] = inflate(data, SHEET, SHEET / COLUMNS, i % COLUMNS, Math.floor(i / COLUMNS)); });
-  geometries.sit = seated(geometries.idle);
-  geometries.sittalk = seated(geometries.talk);
-  geometries.sitrest = seated(geometries.rest);
-  geometries.sleep = tucked(geometries.rest);
+  POSES.forEach((pose, i) => { geometries[pose] = inflate(data, sheet, sheet / COLUMNS, i % COLUMNS, Math.floor(i / COLUMNS)); });
+  if (isPet(id)) Object.assign(geometries, { sit: geometries.idle, sittalk: geometries.talk, sitrest: geometries.idle, sleep: geometries.rest });
+  else Object.assign(geometries, { sit: seated(geometries.idle), sittalk: seated(geometries.talk), sitrest: seated(geometries.rest), sleep: tucked(geometries.rest) });
   const texture = new THREE.CanvasTexture(canvas);
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.premultiplyAlpha = true;
@@ -219,7 +223,7 @@ export class Figure {
   readonly flex = { roll: 0, squat: 0, shift: 0, rise: 0 };
   private blink = 1 + Math.random() * 4;
 
-  constructor(readonly art: Art) {
+  constructor(readonly art: Art, private readonly size = 1, private readonly pet = false) {
     this.body = new THREE.Mesh(art.geometries.idle, new FigureMaterial(art.texture));
     this.body.rotation.x = -0.32;
     this.body.frustumCulled = this.shade.frustumCulled = false;
@@ -327,7 +331,7 @@ export class Figure {
       const swell = Math.sin((fidget.age / FIDGET) * Math.PI);
       if (fidget.kind === 0) roll += swell * 0.075;
       else if (fidget.kind === 1) roll -= swell * 0.075;
-      else if (fidget.kind === 2) { land -= swell * 0.05; if (swell > 0.45) pose = 'rest'; }
+      else if (fidget.kind === 2) { land -= swell * 0.05; if (swell > 0.45) pose = this.pet ? 'talk' : 'rest'; }
       else { hop += Math.abs(Math.sin((fidget.age / FIDGET) * Math.PI * 2)) * 0.09; land += (1 - Math.abs(Math.sin((fidget.age / FIDGET) * Math.PI * 2))) ** 3 * swell * 0.05; }
     }
     if (this.chatter > 0 && (pose === 'idle' || pose === 'happy' || pose === 'sit')) {
@@ -335,7 +339,7 @@ export class Figure {
       pose = Math.floor(this.beat * 5) % 2 ? (seated ? 'sittalk' : 'talk') : seated ? 'sit' : 'idle';
       roll += calm ? 0 : Math.sin(this.beat * 3.1) * 0.035;
     }
-    if (this.blink < 0 && pose === 'idle') pose = 'rest';
+    if (this.blink < 0 && pose === 'idle' && !this.pet) pose = 'rest';
     if (this.blink < 0 && pose === 'sit') pose = 'sitrest';
     if (this.pose !== pose) {
       this.pose = pose;
@@ -358,16 +362,16 @@ export class Figure {
     const slow = act === 'sleep' ? 0.5 : 1;
     const breathe = Math.sin(this.beat * 1.3 * slow) * (act === 'sleep' ? 0.02 : 0.012) - Math.sin(this.squash * Math.PI) * 0.13 + (act === 'sleep' ? 0 : this.stretch) - land;
     const { flex } = this;
-    this.root.position.set(x + flex.shift + shift, lift + hop + flex.rise + 0.04, z);
+    this.root.position.set(x + flex.shift + shift * this.size, lift + (hop + flex.rise) * this.size + 0.04, z);
     this.root.rotation.y = act === 'sleep' ? this.yaw : 0;
     this.body.rotation.x = lean;
     this.body.rotation.z = flex.roll + this.tilt;
-    const size = act === 'sleep' ? 0.85 : 0.95;
+    const size = (act === 'sleep' ? 0.85 : 0.95) * this.size;
     const side = this.turned < 0 ? -1 : 1;
     const wide = Math.max(0.3, Math.abs(this.turned)) * side;
     this.body.scale.set((1 - breathe + flex.squat * 0.5) * wide * size, (1 + breathe - flex.squat) * size, size);
     this.body.material.uniforms.uBend.value = sway * side + (act === 'sleep' ? 0 : this.bend * side);
-    const flat = act === 'sleep' ? 0.001 : 1 - Math.min(0.5, (hop + flex.rise) * 0.4);
+    const flat = act === 'sleep' ? 0.001 : (1 - Math.min(0.5, (hop + flex.rise) * 0.4)) * (this.pet ? this.size * 1.15 : this.size);
     const sun = shared.uSun.value;
     const sunX = -sun.x / Math.max(sun.y, 0.3);
     const sunZ = -sun.z / Math.max(sun.y, 0.3);

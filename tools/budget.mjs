@@ -2,9 +2,11 @@ import { readdirSync, statSync } from 'node:fs';
 import { preview } from 'vite';
 import { fillVillage, launch, start } from './browser.mjs';
 
-const LIMITS = { calls: 190, triangles: 620000, megabytes: 4 };
+const LIMITS = { calls: 190, triangles: 620000, megabytes: 4, hushfall: 1.5 };
 const root = new URL('../dist/', import.meta.url);
-const bytes = readdirSync(root, { recursive: true }).filter((file) => !String(file).startsWith('songs')).reduce((sum, file) => sum + statSync(new URL(String(file), root)).size, 0);
+const files = readdirSync(root, { recursive: true }).map(String).filter((file) => !file.startsWith('songs'));
+const weigh = (list) => +(list.reduce((sum, file) => sum + statSync(new URL(file, root)).size, 0) / 1e6).toFixed(2);
+const ofHushfall = (file) => /^hushfall\/|^assets\/hushfall-/.test(file);
 const server = await preview({ preview: { port: 5419 } });
 const browser = await launch({ software: true });
 let worst = { calls: 0, triangles: 0 };
@@ -31,6 +33,7 @@ try {
   await browser.close();
   await server.close();
 }
-const megabytes = +(bytes / 1e6).toFixed(2);
-console.log({ ...worst, megabytes, limits: LIMITS, errors });
-process.exit(worst.calls <= LIMITS.calls && worst.triangles <= LIMITS.triangles && megabytes <= LIMITS.megabytes && !errors.length ? 0 : 1);
+const megabytes = weigh(files.filter((file) => !ofHushfall(file)));
+const hushfall = weigh(files.filter(ofHushfall));
+console.log({ ...worst, megabytes, hushfall, limits: LIMITS, errors });
+process.exit(worst.calls <= LIMITS.calls && worst.triangles <= LIMITS.triangles && megabytes <= LIMITS.megabytes && hushfall <= LIMITS.hushfall && !errors.length ? 0 : 1);

@@ -1,7 +1,7 @@
 import type { Miniteen } from './characters.ts';
 import { MINITEEN, byId } from './characters.ts';
 import { drawPortrait, loadArt, type Pose } from './figures.ts';
-import { COLLECTIBLE, ITEMS, RECIPES, itemsOf, keepsake, type Item } from './items.ts';
+import { BUILDINGS, COLLECTIBLE, ITEMS, RECIPES, itemsOf, keepsake, type Item } from './items.ts';
 import { DEPTH, WIDTH, groundOpen, sandAmount } from './island.ts';
 import { several } from './nouns.ts';
 import type { Jukebox } from './songs.ts';
@@ -12,6 +12,9 @@ import { CONTESTS, PRIZES, describe } from './calendar.ts';
 import { ICONS, skyIcon } from './icons.ts';
 import type { Weather } from './clock.ts';
 import { DREAMS } from './tales.ts';
+import type { Board } from './booths.ts';
+import type { Pet } from './pets.ts';
+import { cabinetPanel, feeling, petCare, petShop, refreshNeeds, resultPanel, scoresPanel, type Kit, type PetView } from './petpanels.ts';
 
 export const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
@@ -20,6 +23,7 @@ const GEM = '<svg class="gem" viewBox="0 0 20 20" aria-hidden="true"><path d="M5
 const STAR = '<svg class="gem" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L10 14.9l-5.2 2.8 1-5.9L1.5 7.7l5.9-.8z" fill="#ffc94d" stroke="#e09b1f" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const heart = (on: boolean) => `<svg class="heart" viewBox="0 0 20 18" aria-hidden="true"><path d="M10 17S1 11.5 1 5.7A4.6 4.6 0 0 1 10 4a4.6 4.6 0 0 1 9 1.7C19 11.5 10 17 10 17z" fill="${on ? '#f2788f' : '#eadfe6'}"/></svg>`;
 
+const MAP_LABELS: Record<string, string> = { house: 'Home', shop: 'Shop', petshop: 'Pet shop', arcadehall: 'Arcade' };
 const HOBBY_NAMES = { exercise: 'exercise', games: 'games', music: 'music', dance: 'dancing', reading: 'reading', cooking: 'cooking', garden: 'gardening', tea: 'tea', fishing: 'fishing and records', puzzles: 'puzzles' };
 
 const wait = (ms: number) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); });
@@ -31,7 +35,7 @@ const NEWS_OPENINGS: Record<number, string> = {
   6: 'From now on: dancing in the plaza on Fridays, a fishing derby on Saturdays and a bug hunt on Sundays (a shell hunt in winter).',
 };
 
-export type PanelName = 'pockets' | 'journal' | 'craft' | 'shop' | 'settings' | 'songs' | 'movein' | 'mirror' | 'gift' | 'poster' | 'news' | 'letter';
+export type PanelName = 'pockets' | 'journal' | 'craft' | 'shop' | 'settings' | 'songs' | 'movein' | 'mirror' | 'gift' | 'poster' | 'news' | 'letter' | 'petshop' | 'pets' | 'cabinet' | 'result' | 'scores';
 
 export interface Hooks {
   act: (action: string, value: string) => void;
@@ -47,6 +51,8 @@ export class Ui {
   talking = false;
   letter: { text: string; item: string } | null = null;
   tab = 'all';
+  readonly pets: PetView = { pet: null, words: '', cabinet: 'toss', level: 'easy', result: null };
+  private shownBoard = '';
   private typing = 0;
   private full = '';
   private answer: ((index: number) => void) | null = null;
@@ -223,6 +229,57 @@ export class Ui {
       await wait(240);
     }
     return this.talking;
+  }
+
+  board(board: Board | null) {
+    const box = by('booth');
+    box.hidden = !board;
+    if (!board) { this.shownBoard = ''; return; }
+    const tug = box.querySelector<HTMLElement>('.tug')!;
+    tug.hidden = board.tug === null;
+    if (board.tug !== null) tug.querySelector('i')!.style.transform = `translateX(${(board.tug * 50).toFixed(1)}%)`;
+    const key = JSON.stringify({ ...board, tug: 0 });
+    if (key === this.shownBoard) return;
+    this.shownBoard = key;
+    box.querySelector('.board b')!.textContent = board.title;
+    const marks = box.querySelector('.marks')!;
+    marks.innerHTML = board.marks.map((mark) => `<i class="${mark}"></i>`).join('');
+    marks.setAttribute('aria-label', `${board.marks.filter((mark) => mark === 'won').length} won, ${board.marks.filter((mark) => mark === 'lost').length} lost`);
+    const wind = box.querySelector<HTMLElement>('.wind')!;
+    wind.hidden = board.wind === null;
+    if (board.wind !== null) wind.innerHTML = `Wind <span aria-hidden="true">${(board.wind < 0 ? '‹' : '›').repeat(Math.ceil(Math.abs(board.wind)))}</span> ${Math.abs(board.wind).toFixed(1)}`;
+    const shout = box.querySelector<HTMLElement>('.shout')!;
+    if (shout.textContent !== board.shout) {
+      shout.textContent = board.shout;
+      shout.classList.remove('pop');
+      void shout.offsetWidth;
+      if (board.shout) shout.classList.add('pop');
+    }
+    box.querySelector('.hint')!.textContent = board.hint;
+    const push = box.querySelector<HTMLButtonElement>('.push')!;
+    push.hidden = !board.action;
+    push.textContent = board.action;
+  }
+
+  petButton() {
+    by('petbutton').hidden = !this.hooks.village().save.pets.length;
+  }
+
+  refreshNeeds() {
+    if (this.panel) refreshNeeds(by('panel'), this.hooks.village());
+  }
+
+  renamed(pet: Pet) {
+    const { id, name } = pet;
+    const mood = by('panel').querySelector('.feeling');
+    if (mood) mood.textContent = feeling(pet);
+    by('panel').querySelectorAll(`[data-pet-name="${id}"]`).forEach((element) => { element.textContent = name; });
+    const input = by('panel').querySelector<HTMLInputElement>('[data-set=petname]');
+    if (input) { input.value = name; input.blur(); }
+  }
+
+  get naming() {
+    return (document.activeElement as HTMLElement | null)?.dataset?.set === 'petname';
   }
 
   private onNow(village: Village) {
@@ -425,7 +482,7 @@ export class Ui {
   }
 
   private controls() {
-    const rows = [['Walk', 'WASD, arrows or click', 'Left thumb or tap', 'Stick'], ['Run', 'Shift', 'Push further', 'RT'], ['Do things', 'E', 'The dark button', 'A'], ['Back', 'Esc', 'Close', 'B'], ['Move furniture', 'Arrows', 'Tap or drag', 'D-pad'], ['Turn it', 'R', 'Turn', 'LB'], ['Paint it', 'C', 'Colour dots', 'RB'], ['Pocket it', 'I', 'Pocket it', 'X'], ['Decorate', 'B', 'Decorate', 'View'], ['Emotes', 'Q', 'Emotes', 'LT']];
+    const rows = [['Walk', 'WASD, arrows or click', 'Left thumb or tap', 'Stick'], ['Run', 'Shift', 'Push further', 'RT'], ['Do things', 'E', 'The dark button', 'A'], ['Back', 'Esc', 'Close', 'B'], ['Move furniture', 'Arrows', 'Tap or drag', 'D-pad'], ['Turn it', 'R', 'Turn', 'LB'], ['Paint it', 'C', 'Colour dots', 'RB'], ['Pocket it', 'I', 'Pocket it', 'X'], ['Decorate', 'B', 'Decorate', 'View'], ['Emotes', 'Q', 'Emotes', 'LT'], ['Pets', 'P', 'Pets', 'Left stick click']];
     return `<h3 class="head">Controls</h3><table class="keys"><thead><tr><th></th><th>Keyboard</th><th>Touch</th><th>Gamepad</th></tr></thead><tbody>${rows.map(([name, ...ways]) => `<tr><th>${name}</th>${ways.map((way) => `<td>${way}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
 
@@ -436,11 +493,13 @@ export class Ui {
     const held = Object.keys(save.pockets).map((id) => ITEMS[id]).filter(Boolean);
     let title = '';
     let body = '';
+    if (this.panel === 'petshop' && this.tab === 'all') this.tab = 'pets';
+    const kit: Kit = { tab: this.tab, gem: GEM, safe, tabs: (list) => this.tabs(list), slot: (...slot) => this.slot(...slot) };
     if (this.panel === 'pockets') {
       title = 'Pockets';
-      const groups: Record<string, string[]> = { all: [], furniture: ['furniture', 'home'], garden: ['seed', 'flower', 'crop'], finds: ['fish', 'bug', 'forage', 'material'] };
+      const groups: Record<string, string[]> = { all: [], furniture: ['furniture', 'home'], garden: ['seed', 'flower', 'crop'], finds: ['fish', 'bug', 'forage', 'material'], pets: ['petfood'] };
       const shown = held.filter((item) => this.tab === 'all' || groups[this.tab]?.includes(item.kind));
-      body = this.tabs([['all', 'Everything'], ['furniture', 'Furniture'], ['garden', 'Garden'], ['finds', 'Finds']]) + (shown.length ? `<div class="grid">${shown.map((item) => this.slot(item, 'pocket', String(save.pockets[item.id]), ['furniture', 'home', 'flower', 'seed'].includes(item.kind) ? `<i>${item.kind === 'seed' ? 'Plant' : 'Place'}</i>` : '')).join('')}</div>` : '<p class="empty">Nothing here yet. Shake a tree or walk along the beach.</p>');
+      body = this.tabs([['all', 'Everything'], ['furniture', 'Furniture'], ['garden', 'Garden'], ['finds', 'Finds'], ['pets', 'Pet food']]) + (shown.length ? `<div class="grid">${shown.map((item) => this.slot(item, 'pocket', String(save.pockets[item.id]), ['furniture', 'home', 'flower', 'seed'].includes(item.kind) ? `<i>${item.kind === 'seed' ? 'Plant' : 'Place'}</i>` : item.kind === 'petfood' && save.pets.length ? '<i>Feed</i>' : '')).join('')}</div>` : '<p class="empty">Nothing here yet. Shake a tree or walk along the beach.</p>');
     } else if (this.panel === 'shop') {
       title = 'Island shop';
       if (this.tab === 'all') this.tab = 'buy';
@@ -492,7 +551,12 @@ export class Ui {
     } else if (this.panel === 'poster') {
       title = 'What a night';
       body = '<canvas id="poster" width="1280" height="720" aria-label="All 14 MINITEEN on stage together"></canvas><footer><button data-act="poster">Save the picture</button><button data-act="close">Back to the island</button></footer>';
-    } else if (this.panel === 'songs') {
+    } else if (this.panel === 'petshop') ({ title, body } = petShop(village, kit));
+    else if (this.panel === 'pets') ({ title, body } = petCare(village, this.pets, kit));
+    else if (this.panel === 'cabinet') ({ title, body } = cabinetPanel(village, this.pets, kit));
+    else if (this.panel === 'result') ({ title, body } = resultPanel(village, this.pets, kit));
+    else if (this.panel === 'scores') ({ title, body } = scoresPanel(village, kit));
+    else if (this.panel === 'songs') {
       title = 'Jukebox';
       const box = this.hooks.song();
       body = `${box.songs.length ? `<div class="songs">${box.songs.map((song, i) => `<button data-act="song" data-value="${i}" aria-pressed="${song === box.playing}"><b>${safe(song.title)}</b><span>${safe(song.artist)}</span></button>`).join('')}</div>` : '<p class="empty">No songs yet. Add audio files from this device, and .lrc files with the same name for lyrics.</p>'}<footer><label class="button">Add songs<input type="file" id="songfiles" accept="audio/*,.lrc" multiple></label>${box.playing ? '<button data-act="songstop">Stop</button>' : ''}</footer>`;
@@ -509,14 +573,14 @@ export class Ui {
     this.shownDraw = this.panel;
     const focused = by('panel').contains(document.activeElement) ? this.choices().indexOf(document.activeElement as HTMLElement) : -1;
     const { act, value } = (document.activeElement as HTMLElement | null)?.dataset ?? {};
-    by('panel').innerHTML = `<section role="dialog" aria-modal="true" tabindex="-1" aria-label="${title}" class="${same ? '' : fresh ? 'rise' : 'turn'}" data-panel="${this.panel}"><header>${ICONS[this.panel] ?? ''}<h2>${title}</h2>${this.panel === 'shop' ? `<span class="purse">${GEM}${save.gems.toLocaleString()}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div></section>`;
+    by('panel').innerHTML = `<section role="dialog" aria-modal="true" tabindex="-1" aria-label="${title}" class="${same ? '' : fresh ? 'rise' : 'turn'}" data-panel="${this.panel}"><header>${ICONS[{ cabinet: this.pets.cabinet, result: this.pets.cabinet, scores: 'arcade' }[this.panel as string] ?? this.panel] ?? ''}<h2>${title}</h2>${this.panel === 'shop' || this.panel === 'petshop' ? `<span class="purse">${GEM}${save.gems.toLocaleString()}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div></section>`;
     if (same) by('panel').querySelector('.body')!.scrollTop = scroll;
     if (focused >= 0) {
       const all = this.choices();
       (all.find((one) => act && one.dataset.act === act && one.dataset.value === value) ?? all[Math.min(focused, all.length - 1)])?.focus({ preventScroll: true });
     }
     by('panel').querySelectorAll<HTMLCanvasElement>('canvas[data-face]').forEach(async (canvas) => drawPortrait(canvas, await loadArt(canvas.dataset.face!), canvas.dataset.pose as Pose));
-    if (!same) by('panel').querySelectorAll<HTMLElement>('.grid > *, .plans > *, .recipes > *, .friends > *, .cards > *').forEach((one, i) => one.style.setProperty('--i', String(Math.min(i, 14))));
+    if (!same) by('panel').querySelectorAll<HTMLElement>('.grid > *, .plans > *, .recipes > *, .friends > *, .cards > *, .breeds > *').forEach((one, i) => one.style.setProperty('--i', String(Math.min(i, 14))));
     if (document.getElementById('poster')) void this.drawPoster(by<HTMLCanvasElement>('poster'));
     if (document.getElementById('map')) this.drawMap(by<HTMLCanvasElement>('map'));
   }
@@ -586,7 +650,19 @@ export class Ui {
     for (const item of village.placed('island')) {
       if (item.kind === 'tree' || item.kind === 'pine' || item.kind.startsWith('tree-')) { context.fillStyle = '#6cb066'; context.beginPath(); context.arc(item.x * 5 + 2, item.z * 5, 5, 0, 7); context.fill(); }
       if (item.kind === 'bridge') { context.fillStyle = '#c99468'; context.fillRect(item.x * 5, item.z * 5, 45, 15); }
-      if (['house', 'shop', 'home'].includes(item.kind)) { context.fillStyle = css(item.color ?? 0xffffff); context.strokeStyle = '#4a3a5a'; context.lineWidth = 2; context.beginPath(); context.roundRect(item.x * 5, item.z * 5, 26, 20, 5); context.fill(); context.stroke(); }
+      if (BUILDINGS.includes(item.kind)) { context.fillStyle = css(item.color ?? 0xffffff); context.strokeStyle = '#4a3a5a'; context.lineWidth = 2; context.beginPath(); context.roundRect(item.x * 5, item.z * 5, 26, 20, 5); context.fill(); context.stroke(); }
+    }
+    context.font = "15px 'Jua'";
+    context.textAlign = 'center';
+    context.lineWidth = 4;
+    context.lineJoin = 'round';
+    context.strokeStyle = '#fffaf6';
+    context.fillStyle = '#4a3a5a';
+    for (const item of village.placed('island')) {
+      const label = MAP_LABELS[item.kind];
+      if (!label) continue;
+      context.strokeText(label, item.x * 5 + 13, item.z * 5 + 36);
+      context.fillText(label, item.x * 5 + 13, item.z * 5 + 36);
     }
     this.hooks.act('mapfaces', '');
   }

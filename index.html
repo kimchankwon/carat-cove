@@ -19,6 +19,7 @@
     <button data-act="decorate" data-icon="decorate"><span>Decorate</span><kbd>B</kbd></button>
     <button data-act="open" data-value="journal" data-icon="journal"><span>Journal</span><kbd>J</kbd></button>
     <button data-act="emotes" data-icon="emotes"><span>Emotes</span><kbd>Q</kbd></button>
+    <button id="petbutton" data-act="open" data-value="pets" data-icon="pets" hidden><span>Pets</span><kbd>P</kbd></button>
     <button data-act="open" data-value="songs" data-icon="songs"><span>Songs</span><kbd>M</kbd></button>
     <button data-act="open" data-value="settings" data-icon="settings"><span>Settings</span></button>
   </nav>
@@ -32,6 +33,14 @@
 <div id="lyric" aria-live="off"></div>
 <div id="toast" role="status"></div>
 <div id="find" role="status"></div>
+<div id="booth" hidden>
+  <button class="leave" data-act="skip">Back</button>
+  <div class="board"><b></b><span class="marks" role="img"></span><span class="wind"></span></div>
+  <div class="tug" role="img" aria-label="Who is ahead"><i></i></div>
+  <p class="shout" role="status"></p>
+  <p class="hint"></p>
+  <button class="push" data-act="use"></button>
+</div>
 <button id="skip" data-act="skip" hidden>Skip to the end</button>
 <div id="speech" class="unseen" aria-live="polite"></div>
 <div id="talk" hidden role="dialog" aria-label="Conversation"><canvas width="320" height="320"></canvas><div class="card"><b class="name"></b><p class="words"></p><div class="answers"></div></div></div>

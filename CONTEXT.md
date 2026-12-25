@@ -30,6 +30,22 @@ The activity a Neighbour does for fun during their Routine. It also decides whic
 A short-lived feeling caused by an event, such as a gift or a Squabble. It is not a meter and nothing drains it.
 _Avoid_: Need, happiness bar
 
+## Pets
+
+**Pet**:
+An animal the Player adopts from the Pet shop. A Pet belongs to the island save, so it stays when the Player switches MINITEEN. Bongbongee is a MINITEEN and never a Pet.
+_Avoid_: Companion animal, monster
+
+**Companion**:
+The one Pet walking with the Player. The others stay in the House.
+
+**Needs**:
+A Pet's food, energy and happiness. They fade slowly and stop at a floor. Only Pets have Needs; Neighbours never do.
+_Avoid_: Stats, health
+
+**Check-up**:
+What the vet sells: it fills every Need of one Pet.
+
 ## Relationships
 
 **Friendship**:
@@ -56,6 +72,9 @@ _Avoid_: Level, world, town
 
 **House**:
 The Player's own building and its interior.
+
+**Public room**:
+The inside of a building nobody lives in: the Pet shop and the Arcade. Its Placements are fixed and never saved.
 
 **Home**:
 A Neighbour's building and its interior. Only its owner arranges the inside.
@@ -129,3 +148,12 @@ An odd find dug out of the ground. It belongs in the Collection.
 
 **Game**:
 Something the Player plays with a Neighbour for a few minutes: hide and seek or copy my moves. Losing still pays.
+
+**Cabinet**:
+A machine in the Arcade: Paper Toss and Bump, which a Pet plays, and Hushfall, which the Player plays.
+
+**Booth**:
+The scene a Cabinet for Pets opens into.
+
+**Hushfall**:
+The action roguelike in `hushfall`. It runs in its own page and shares nothing with the island but the Player's character and the Gems it pays.

@@ -1,8 +1,9 @@
 import { byId } from './characters.ts';
 import { ITEMS, isShape } from './items.ts';
 import { DEPTH, WIDTH } from './island.ts';
+import { FLOOR, breedOf, tidyName, type Pet } from './pets.ts';
 import { FIRST_STEPS } from './plans.ts';
-import { SAVE_KEY, SQUABBLES, defaultSettings, type Placed, type Save } from './village.ts';
+import { SAVE_KEY, SQUABBLES, TILL, defaultSettings, type Placed, type Save, type Till } from './village.ts';
 
 export const BACKUP_KEY = `${SAVE_KEY}-backup`;
 export const HOLDER_KEY = `${SAVE_KEY}-tab`;
@@ -28,6 +29,20 @@ function pieces(value: unknown): Placed[] {
   }).map((one) => ({ ...one, turn: [0, 1, 2, 3].includes(one.turn) ? one.turn : 0 }));
 }
 
+function pets(value: unknown, now: number): Pet[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<unknown>();
+  const need = (one: unknown) => Math.min(100, Math.max(FLOOR, amount(one, 60)));
+  return value.filter((one): one is Loose => {
+    if (!isRecord(one) || !isNumber(one.id) || typeof one.breed !== 'string' || !breedOf.has(one.breed) || seen.has(one.id) || seen.has(one.breed)) return false;
+    seen.add(one.id).add(one.breed);
+    return true;
+  }).map((one) => ({
+    id: one.id as number, breed: one.breed as string, name: tidyName(typeof one.name === 'string' ? one.name : '', breedOf.get(one.breed as string)!.name),
+    food: need(one.food), energy: need(one.energy), joy: need(one.joy), seen: amount(one.seen, now), asleep: one.asleep === true, cuddled: amount(one.cuddled),
+  }));
+}
+
 export function readSave(text: string): Save {
   const raw: unknown = JSON.parse(text);
   const problem = new Error('This file is not a Carat Cove village.');
@@ -41,6 +56,7 @@ export function readSave(text: string): Save {
   places.island = island.filter((one) => one.kind !== 'home' || residents.includes(one.owner!));
   const today = record(raw.today);
   const settings = record(raw.settings);
+  const owned = pets(raw.pets, amount(raw.lastSeen, Date.now()));
   const base = defaultSettings();
   const squabble = record(raw.squabble);
   const pair = texts(squabble.pair).filter((id) => residents.includes(id));
@@ -71,6 +87,7 @@ export function readSave(text: string): Save {
       ...(Array.isArray(today.dreamt) ? { dreamt: texts(today.dreamt).filter(somebody) } : {}),
       ...(Array.isArray(today.gamed) ? { gamed: texts(today.gamed).filter(somebody) } : {}),
       ...(isNumber(today.wishes) ? { wishes: today.wishes } : {}),
+      ...(isRecord(today.earned) ? { earned: Object.fromEntries(Object.entries(only<number>(today.earned, (till, value) => Object.hasOwn(TILL, till) && isNumber(value) && value >= 0)).map(([till, value]) => [till, Math.min(value, TILL[till as Till])])) } : {}),
       ...(isNumber(today.won) ? { won: Math.min(3, amount(today.won)) } : {}),
     },
     days: Math.floor(amount(raw.days, Math.max(1, residents.length - 2))),
@@ -83,7 +100,10 @@ export function readSave(text: string): Save {
     steps: Array.isArray(raw.steps) ? FIRST_STEPS.filter((step) => texts(raw.steps).includes(step)) : residents.length > 3 || amount(raw.requestsDone) > 0 ? [...FIRST_STEPS] : [],
     cards: [...new Set(texts(raw.cards))].filter(somebody),
     played: [...new Set([...texts(raw.played), player])].filter(somebody),
-    nextId: Math.max(amount(raw.nextId, 100000), ...Object.values(places).flat().map((one) => one.id + 1)),
+    pets: owned,
+    out: owned.some((pet) => pet.id === raw.out) ? raw.out as number : null,
+    best: only(raw.best, (_, value) => isNumber(value) && value > 0),
+    nextId: Math.max(amount(raw.nextId, 100000), ...owned.map((pet) => pet.id + 1), ...Object.values(places).flat().map((one) => one.id + 1)),
     settings: {
       hemisphere: settings.hemisphere === 'north' || settings.hemisphere === 'south' ? settings.hemisphere : base.hemisphere,
       music: Math.min(1, amount(settings.music, base.music)),

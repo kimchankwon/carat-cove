@@ -1,7 +1,7 @@
 import { isNight } from './clock.ts';
 import { clamp, pick } from './math.ts';
 
-export type Effect = 'step' | 'sand' | 'wood' | 'pick' | 'coin' | 'place' | 'lift' | 'open' | 'close' | 'splash' | 'bite' | 'catch' | 'miss' | 'shake' | 'knock' | 'craft' | 'star' | 'error' | 'door';
+export type Effect = 'step' | 'sand' | 'wood' | 'pick' | 'coin' | 'place' | 'lift' | 'open' | 'close' | 'splash' | 'bite' | 'catch' | 'miss' | 'shake' | 'knock' | 'craft' | 'star' | 'error' | 'door' | 'chirp' | 'munch' | 'gong';
 const note = (semitones: number) => 220 * 2 ** (semitones / 12);
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 const CHORDS = [[0, 4, 7, 11], [-3, 0, 4, 7], [-7, -3, 0, 4], [-5, -1, 2, 7]];
@@ -220,6 +220,9 @@ export class Audio {
     else if (effect === 'knock') { this.tone(now, 330, 0.09, 0.36, 'square', this.sound, 0.5); this.hiss(0.05, 0.4, 2400); }
     else if (effect === 'craft') { [0, 0.16, 0.32].forEach((delay) => this.tone(now + delay, 380, 0.07, 0.3, 'triangle', this.sound, 0.6)); run([12, 19, 24], 0.55 / 3, 0.2, 0.12); }
     else if (effect === 'star') run([12, 19, 24, 31], 0.1, 0.5, 0.18);
+    else if (effect === 'chirp') run([31, 36, 33], 0.07, 0.11, 0.13, 'triangle');
+    else if (effect === 'munch') [0, 0.13, 0.26].forEach((delay) => { this.tone(now + delay, 300 + delay * 200, 0.06, 0.2, 'triangle', this.sound, 0.7); });
+    else if (effect === 'gong') { [98, 147, 233, 311].forEach((tone, i) => this.tone(now, tone, 1.5 - i * 0.25, 0.26 - i * 0.05, 'sine', this.sound, 0.97)); this.hiss(0.12, 0.3, 1600); }
     else if (effect === 'error') run([-2, -3], 0.07, 0.12, 0.2, 'triangle');
     else if (effect === 'door') { this.tone(now, 180, 0.16, 0.3, 'triangle', this.sound, 1.5); run([12, 16], 0.12, 0.3, 0.1); }
   }

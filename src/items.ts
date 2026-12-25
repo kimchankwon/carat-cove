@@ -1,7 +1,7 @@
 import type { Season } from './clock.ts';
 import type { Hobby } from './characters.ts';
 
-export type ItemKind = 'fish' | 'bug' | 'forage' | 'flower' | 'crop' | 'seed' | 'material' | 'furniture' | 'home' | 'relic';
+export type ItemKind = 'fish' | 'bug' | 'forage' | 'flower' | 'crop' | 'seed' | 'material' | 'furniture' | 'home' | 'relic' | 'petfood';
 export type Where = 'sea' | 'river';
 
 export interface Item {
@@ -154,6 +154,16 @@ crafted('startree', 'Star tree', 420, [2, 2], { stardrop: 10, wood: 10, crystal:
 add({ id: 'cake', name: 'Birthday cake', kind: 'furniture', sell: 40, model: 'cake', size: [1, 1], solid: true, hobby: 'cooking' });
 add({ id: 'trophy', name: 'Concert trophy', kind: 'furniture', sell: 0, model: 'trophy', size: [1, 1], solid: true });
 
+const petfood = (id: string, name: string, price: number) => add({ id, name, kind: 'petfood', sell: Math.floor(price / 4), buy: price, model: id });
+petfood('petbiscuit', 'Bone biscuit', 8);
+petfood('petsupper', 'Warm pet supper', 22);
+petfood('petstar', 'Star treat', 18);
+furniture('petcushion', 'Pet cushion', 90, [1, 1], { solid: false, color: 0xf7a8b4 });
+furniture('petbowl', 'Pet bowl', 45, [1, 1], { solid: false, color: 0x92a8d1 });
+furniture('petball', 'Bouncy ball', 40, [1, 1], { solid: false, color: 0xf7a8b4 });
+furniture('pettree', 'Climbing post', 260, [1, 1]);
+furniture('gachapon', 'Capsule machine', 380, [1, 1], { hobby: 'games', light: 0xffa9c6 });
+
 add({ id: 'homekit', name: 'Home kit', kind: 'home', sell: 0, model: 'home', size: [5, 4], solid: true, color: 0xf7cac9 });
 
 export const ITEMS: Record<string, Item> = Object.fromEntries(all.map((item) => [item.id, item]));
@@ -204,8 +214,23 @@ const NATURE: Record<string, Shape> = {
   shop: { size: [7, 4], solid: true, model: 'shop', light: 0xffcf86 },
   house: { size: [6, 4], solid: true, model: 'house', light: 0xffcf86 },
   home: { size: [5, 4], solid: true, model: 'home', light: 0xffcf86 },
+  petshop: { size: [6, 4], solid: true, model: 'petshop', light: 0xffcf86 },
+  arcadehall: { size: [7, 4], solid: true, model: 'arcadehall', light: 0xe0b8ff },
+  petcounter: { size: [4, 1], solid: true, model: 'petcounter' },
+  vettable: { size: [2, 1], solid: true, model: 'vettable' },
+  foodshelf: { size: [2, 1], solid: true, model: 'foodshelf' },
+  tosscabinet: { size: [2, 2], solid: true, model: 'tosscabinet', light: 0x46667c },
+  bumpcabinet: { size: [2, 2], solid: true, model: 'bumpcabinet', light: 0x7c4c60 },
+  hushfallcabinet: { size: [2, 2], solid: true, model: 'hushfallcabinet', light: 0x5a5280 },
+  prizecounter: { size: [3, 1], solid: true, model: 'prizecounter' },
 };
 
+export const BUILDINGS = ['house', 'shop', 'petshop', 'arcadehall', 'home'];
+export const PUBLIC: Record<string, { room: string; name: string; color: number; spot: [number, number] }> = {
+  petshop: { room: 'petshop', name: 'the pet shop', color: 0x8fd3b8, spot: [38, 54] },
+  arcadehall: { room: 'arcade', name: 'the arcade', color: 0xb9a8ff, spot: [76, 57] },
+};
+export const COUNTERS: Record<string, number> = { petcounter: 1.3, foodshelf: 2.2, vettable: 1.2, tosscabinet: 2.2, bumpcabinet: 2.2, hushfallcabinet: 2.2, prizecounter: 1.2 };
 export const isShape = (kind: string) => Object.hasOwn(NATURE, kind) || Object.hasOwn(ITEMS, kind);
 export const keepsake = (item: Item) => item.id === 'workbench' || item.kind === 'home';
 

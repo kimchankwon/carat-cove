@@ -90,6 +90,7 @@ let since = last;
 const fps = document.getElementById('fps')!;
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (game.away) { last = now; return; }
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   meter.frame = now - last;
   last = now;

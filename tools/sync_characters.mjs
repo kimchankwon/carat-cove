@@ -1,12 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
 import { launch } from './browser.mjs';
 
-const source = resolve(process.argv[2] ?? '../caratland-rogue');
-const git = (...args) => execFileSync('git', ['-C', source, ...args], { maxBuffer: 1 << 26 });
-const names = git('ls-tree', '--name-only', 'HEAD', 'public/chars/').toString().trim().split('\n').map((file) => file.split('/').pop().replace('.webp', ''));
+const sprites = new URL('../public/hushfall/chars/', import.meta.url);
+const drawings = new URL('../hushfall/art/vector/', import.meta.url);
+const names = readdirSync(sprites).filter((file) => file.endsWith('.webp')).map((file) => file.replace('.webp', ''));
 
 const FACES = {
   bboogyuli: { rest: { 'eye-shiny-left': 'eye-happy-left' }, talk: { 'mouth-smile': 'mouth-open' } },
@@ -30,13 +29,13 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 512, height: 512 } });
 for (const name of names) {
   const redrawn = new URL(`../art/${name}.svg`, import.meta.url);
-  const art = (existsSync(redrawn) ? readFileSync(redrawn) : git('show', `HEAD:art/vector/${name}.svg`)).toString().replace(/<\?xml.*?\?>/, '');
+  const art = readFileSync(existsSync(redrawn) ? redrawn : new URL(`${name}.svg`, drawings), 'utf8').replace(/<\?xml.*?\?>/, '');
   if (existsSync(redrawn)) {
     await page.setViewportSize({ width: 1536, height: 1024 });
     await page.setContent(`<style>*{margin:0}svg{display:block}</style>${art}`);
     await page.screenshot({ path: `${folder}/${name}-sheet.png`, omitBackground: true });
     await page.setViewportSize({ width: 512, height: 512 });
-  } else writeFileSync(`${folder}/${name}.webp`, git('show', `HEAD:public/chars/${name}.webp`));
+  } else copyFileSync(new URL(`${name}.webp`, sprites), `${folder}/${name}.webp`);
   for (const face of ['rest', 'talk']) {
     await page.setContent(`<style>*{margin:0}svg{display:block;width:512px;height:512px}</style>${art}`);
     await page.evaluate((change) => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { arg, fillVillage, launch, start } from './browser.mjs';
+import { ANGLE, fly, launch as pitch } from '../src/toss.ts';
 
 const url = arg('url', 'http://localhost:5417/');
 const browser = await launch();
@@ -9,6 +10,34 @@ const stand = (page, x, z, dx, dz) => page.evaluate(([x, z, dx, dz]) => Object.a
 const answer = async (page, text) => {
   await page.waitForSelector('#talk.ready:not([hidden])', { timeout: 15000 });
   await page.locator('#talk .answers button', { hasText: text }).click();
+};
+
+const act = (page, name, value) => page.locator(`[data-act="${name}"]${value === undefined ? '' : `[data-value="${value}"]`}:visible`).first().click();
+const prompted = async (page, text) => {
+  await page.waitForSelector(`#prompt:has-text("${text}")`, { timeout: 15000 });
+  await page.click('#prompt');
+};
+const adopted = async (page, breed) => {
+  await state(page, (g) => { g.village.gain('petsupper', 4); g.village.save.gems += 9000; });
+  await page.evaluate((breed) => window.cove.game.village.adopt(breed), breed);
+};
+const outside = async (page, kind, name) => {
+  await page.evaluate((kind) => { const { game } = window.cove; const { x, z } = game.village.placed('island').find((item) => item.kind === kind); Object.assign(game.player, { x: x + (kind === 'arcadehall' ? 3.5 : 3), z: z + 5.4, dx: 0, dz: -1 }); }, kind);
+  await prompted(page, `Go into ${name}`);
+};
+const aimed = (course) => {
+  let best = { room: -1 };
+  for (let angle = ANGLE.least + 0.2; angle < ANGLE.most; angle += 0.04) {
+    let run = 0;
+    for (let power = 0.1; power <= 1; power += 0.01) {
+      const shot = pitch(angle, power);
+      let end = null;
+      for (let time = 0; !end || end === 'knock'; time += 1 / 60) { end = fly(shot, course, time, 1 / 60); if (shot.rested) break; }
+      run = end === 'in' ? run + 1 : 0;
+      if (run > best.room) best = { room: run, angle, power: power - run * 0.005 };
+    }
+  }
+  return best;
 };
 
 const settled = (page) => until(page, (g) => !g.actions.busy);
@@ -605,6 +634,271 @@ const checks = {
     assert.equal(await later.locator('#panel').isVisible(), false);
     return errors;
   },
+  async pets() {
+    const { page, errors, context } = await open({ url });
+    await state(page, (g) => { g.village.save.gems = 5000; });
+    await outside(page, 'petshop', 'the pet shop');
+    await until(page, (g) => g.place === 'petshop' && !g.busy);
+    await state(page, (g) => { const { x, z } = g.middle(g.village.placed('petshop').find((item) => item.kind === 'petcounter')); Object.assign(g.player, { x, z: z + 1.5, dx: 0, dz: -1 }); });
+    await prompted(page, 'Look at the pets');
+    await page.waitForSelector('#panel [data-act=adopt]');
+    assert.equal(await page.locator('#panel [data-act=adopt]').count(), 19);
+    await act(page, 'adopt', 'cinnamoroll');
+    await page.waitForSelector('#panel .care');
+    assert.equal(await state(page, (g) => g.village.save.gems), 2400);
+    await page.fill('#panel .care input', 'Biscuit <b>');
+    await page.press('#panel .care input', 'Enter');
+    await until(page, (g) => g.village.save.pets[0].name.startsWith('Biscuit'));
+    assert.equal(await page.locator('#panel .care b b').count(), 0);
+    await state(page, (g) => { g.village.save.pets[0].food = 20; g.village.gain('petstar', 1); g.ui.draw(); });
+    await act(page, 'feed', 'petstar');
+    await until(page, (g) => g.village.save.pets[0].food > 35 && !g.village.count('petstar'));
+    await act(page, 'cuddle');
+    await act(page, 'nap');
+    await until(page, (g) => g.village.save.pets[0].asleep);
+    await act(page, 'nap');
+    await until(page, (g) => !g.village.save.pets[0].asleep);
+    await page.keyboard.press('Escape');
+    await stand(page, 6, 8.4, 0, 1);
+    await page.keyboard.down('KeyS');
+    await until(page, (g) => g.place === 'island' && !g.busy);
+    await page.keyboard.up('KeyS');
+    await page.keyboard.down('KeyD');
+    await page.waitForTimeout(1500);
+    await page.keyboard.up('KeyD');
+    await page.waitForTimeout(1500);
+    await page.keyboard.press('KeyP');
+    await page.waitForSelector('#panel .care');
+    await page.keyboard.press('Escape');
+    await state(page, (g) => g.save());
+    const later = await context.newPage();
+    later.on('pageerror', (error) => errors.push(error.message));
+    await page.close();
+    await later.goto(`${url}?hour=12`);
+    await later.locator('#title button', { hasText: /continue|back|play/i }).first().click();
+    await until(later, (g) => g.mode === 'play');
+    assert.equal(await state(later, (g) => `${g.village.save.pets[0].breed} ${g.village.save.out === g.village.save.pets[0].id}`), 'cinnamoroll true');
+    return errors;
+  },
+  async papertoss() {
+    const { page, errors } = await open({ url });
+    await adopted(page, 'gemling-blue');
+    await state(page, (g) => void g.enterRoom('arcade'));
+    await until(page, (g) => g.place === 'arcade' && !g.busy);
+    const spot = await state(page, (g) => { const one = g.village.placed('arcade').find((item) => item.kind === 'tosscabinet'); return g.middle(one); });
+    await stand(page, spot.x, spot.z + 1.6, 0, -1);
+    await prompted(page, 'Play Paper Toss');
+    const gems = await state(page, (g) => g.village.save.gems);
+    await act(page, 'playcabinet');
+    await until(page, (g) => g.booth && !g.busy);
+    const { width, height } = page.viewportSize();
+    const reach = Math.min(width, height) * 0.42;
+    for (let i = 0; i < 12 && !(await state(page, (g) => g.ui.panel === 'result')); i++) {
+      await until(page, (g) => g.booth?.ready || g.ui.panel === 'result');
+      const course = await state(page, (g) => g.booth && structuredClone(g.booth.game.course));
+      if (!course) continue;
+      const { angle, power } = aimed(course);
+      const from = { x: width * 0.6, y: height * 0.35 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x - Math.cos(angle) * power * reach, from.y + Math.sin(angle) * power * reach, { steps: 6 });
+      await page.mouse.up();
+      await until(page, (g) => !g.booth?.ready);
+    }
+    await page.waitForSelector('#panel .result', { timeout: 20000 });
+    assert.equal(await state(page, (g) => g.ui.pets.result.won), true);
+    assert.equal(await state(page, (g) => g.village.save.gems), gems + 40);
+    assert.equal(await state(page, (g) => g.village.save.pets[0].energy < 100 && g.mode === 'play'), true);
+    return errors;
+  },
+  async bump() {
+    const { page, errors } = await open({ url });
+    await adopted(page, 'kirby');
+    await state(page, (g) => void g.enterRoom('arcade').then(() => g.openCabinet('bump')));
+    await page.waitForSelector('#panel [data-act=playcabinet]');
+    const gems = await state(page, (g) => g.village.save.gems);
+    await act(page, 'playcabinet');
+    await until(page, (g) => g.booth && !g.busy);
+    for (let i = 0; i < 900 && !(await state(page, (g) => g.ui.panel === 'result')); i++) {
+      if (await state(page, (g) => g.booth?.game.phase === 'push')) await page.keyboard.press('KeyE');
+      await page.waitForTimeout(40);
+    }
+    await page.waitForSelector('#panel .result');
+    assert.equal(await state(page, (g) => g.ui.pets.result.won), true);
+    assert.equal(await state(page, (g) => g.village.save.gems), gems + 30);
+    await state(page, (g) => { g.village.save.pets[0].energy = 16; g.openCabinet('bump'); });
+    assert.equal(await page.locator('#panel [data-act=playcabinet]:enabled').count(), 0);
+    return errors;
+  },
+  async hushfall() {
+    const { page, errors } = await open({ url, player: 'kimja' });
+    await state(page, (g) => void g.enterRoom('arcade'));
+    await until(page, (g) => g.place === 'arcade' && !g.busy);
+    const screen = await state(page, (g) => { const at = { x: 0, y: 0 }; const { x, z } = g.middle(g.village.placed('arcade').find((item) => item.kind === 'hushfallcabinet')); g.stage.toScreen(x, 1.5, z, at); return at; });
+    await page.mouse.click(screen.x, screen.y);
+    await page.waitForSelector('#hushfall.on', { timeout: 40000 });
+    const frame = page.frames().find((one) => one.url().includes('hushfall'));
+    await frame.click('[data-go]');
+    assert.equal(await frame.evaluate(() => window.hushfall.game.save.hero), 'kimja');
+    await frame.evaluate(() => void window.hushfall.begin(4));
+    await frame.waitForFunction(() => window.hushfall.game.phase === 'fight', null, { timeout: 40000 });
+    const met = await frame.evaluate(async () => {
+      const { game } = window.hushfall;
+      const seen = new Set();
+      const until = performance.now() + 6000;
+      while (performance.now() < until) { game.player.hp = game.player.maxHp; game.foes.forEach((foe) => seen.add(foe)); await new Promise((done) => setTimeout(done, 50)); }
+      return { seen: seen.size, lost: [...seen].filter((foe) => foe.alive && !game.foes.includes(foe)).length };
+    });
+    assert.ok(met.seen > 0, 'monsters arrive');
+    assert.equal(met.lost, 0, 'living monsters stay until they are beaten');
+    for (let i = 0; i < 200; i++) {
+      const phase = await frame.evaluate(() => { const { game } = window.hushfall; game.player.hp = game.player.maxHp; for (const foe of game.foes) if (foe.alive) game.damageFoe(foe, 99999, {}); return game.phase; });
+      if (phase === 'choice') await frame.click('.card').catch(() => {});
+      if (phase === 'portals') break;
+      await page.waitForTimeout(200);
+    }
+    const gems = await state(page, (g) => g.village.save.gems);
+    await frame.click('.pause-btn');
+    await frame.click('[data-quit]');
+    await frame.click('[data-stay]');
+    await frame.click('[data-resume]');
+    assert.equal(await frame.evaluate(() => window.hushfall.game.phase), 'portals');
+    await frame.click('.pause-btn');
+    await frame.click('[data-quit]');
+    await frame.click('[data-end]');
+    await page.waitForFunction((gems) => window.cove.game.village.save.gems === gems + 12, gems, { timeout: 15000 });
+    await frame.locator('.sheet .btn', { hasText: /character/i }).click();
+    await frame.locator('.select .btn', { hasText: 'Back' }).first().click();
+    await frame.click('[data-leave]');
+    await page.waitForSelector('#hushfall', { state: 'detached' });
+    const z = await state(page, (g) => g.player.z);
+    await page.keyboard.down('KeyS');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('KeyS');
+    assert.ok(await state(page, (g) => g.player.z) > z + 0.5, 'walks after Hushfall');
+    return errors;
+  },
+  async petdetails() {
+    const { page, errors } = await open({ url });
+    await state(page, (g) => void g.enterRoom('arcade'));
+    await until(page, (g) => g.place === 'arcade' && !g.busy);
+    const prizes = await state(page, (g) => { const at = { x: 0, y: 0 }; const { x, z } = g.middle(g.village.placed('arcade').find((item) => item.kind === 'prizecounter')); g.stage.toScreen(x, 0.6, z, at); return at; });
+    await page.mouse.click(prizes.x, prizes.y);
+    await until(page, (g) => g.ui.panel === 'scores');
+    await state(page, (g) => { g.closePanel(); void g.leaveRoom(); });
+    await until(page, (g) => g.place === 'island' && !g.busy);
+    await adopted(page, 'mimitchi');
+    await page.keyboard.press('KeyI');
+    await page.waitForSelector('#panel [data-act=tab]');
+    await state(page, (g) => { g.village.save.pets[0].food = 20; });
+    await act(page, 'tab', 'pets');
+    await page.locator('#panel .grid button', { hasText: 'supper' }).first().click();
+    await page.waitForSelector('#panel .care');
+    await page.fill('#panel [data-set=petname]', 'Momo');
+    await act(page, 'cuddle');
+    assert.equal(await state(page, (g) => g.village.save.pets[0].name), 'Momo');
+    assert.ok(await state(page, (g) => g.village.save.pets[0].cuddled > 0), 'the click after renaming still counts');
+    await page.keyboard.press('Escape');
+    await state(page, (g) => void g.enterRoom('arcade').then(() => g.openCabinet('toss')));
+    await page.waitForSelector('#panel [data-act=playcabinet]');
+    const gems = await state(page, (g) => g.village.save.gems);
+    await page.evaluate(() => { const { game } = window.cove; game.act('level', 'easy'); game.act('playcabinet', ''); game.ui.pets.level = 'hard'; });
+    await until(page, (g) => g.booth && !g.busy);
+    await state(page, (g) => { Object.assign(g.booth.game, { round: 1, landed: 2, thrown: 3, total: 5, marks: [true, true, false] }); });
+    const { width, height } = page.viewportSize();
+    const reach = Math.min(width, height) * 0.42;
+    for (let i = 0; i < 2 && !(await state(page, (g) => g.booth?.decided)); i++) {
+      await until(page, (g) => g.booth?.ready);
+      const { angle, power } = aimed(await state(page, (g) => structuredClone(g.booth.game.course)));
+      await page.mouse.move(700, 300);
+      await page.mouse.down();
+      await page.mouse.move(700 - Math.cos(angle) * power * reach, 300 + Math.sin(angle) * power * reach, { steps: 5 });
+      await state(page, (g) => g.input.grab('tap', 10, 10));
+      await page.mouse.up();
+      await until(page, (g) => g.booth && !g.booth.game.shot);
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#panel .result');
+    assert.deepEqual(await state(page, (g) => [g.ui.pets.result.won, g.ui.pets.level]), [true, 'easy']);
+    assert.equal(await state(page, (g) => g.village.save.gems), gems + 40, 'leaving after the winning throw still pays, at the level played');
+    return errors;
+  },
+  async hushfallpad() {
+    const { page, errors } = await open({ url });
+    await page.context().addInitScript(() => {
+      const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      window.pad = pad;
+      navigator.getGamepads = () => [pad];
+    });
+    await state(page, (g) => void g.enterRoom('arcade').then(() => g.openHushfall()));
+    await page.waitForSelector('#hushfall');
+    await page.keyboard.press('KeyI');
+    assert.equal(await state(page, (g) => g.ui.panel), null, 'island keys are off behind Hushfall');
+    await page.waitForSelector('#hushfall.on', { timeout: 40000 });
+    const frame = page.frames().find((one) => one.url().includes('hushfall'));
+    const press = async (index) => { for (const on of [true, false]) { await frame.evaluate(([i, on]) => { window.pad.buttons[i].pressed = on; }, [index, on]); await page.waitForTimeout(110); } };
+    await press(0);
+    await frame.waitForSelector('.select');
+    await press(15);
+    assert.equal(await frame.evaluate(() => document.activeElement.classList.contains('main')), true);
+    await frame.evaluate(() => document.querySelector('[data-level=medium]').focus());
+    await press(0);
+    assert.equal(await frame.evaluate(() => document.activeElement.dataset.level), 'medium', 'the chosen difficulty keeps focus');
+    await frame.evaluate(() => { document.querySelector('[data-level=easy]').click(); document.querySelector('.info .main').focus(); });
+    await press(0);
+    await frame.waitForSelector('.hud', { timeout: 20000, state: 'attached' });
+    await page.waitForTimeout(1500);
+    assert.equal(await frame.evaluate(() => window.hushfall.game.input.take('dash')), false, 'starting a run does not dash');
+    await press(9);
+    await frame.waitForSelector('[data-resume]');
+    await press(9);
+    await frame.waitForSelector('[data-resume]', { state: 'detached' });
+    await page.waitForTimeout(400);
+    assert.equal(await frame.$('[data-resume]'), null, 'Start resumes and does not pause again');
+    await press(9);
+    await frame.click('[data-quit]');
+    await frame.waitForSelector('[data-stay]');
+    await frame.click('[data-end]');
+    await frame.click('[data-home]');
+    await frame.waitForSelector('.select');
+    await press(1);
+    await frame.waitForSelector('.title [data-leave]');
+    await press(1).catch(() => {});
+    await page.waitForSelector('#hushfall', { state: 'detached' });
+    await page.waitForTimeout(300);
+    assert.equal(await state(page, (g) => `${g.ui.panel} ${g.mode}`), 'null play');
+    for (let i = 0; i < 6; i++) {
+      await state(page, (g) => g.openHushfall());
+      await page.waitForSelector('#hushfall.on', { timeout: 40000 });
+      await state(page, (g) => g.closeHushfall());
+    }
+    assert.equal(await state(page, (g) => g.stage.renderer.getContext().isContextLost()), false);
+    return errors;
+  },
+  async olderisland() {
+    const { page, errors, context } = await open({ url });
+    await state(page, (g) => g.save());
+    const { text, kept } = await page.evaluate(() => {
+      const old = JSON.parse(localStorage['carat-cove-village-v1']);
+      const save = old.save ?? old;
+      for (const key of ['pets', 'out', 'best']) delete save[key];
+      save.places.island = save.places.island.filter((item) => !['petshop', 'arcadehall'].includes(item.kind));
+      return { text: JSON.stringify(old), kept: save.places.island.length };
+    });
+    const later = await context.newPage();
+    later.on('pageerror', (error) => errors.push(error.message));
+    await page.close();
+    await later.addInitScript((text) => { if (!sessionStorage.once) { sessionStorage.once = '1'; localStorage.setItem('carat-cove-village-v1', text); } }, text);
+    await later.goto(`${url}?hour=12`);
+    await later.locator('#title button', { hasText: /continue|back|play/i }).first().click();
+    await until(later, (g) => g.mode === 'play');
+    assert.deepEqual(await state(later, (g) => ['petshop', 'arcadehall'].map((kind) => g.village.placed('island').filter((item) => item.kind === kind).length)), [1, 1]);
+    assert.ok(await state(later, (g) => g.village.placed('island').length) >= kept + 2, 'kept every placement');
+    await state(later, (g) => { g.ui.panel && g.closePanel(); });
+    await outside(later, 'arcadehall', 'the arcade');
+    await until(later, (g) => g.place === 'arcade' && !g.busy);
+    return errors;
+  },
 };
 
 const wanted = arg('only', '').split(',').filter(Boolean);
@@ -618,7 +912,7 @@ while (names.length) {
     console.log(`ok    ${name}`);
   } catch (error) {
     failed++;
-    console.log(`FAIL  ${name}: ${error.message.split('\n').slice(0, 4).join(' | ')}`);
+    console.log(`FAIL  ${name}: ${error.message.split('\n').slice(0, 4).join(' | ')} ${error.stack.match(/playtest\.mjs:\d+/g)?.join(' ') ?? ''}`);
   }
   }));
   await Promise.all(opened.map((context) => context.close()));

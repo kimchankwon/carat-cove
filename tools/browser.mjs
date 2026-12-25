@@ -36,6 +36,9 @@ export const fillVillage = (page) => page.evaluate(async () => {
     const kind = extras[placed % extras.length];
     if ((x + z) % 3 === 0 && !village.canPlace('island', kind, x, z, 0)) { village.put('island', kind, x, z, 0); placed++; }
   }
+  village.save.gems += 9000;
+  for (const breed of ['cinnamoroll', 'kirby']) village.adopt(breed);
+  game.syncPets();
   await game.neighbours.sync(village);
   return { residents: village.save.residents.length, placed: village.placed('island').length };
 });

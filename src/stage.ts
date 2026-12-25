@@ -39,6 +39,7 @@ export class Stage {
   indoors = false;
   dreaming: number | null = null;
   showing = false;
+  view: { pitch: number; distance: number; half: number; lift: number } | null = null;
   pitch = 0.63;
   distance = 24;
   halfWidth = 20;
@@ -141,16 +142,18 @@ export class Stage {
   }
 
   follow(x: number, z: number, dt: number, decorating: boolean, close = false) {
+    const { view } = this;
     const rate = dt > 0 ? (close ? 5 : 7) : 1e9;
     const step = dt > 0 ? dt : 1;
     this.focus.x = damp(this.focus.x, x, rate, step);
     this.focus.z = damp(this.focus.z, z, rate, step);
-    this.pitch = damp(this.pitch, decorating ? 0.95 : this.showing ? 0.56 : this.indoors ? 0.78 : 0.63, 6, step);
-    this.distance = damp(this.distance, this.showing ? 27 : this.dreaming !== null && this.camera.aspect > 1.2 ? 16.5 : this.indoors ? 20 : decorating ? 29 : close ? 19 : 25, close ? 4 : 6, step);
+    this.pitch = damp(this.pitch, view ? view.pitch : decorating ? 0.95 : this.showing ? 0.56 : this.indoors ? 0.78 : 0.63, 6, step);
+    this.distance = damp(this.distance, view ? Math.max(view.distance, view.half / (Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * (this.camera.aspect < 1 ? 1.22 : 1))) : this.showing ? 27 : this.dreaming !== null && this.camera.aspect > 1.2 ? 16.5 : this.indoors ? 20 : decorating ? 29 : close ? 19 : 25, close ? 4 : 6, step);
     const reach = this.distance * (this.camera.aspect < 1 ? 1.22 : 1);
     this.halfWidth = Math.tan((this.camera.fov * Math.PI) / 360) * reach * this.camera.aspect * 1.75 + 4;
-    this.camera.position.set(this.focus.x, Math.sin(this.pitch) * reach + 0.8, this.focus.z + Math.cos(this.pitch) * reach);
-    this.camera.lookAt(this.focus.x, 0.8, this.focus.z);
+    const lift = view?.lift ?? 0.8;
+    this.camera.position.set(this.focus.x, Math.sin(this.pitch) * reach + lift, this.focus.z + Math.cos(this.pitch) * reach);
+    this.camera.lookAt(this.focus.x, lift, this.focus.z);
     shared.uFocus.value.copy(this.focus);
   }
 
@@ -224,12 +227,14 @@ export class Stage {
 const projected = new THREE.Vector3();
 
 export class Thumbnails {
-  private target = new THREE.WebGLRenderTarget(128, 128, { samples: 4 });
+  private target: THREE.WebGLRenderTarget;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
   private cache = new Map<string, string>();
 
-  constructor(private renderer: THREE.WebGLRenderer, private geometryOf: (model: string) => THREE.BufferGeometry) {}
+  constructor(private renderer: THREE.WebGLRenderer, private geometryOf: (model: string) => THREE.BufferGeometry, private size = 128) {
+    this.target = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+  }
 
   get(model: string, color = 0xffffff) {
     const key = `${model}:${color}`;
@@ -260,8 +265,9 @@ export class Thumbnails {
     this.renderer.setClearColor(0, 0);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    const pixels = new Uint8Array(128 * 128 * 4);
-    this.renderer.readRenderTargetPixels(this.target, 0, 0, 128, 128, pixels);
+    const { size } = this;
+    const pixels = new Uint8Array(size * size * 4);
+    this.renderer.readRenderTargetPixels(this.target, 0, 0, size, size, pixels);
     this.renderer.setRenderTarget(null);
     this.renderer.setClearColor(kept.clear, kept.alpha);
     shared.uLit.value.copy(kept.lit);
@@ -275,10 +281,10 @@ export class Thumbnails {
     this.scene.remove(mesh);
     mesh.dispose();
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 128;
+    canvas.width = canvas.height = size;
     const context = canvas.getContext('2d')!;
-    const image = context.createImageData(128, 128);
-    for (let y = 0; y < 128; y++) image.data.set(pixels.subarray((127 - y) * 512, (128 - y) * 512), y * 512);
+    const image = context.createImageData(size, size);
+    for (let y = 0; y < size; y++) image.data.set(pixels.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
     context.putImageData(image, 0, 0);
     const url = canvas.toDataURL();
     this.cache.set(key, url);

@@ -1,9 +1,9 @@
-export type Button = 'use' | 'back' | 'pockets' | 'decorate' | 'journal' | 'craft' | 'turn' | 'songs' | 'emotes' | 'up' | 'down' | 'left' | 'right';
+export type Button = 'use' | 'back' | 'pockets' | 'decorate' | 'journal' | 'craft' | 'turn' | 'songs' | 'emotes' | 'pets' | 'up' | 'down' | 'left' | 'right';
 export const STEPS: Partial<Record<Button, [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const ARROWS: Record<string, Button> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 const PADS: [number, Button][] = [[12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
-const KEYS: Record<string, Button> = { KeyE: 'use', Space: 'use', Enter: 'use', Escape: 'back', KeyI: 'pockets', KeyB: 'decorate', KeyJ: 'journal', KeyC: 'craft', KeyR: 'turn', KeyM: 'songs', KeyQ: 'emotes' };
-const PAD: [number, Button][] = [[0, 'use'], [1, 'back'], [2, 'pockets'], [3, 'journal'], [4, 'turn'], [9, 'back'], [8, 'decorate'], [5, 'craft'], [6, 'emotes']];
+const KEYS: Record<string, Button> = { KeyE: 'use', Space: 'use', Enter: 'use', Escape: 'back', KeyI: 'pockets', KeyB: 'decorate', KeyJ: 'journal', KeyC: 'craft', KeyR: 'turn', KeyM: 'songs', KeyQ: 'emotes', KeyP: 'pets' };
+const PAD: [number, Button][] = [[0, 'use'], [1, 'back'], [2, 'pockets'], [3, 'journal'], [4, 'turn'], [9, 'back'], [8, 'decorate'], [5, 'craft'], [6, 'emotes'], [10, 'pets']];
 
 export class Input {
   x = 0;
@@ -11,11 +11,13 @@ export class Input {
   run = false;
   menu = false;
   choosing = false;
-  device: 'keys' | 'touch' | 'pad' = 'keys';
   touch = matchMedia('(pointer: coarse)').matches;
+  device: 'keys' | 'touch' | 'pad' = this.touch ? 'touch' : 'keys';
   onButton: (button: Button) => void = () => undefined;
   onTap: (x: number, y: number) => void = () => undefined;
   onHover: (x: number, y: number, held: boolean) => void = () => undefined;
+  grab: ((phase: 'down' | 'move' | 'up' | 'tap' | 'cancel', x: number, y: number) => void) | null = null;
+  private grabbed = -1;
   pilot: ((input: Input) => void) | null = null;
   private keys = new Set<string>();
   private stick = { id: -1, x: 0, z: 0, ox: 0, oy: 0 };
@@ -38,18 +40,25 @@ export class Input {
       if (button && !event.repeat) this.onButton(button);
     });
     window.addEventListener('keyup', (event) => { if (event.key === 'Meta') this.keys.clear(); else this.keys.delete(event.code); });
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => { this.keys.clear(); if (this.grabbed >= 0) this.grab?.('cancel', 0, 0); this.grabbed = -1; });
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
       this.touch = event.pointerType === 'touch';
       this.device = this.touch ? 'touch' : 'keys';
       (document.activeElement as HTMLElement | null)?.blur?.();
+      if (this.grab) {
+        const first = this.grabbed < 0;
+        if (first) this.grabbed = event.pointerId;
+        this.grab(first ? 'down' : 'tap', event.clientX, event.clientY);
+        return;
+      }
       if (this.touch && event.clientX < window.innerWidth * 0.5 && event.clientY > window.innerHeight * 0.45 && this.stick.id < 0) {
         this.stick = { id: event.pointerId, x: 0, z: 0, ox: event.clientX, oy: event.clientY };
       }
       this.down = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
     });
     window.addEventListener('pointermove', (event) => {
+      if (event.pointerId === this.grabbed) { this.grab?.('move', event.clientX, event.clientY); return; }
       if (event.pointerId === this.stick.id) {
         const dx = (event.clientX - this.stick.ox) / 52;
         const dy = (event.clientY - this.stick.oy) / 52;
@@ -63,6 +72,11 @@ export class Input {
       } else if ((event.pointerType === 'mouse' && event.target === canvas) || this.down?.id === event.pointerId) this.onHover(event.clientX, event.clientY, this.down?.id === event.pointerId);
     });
     const release = (event: PointerEvent) => {
+      if (event.pointerId === this.grabbed) {
+        this.grabbed = -1;
+        this.grab?.(event.type === 'pointercancel' ? 'cancel' : 'up', event.clientX, event.clientY);
+        return;
+      }
       const { down } = this;
       const dragged = down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 14;
       if (event.pointerId === this.stick.id) {
@@ -74,6 +88,17 @@ export class Input {
     };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
+  }
+
+  hold(grab: Input['grab']) {
+    this.grab = grab;
+    this.grabbed = -1;
+    this.down = null;
+  }
+
+  ignoreHeldButtons() {
+    this.keys.clear();
+    this.padBefore = navigator.getGamepads?.().find((pad) => pad?.connected)?.buttons.map((button) => button.pressed) ?? [];
   }
 
   private repeat(way: Button) {

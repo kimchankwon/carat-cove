@@ -3,6 +3,7 @@ import '@fontsource-variable/nunito';
 import './style.css';
 import { MINITEEN, byId } from './characters.ts';
 import { drawPortrait, loadArt } from './figures.ts';
+import { keepFile } from './files.ts';
 import { Game } from './game.ts';
 import { readSave } from './keep.ts';
 import { Village } from './village.ts';
@@ -49,10 +50,7 @@ function portraits() {
 }
 
 function saveBroken(text: string) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  link.download = 'carat-cove-damaged.json';
-  link.click();
+  keepFile('carat-cove-damaged.json', new Blob([text], { type: 'application/json' }));
 }
 
 title.addEventListener('click', (event) => {

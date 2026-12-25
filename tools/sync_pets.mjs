@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const source = resolve(process.argv[2] ?? '../pet-village');
 const python = process.argv[3] ?? 'python3';
@@ -19,4 +20,4 @@ for (const id of await page.evaluate(() => window.studio.critterKeys())) {
   }
 }
 await close();
-execFileSync(python, [new URL('pack_pets.py', import.meta.url).pathname, `${folder}/art/source/pet`, `${folder}/renders`], { stdio: 'inherit' });
+execFileSync(python, [fileURLToPath(new URL('pack_pets.py', import.meta.url)), `${folder}/art/source/pet`, `${folder}/renders`], { stdio: 'inherit' });

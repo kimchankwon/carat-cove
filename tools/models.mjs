@@ -1,6 +1,6 @@
 import { arg, launch, start } from './browser.mjs';
 
-const url = arg('url', 'http://localhost:5419/');
+const url = arg('url', 'http://localhost:5417/');
 const out = arg('out', 'playtest-output/models.png');
 const size = Number(arg('size', '300'));
 const names = arg('names', '').split(',').filter(Boolean);

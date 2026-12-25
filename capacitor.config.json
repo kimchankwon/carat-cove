@@ -1,0 +1,8 @@
+{
+  "appId": "com.kimchankwon.caratcove",
+  "appName": "Carat Cove",
+  "webDir": "dist",
+  "backgroundColor": "#bfe3f7",
+  "zoomEnabled": false,
+  "ios": { "contentInset": "never", "scrollEnabled": false, "allowsLinkPreview": false }
+}

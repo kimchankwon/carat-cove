@@ -5,6 +5,7 @@ import { byId, speech, type Miniteen } from './characters.ts';
 import { Clock, isNight } from './clock.ts';
 import { Field, Prop, Thread, type Look } from './field.ts';
 import { Figure, drawPortrait, keepCalm, loadArt, type Act, type Pose } from './figures.ts';
+import { keepFile } from './files.ts';
 import { Input, STEPS, type Button } from './input.ts';
 import { PLAZA, WIDTH, DEPTH, groundOpen, sandAmount, waterAt } from './island.ts';
 import { ITEMS, shapeOf, type Item } from './items.ts';
@@ -1491,10 +1492,7 @@ export class Game {
   private savePoster() {
     const canvas = document.getElementById('poster') as HTMLCanvasElement | null;
     if (!canvas) return;
-    const link = document.createElement('a');
-    link.download = `carat-cove-concert-${this.clock.day()}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    canvas.toBlob((picture) => { if (picture) keepFile(`carat-cove-concert-${this.clock.day()}.png`, picture); }, 'image/png');
   }
 
   private async welcome(id: string) {
@@ -2056,11 +2054,7 @@ export class Game {
 
   private exportSave() {
     this.save();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(this.village.save)], { type: 'application/json' }));
-    link.download = `carat-cove-${this.clock.day()}.json`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    keepFile(`carat-cove-${this.clock.day()}.json`, new Blob([JSON.stringify(this.village.save)], { type: 'application/json' }));
   }
 
   private async reset() {

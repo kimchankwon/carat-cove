@@ -64,7 +64,7 @@ button,.button{transition:transform .12s ease-out,background .15s,border-color .
 .bubble img{width:100%;height:100%}
 .bubble.done{background:#3f8a5a!important}.bubble.shout{width:max-content;max-width:240px;height:auto;border-radius:20px 20px 20px 6px;padding:9px 15px;font-weight:800;font-size:15px;line-height:1.25}
 .bubble.ask{background:var(--deep);color:#fff;font:400 30px/42px 'Jua','Nunito Variable',sans-serif;text-align:center}
-#talk{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(820px,calc(100vw - 24px));display:flex;align-items:flex-end;z-index:6}
+#talk{position:fixed;left:calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right))/2);bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(820px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));display:flex;align-items:flex-end;z-index:6}
 #talk{animation:rise .26s cubic-bezier(.2,1.25,.4,1)}@keyframes rise{from{opacity:0;translate:0 26px}}#talk .answers button{transition:transform .12s,background .15s}#talk.ready .answers button{animation:pop .24s backwards cubic-bezier(.2,1.4,.4,1)}#talk.ready .answers button:nth-child(2){animation-delay:.04s}#talk.ready .answers button:nth-child(3){animation-delay:.08s}#talk.ready .answers button:nth-child(n+4){animation-delay:.12s}
 #talk canvas{width:190px;height:190px;margin-right:-26px;flex:none;filter:drop-shadow(0 4px 0 #4a3a5a33);position:relative;z-index:1}
 #talk .card{flex:1;min-width:0;background:var(--paper);border-radius:30px;padding:30px 28px 18px 40px;position:relative;box-shadow:0 6px 0 #4a3a5a26}
@@ -75,7 +75,7 @@ button,.button{transition:transform .12s ease-out,background .15s,border-color .
 #talk .answers button,footer button,.button,.recipes button{background:#fbe7e8;border-radius:99px;padding:9px 18px;font-weight:800;font-size:15px}
 #talk .answers button:hover,footer button:hover,.button:hover{background:var(--rose)}
 #talk .answers button:focus-visible{background:var(--rose)}
-#panel{position:fixed;inset:0;background:#4a3a5a55;display:grid;place-items:center;z-index:5;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+#panel{position:fixed;inset:0;background:#4a3a5a55;display:grid;place-items:center;z-index:5;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 #panel section{background:var(--paper);border-radius:32px;width:min(860px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 8px 0 #4a3a5a33}
 #panel .rise{animation:rise .28s cubic-bezier(.2,1.2,.4,1)}#panel .rise .body :is(.grid,.plans,.recipes,.friends,.cards)>*,#panel .turn .body :is(.grid,.plans,.recipes,.friends,.cards)>*{animation:pop .26s backwards cubic-bezier(.2,1.35,.4,1);animation-delay:calc(var(--i,0)*16ms)}
 #panel{animation:dim .2s}@keyframes dim{from{background:#4a3a5a00}}
@@ -118,7 +118,7 @@ footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 .songs{display:grid;gap:6px}.songs button{display:flex;gap:12px;align-items:baseline;text-align:left;padding:12px 18px;border-radius:16px;background:#fff;border:2px solid var(--line)}.songs span{color:var(--soft);font-weight:700}.songs [aria-pressed=true]{background:var(--rose);border-color:var(--deep)}
 .settings{display:grid;gap:4px}.settings label{display:flex;justify-content:space-between;align-items:center;gap:20px;font-weight:800;padding:10px 2px;border-bottom:2px solid var(--line)}
 .settings input[type=range]{width:min(260px,46vw);accent-color:var(--deep)}.settings input[type=checkbox]{width:24px;height:24px;accent-color:var(--deep)}.settings select{background:#fbe7e8;border-radius:12px;padding:8px 12px;font-weight:800}
-#decorbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:min(900px,calc(100vw - 24px));background:var(--paper);border-radius:26px;padding:10px 14px;box-shadow:0 5px 0 #4a3a5a26}
+#decorbar{position:absolute;left:calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right))/2);transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:min(900px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));background:var(--paper);border-radius:26px;padding:10px 14px;box-shadow:0 5px 0 #4a3a5a26}
 #decorbar .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #decorbar .row p{flex:1;font-weight:800;min-width:150px;font-size:14px}
 #decorbar .row button{background:#fbe7e8;border-radius:99px;padding:8px 15px;font-weight:800;font-size:14px}

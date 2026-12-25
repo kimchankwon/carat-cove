@@ -42,6 +42,10 @@ npm install
 npm run dev
 ```
 
+## iPhone app
+
+`ios` holds a landscape iPhone app with the whole game inside, so it opens offline. `npm run ios` builds the game into it (needs Node 24). [docs/ios.md](docs/ios.md) has the steps for TestFlight.
+
 ## Checks
 
 | Command | What it does |

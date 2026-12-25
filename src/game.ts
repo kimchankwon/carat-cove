@@ -8,7 +8,7 @@ import { Figure, drawPortrait, keepCalm, loadArt, petArt, type Act, type Pose } 
 import { keepFile } from './files.ts';
 import { Input, STEPS, type Button } from './input.ts';
 import { PLAZA, WIDTH, DEPTH, groundOpen, sandAmount, waterAt } from './island.ts';
-import { BUILDINGS, ITEMS, PUBLIC, shapeOf, type Item } from './items.ts';
+import { BUILDINGS, COUNTERS, ITEMS, PUBLIC, shapeOf, type Item } from './items.ts';
 import { clamp, pick, damp } from './math.ts';
 import { Keeper } from './keep.ts';
 import { geometryOf } from './models.ts';
@@ -714,7 +714,7 @@ export class Game {
         if (where && this.isWater(x, z)) return { label: 'Fish here', run: () => this.startFishing(where), x, z };
       }
     }
-    const near = !best && player.speed < 0.1 ? this.companions.nearest(player.x, player.z, 2) : null;
+    const near = !best && player.speed < 0.1 ? this.companions.nearest(player.x + player.dx * 0.9, player.z + player.dz * 0.9, 0.85) : null;
     if (near) return { label: `Care for ${near.name}`, run: () => this.careFor(near), x: player.x, z: player.z };
     return best;
   }
@@ -2298,6 +2298,18 @@ export class Game {
       if (Math.hypot(at.x - clientX, at.y - clientY) > window.innerHeight * 0.05) continue;
       if (Math.hypot(x - this.player.x, z - this.player.z) < 4) this.careFor(pet);
       else this.walkTo(x, z, () => this.careFor(pet));
+      return;
+    }
+    for (const one of village.placed(place)) {
+      const tall = COUNTERS[one.kind];
+      if (!tall) continue;
+      const [w, d] = footprint(one.kind, one.turn);
+      const front = one.z + d;
+      this.stage.toScreen(one.x, tall, one.z + d / 2, at);
+      const [left, top] = [at.x, at.y];
+      this.stage.toScreen(one.x + w, 0, front, at);
+      if (clientX < left || clientX > at.x || clientY < top || clientY > at.y) continue;
+      this.walkTo(one.x + w / 2, front + 0.5, () => { this.player.dx = 0; this.player.dz = -1; this.findTarget()?.run(); });
       return;
     }
     const item = village.itemAt(place, Math.floor(ground.x), Math.floor(ground.z), true);

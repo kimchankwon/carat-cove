@@ -219,9 +219,9 @@ const NATURE: Record<string, Shape> = {
   petcounter: { size: [4, 1], solid: true, model: 'petcounter' },
   vettable: { size: [2, 1], solid: true, model: 'vettable' },
   foodshelf: { size: [2, 1], solid: true, model: 'foodshelf' },
-  tosscabinet: { size: [2, 1], solid: true, model: 'tosscabinet', light: 0x9fd8ff },
-  bumpcabinet: { size: [2, 1], solid: true, model: 'bumpcabinet', light: 0xffa9c6 },
-  hushfallcabinet: { size: [2, 1], solid: true, model: 'hushfallcabinet', light: 0xb9a8ff },
+  tosscabinet: { size: [2, 2], solid: true, model: 'tosscabinet', light: 0x46667c },
+  bumpcabinet: { size: [2, 2], solid: true, model: 'bumpcabinet', light: 0x7c4c60 },
+  hushfallcabinet: { size: [2, 2], solid: true, model: 'hushfallcabinet', light: 0x5a5280 },
   prizecounter: { size: [3, 1], solid: true, model: 'prizecounter' },
 };
 
@@ -230,6 +230,7 @@ export const PUBLIC: Record<string, { room: string; name: string; color: number;
   petshop: { room: 'petshop', name: 'the pet shop', color: 0x8fd3b8, spot: [38, 54] },
   arcadehall: { room: 'arcade', name: 'the arcade', color: 0xb9a8ff, spot: [76, 57] },
 };
+export const COUNTERS: Record<string, number> = { petcounter: 1.3, foodshelf: 2.2, vettable: 1.2, tosscabinet: 2.2, bumpcabinet: 2.2, hushfallcabinet: 2.2, prizecounter: 1.2 };
 export const isShape = (kind: string) => Object.hasOwn(NATURE, kind) || Object.hasOwn(ITEMS, kind);
 export const keepsake = (item: Item) => item.id === 'workbench' || item.kind === 'home';
 

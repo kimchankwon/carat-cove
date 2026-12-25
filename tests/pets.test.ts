@@ -192,7 +192,7 @@ test('public rooms fit, leave the way in clear and are never saved', () => {
         taken.add(`${x},${z}`);
       }
     }
-    for (const item of list.filter((one) => /cabinet|counter|table|shelf/.test(one.kind) && one.kind !== 'prizecounter')) assert.ok(village.connected(place, 6, 9.5, item.x + 0.5, item.z + 1.5), `${place} ${item.kind}`);
+    for (const item of list.filter((one) => /cabinet|counter|table|shelf/.test(one.kind) && one.kind !== 'prizecounter')) assert.ok(village.connected(place, 6, 9.5, item.x + 0.5, item.z + footprint(item.kind, item.turn)[1] + 0.5), `${place} ${item.kind}`);
     village.placed(place);
     assert.equal(Object.hasOwn(village.save.places, place), false);
   }

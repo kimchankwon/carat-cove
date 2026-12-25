@@ -686,7 +686,7 @@ const checks = {
     await state(page, (g) => void g.enterRoom('arcade'));
     await until(page, (g) => g.place === 'arcade' && !g.busy);
     const spot = await state(page, (g) => { const one = g.village.placed('arcade').find((item) => item.kind === 'tosscabinet'); return g.middle(one); });
-    await stand(page, spot.x, spot.z + 1.4, 0, -1);
+    await stand(page, spot.x, spot.z + 1.6, 0, -1);
     await prompted(page, 'Play Paper Toss');
     const gems = await state(page, (g) => g.village.save.gems);
     await act(page, 'playcabinet');
@@ -734,9 +734,8 @@ const checks = {
     const { page, errors } = await open({ url, player: 'kimja' });
     await state(page, (g) => void g.enterRoom('arcade'));
     await until(page, (g) => g.place === 'arcade' && !g.busy);
-    const spot = await state(page, (g) => { const one = g.village.placed('arcade').find((item) => item.kind === 'hushfallcabinet'); return g.middle(one); });
-    await stand(page, spot.x, spot.z + 1.4, 0, -1);
-    await prompted(page, 'Play Hushfall');
+    const screen = await state(page, (g) => { const at = { x: 0, y: 0 }; const { x, z } = g.middle(g.village.placed('arcade').find((item) => item.kind === 'hushfallcabinet')); g.stage.toScreen(x, 1.5, z, at); return at; });
+    await page.mouse.click(screen.x, screen.y);
     await page.waitForSelector('#hushfall.on', { timeout: 40000 });
     const frame = page.frames().find((one) => one.url().includes('hushfall'));
     await frame.click('[data-go]');

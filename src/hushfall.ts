@@ -9,6 +9,7 @@ export class HushfallScreen {
   private cover = document.createElement('div');
   private frame = document.createElement('iframe');
   private watch = 0;
+  private covered: Element[] = [];
 
   constructor(cabinet: Cabinet) {
     (window as Window & { hushfallCabinet?: Cabinet }).hushfallCabinet = cabinet;
@@ -19,10 +20,13 @@ export class HushfallScreen {
     this.frame.allow = 'autoplay; gamepad; fullscreen';
     this.frame.src = 'hushfall/index.html';
     this.cover.append(this.frame);
+    this.covered = [...document.body.children].filter((element) => !element.hasAttribute('inert'));
+    this.covered.forEach((element) => element.setAttribute('inert', ''));
     document.body.append(this.cover);
     this.cover.querySelector('button')!.focus({ preventScroll: true });
     const began = performance.now();
     this.watch = window.setInterval(() => {
+      if (navigator.getGamepads?.().some((pad) => pad?.buttons[1]?.pressed)) { cabinet.leave(); return; }
       if (this.frame.contentDocument?.querySelector('[data-leave]')) {
         window.clearInterval(this.watch);
         this.cover.classList.add('on');
@@ -31,8 +35,14 @@ export class HushfallScreen {
     }, 120);
   }
 
+  get started() {
+    return this.cover.classList.contains('on');
+  }
+
   dispose() {
     window.clearInterval(this.watch);
+    this.covered.forEach((element) => element.removeAttribute('inert'));
+    (this.frame.contentWindow as (Window & { hushfall?: { close: () => void } }) | null)?.hushfall?.close();
     this.frame.src = 'about:blank';
     this.cover.remove();
     delete (window as Window & { hushfallCabinet?: Cabinet }).hushfallCabinet;

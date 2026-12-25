@@ -3,7 +3,7 @@ import { ITEMS, isShape } from './items.ts';
 import { DEPTH, WIDTH } from './island.ts';
 import { FLOOR, breedOf, tidyName, type Pet } from './pets.ts';
 import { FIRST_STEPS } from './plans.ts';
-import { SAVE_KEY, SQUABBLES, TILL, defaultSettings, type Placed, type Save } from './village.ts';
+import { SAVE_KEY, SQUABBLES, TILL, defaultSettings, type Placed, type Save, type Till } from './village.ts';
 
 export const BACKUP_KEY = `${SAVE_KEY}-backup`;
 export const HOLDER_KEY = `${SAVE_KEY}-tab`;
@@ -87,7 +87,7 @@ export function readSave(text: string): Save {
       ...(Array.isArray(today.dreamt) ? { dreamt: texts(today.dreamt).filter(somebody) } : {}),
       ...(Array.isArray(today.gamed) ? { gamed: texts(today.gamed).filter(somebody) } : {}),
       ...(isNumber(today.wishes) ? { wishes: today.wishes } : {}),
-      ...(isRecord(today.earned) ? { earned: only<number>(today.earned, (till, value) => Object.hasOwn(TILL, till) && isNumber(value) && value >= 0) } : {}),
+      ...(isRecord(today.earned) ? { earned: only<number>(today.earned, (till, value) => Object.hasOwn(TILL, till) && isNumber(value) && value >= 0 && value <= TILL[till as Till]) } : {}),
       ...(isNumber(today.won) ? { won: Math.min(3, amount(today.won)) } : {}),
     },
     days: Math.floor(amount(raw.days, Math.max(1, residents.length - 2))),

@@ -17,6 +17,7 @@ interface Buddy {
   wait: number;
   act: { act: Act; until: number } | null;
   bubble: number;
+  play: Act | null;
 }
 
 export interface Thought { x: number; y: number; z: number; text: string; model: string | null }
@@ -24,6 +25,8 @@ export interface Thought { x: number; y: number; z: number; text: string; model:
 const GAP = 1.25;
 const CRUMB = 0.3;
 const THOUGHTS: Partial<Record<PetMood, { text: string; model: string | null }>> = { asleep: { text: 'Zzz', model: null }, hungry: { text: '', model: 'petbiscuit' }, sleepy: { text: 'Yawn', model: null }, sulky: { text: '...', model: null } };
+
+const PLAY: Record<string, Act> = { petball: 'hop', petbowl: 'talk', pettree: 'dance' };
 
 export class Companions {
   readonly group = new THREE.Group();
@@ -47,7 +50,7 @@ export class Companions {
     await Promise.all([...here].filter(([key]) => !this.buddies.has(key)).map(async ([key, { breed, pet, at }]) => {
       const art = await petArt(breed);
       if (run !== this.wanted || this.buddies.has(key)) return;
-      const buddy: Buddy = { pet, figure: new Figure(art, PET_SIZE, true).addTo(this.group), x: player.x, z: player.z, sideways: 1, path: [], wait: Math.random() * 3, act: null, bubble: 0 };
+      const buddy: Buddy = { pet, figure: new Figure(art, PET_SIZE, true).addTo(this.group), x: player.x, z: player.z, sideways: 1, path: [], wait: Math.random() * 3, act: null, bubble: 0, play: null };
       if (at) [buddy.x, buddy.z] = at;
       else if (pet!.id === village.save.out) this.beside(buddy, village, player);
       else this.anywhere(buddy, village);
@@ -83,6 +86,12 @@ export class Companions {
   private bed(buddy: Buddy, village: Village) {
     const taken = [...this.buddies.values()].filter((other) => other !== buddy && other.pet?.asleep);
     return village.placed(this.place).find((item) => item.kind === 'petcushion' && !taken.some((other) => Math.hypot(other.x - item.x - 0.5, other.z - item.z - 0.5) < 0.6));
+  }
+
+  private toy(village: Village) {
+    const spots = village.placed(this.place).filter((item) => PLAY[item.kind]).flatMap((item) => [-0.75, 0.75].map((side) => ({ act: PLAY[item.kind], x: item.x + 0.5 + side, z: item.z + 0.6 })));
+    const free = spots.filter(({ x, z }) => village.connected(this.place, 6, 9.4, x, z));
+    return free.length ? pick(free) : null;
   }
 
   update(dt: number, village: Village, player: Walker) {
@@ -182,10 +191,13 @@ export class Companions {
       if (buddy.path.some(({ x, z }) => village.blocked(this.place, x, z))) buddy.path = [];
       else { this.step(buddy, buddy.path, 1.5, dt); return; }
     }
+    if (buddy.play) { this.perform(buddy, buddy.play, 2.6); buddy.play = null; }
     buddy.wait -= dt;
     if (buddy.wait < 0 && !buddy.act) {
       buddy.wait = 3 + Math.random() * 6;
-      if (Math.random() < 0.6) { const goal = this.open(village); go(goal.x, goal.z); }
+      const toy = Math.random() < 0.5 ? this.toy(village) : null;
+      if (toy) { go(toy.x, toy.z); buddy.play = toy.act; }
+      else if (Math.random() < 0.6) { const goal = this.open(village); go(goal.x, goal.z); }
       else { buddy.wait = 0; this.idle(buddy, dt, player); return; }
     }
     if (buddy.act && buddy.act.until < this.time) buddy.act = null;

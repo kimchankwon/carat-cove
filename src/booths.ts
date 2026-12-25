@@ -6,7 +6,7 @@ import { DREAM_SPOT } from './dreams.ts';
 import { Prop } from './field.ts';
 import { Figure, PET_SIZE, type Act, type Art } from './figures.ts';
 import { clamp, damp } from './math.ts';
-import { ANGLE, BIN, HAND, NEED, THROWS, TOSS, TossGame, aimFrom, binAt, preview, type Level } from './toss.ts';
+import { ANGLE, BIN, HAND, NEED, ROUNDS, THROWS, TOSS, TossGame, aimFrom, binAt, preview, type Level } from './toss.ts';
 
 export type CabinetName = 'toss' | 'bump';
 export const CABINETS: Record<CabinetName, { title: string; about: string; rules: typeof TOSS | typeof BUMP }> = {
@@ -25,6 +25,7 @@ export interface Player { name: string; art: Art }
 export interface Rival { name: string; art: Art }
 export interface Board { title: string; marks: ('won' | 'lost' | 'open')[]; wind: number | null; tug: number | null; shout: string; hint: string; action: string }
 export interface Outcome { won: boolean; score: number }
+export type Drag = 'down' | 'move' | 'up' | 'tap' | 'cancel';
 
 const LANE = DREAM_SPOT.z + 0.5;
 const at = (x: number) => DREAM_SPOT.x + x;
@@ -105,7 +106,8 @@ export abstract class Booth {
   abstract board(): Board;
   abstract press(): void;
   abstract steer(x: number, z: number, dt: number): void;
-  abstract drag(phase: 'down' | 'move' | 'up', x: number, y: number): void;
+  abstract drag(phase: Drag, x: number, y: number): void;
+  abstract get decided(): Outcome | null;
 
   dispose() {
     this.group.removeFromParent();
@@ -163,7 +165,14 @@ export class TossBooth extends Booth {
     this.aim.angle = clamp(this.aim.angle - z * dt * 0.8, ANGLE.least, ANGLE.most);
   }
 
-  drag(phase: 'down' | 'move' | 'up', x: number, y: number) {
+  get decided() {
+    const { settled, landed, round, total } = this.game;
+    return settled && (landed < NEED || round === ROUNDS - 1) ? { won: landed >= NEED, score: total } : null;
+  }
+
+  drag(phase: Drag, x: number, y: number) {
+    if (phase === 'tap') return;
+    if (phase === 'cancel') { this.from = null; return; }
     if (phase === 'down') { this.from = this.ready ? { x, y } : null; return; }
     if (!this.from) return;
     const pull = aimFrom(x - this.from.x, y - this.from.y, Math.min(window.innerWidth, window.innerHeight) * 0.42);
@@ -178,7 +187,7 @@ export class TossBooth extends Booth {
     const { course } = game;
     if (game.shot) {
       const { x, y } = game.shot;
-      const event = game.update(this.time, dt);
+      const event = game.update(this.time - dt, dt);
       if (event === 'knock') { tools.play('knock'); if (Math.abs(x - binAt(course, this.time)) < 0.8) this.wiggle = 1; }
       if (event === 'in') {
         this.sunk = this.time;
@@ -282,8 +291,13 @@ export class BumpBooth extends Booth {
     return undefined;
   }
 
-  drag(phase: 'down' | 'move' | 'up') {
-    if (phase === 'down') this.press();
+  get decided() {
+    const { wins, losses } = this.game;
+    return Math.max(wins, losses) >= NEED_WINS ? { won: wins > losses, score: wins } : null;
+  }
+
+  drag(phase: Drag) {
+    if (phase === 'down' || phase === 'tap') this.press();
   }
 
   press() {

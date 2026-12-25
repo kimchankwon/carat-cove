@@ -95,7 +95,8 @@ const WILD = { weed: 110, flower: 120 };
 export const SQUABBLES = ['who ate the last tangerine', 'whose turn it is to water the flowers', 'the correct way to fold a blanket', 'a very close race to the bridge', 'who snores louder', 'whether soup is a drink'];
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-const isWild = (item: Placed) => WILD_KINDS.includes(item.kind) || isLoose(item);
+const FIRST_ID = 100000;
+const isWild = (item: Placed) => item.kind === 'weed' || (item.id < FIRST_ID && (WILD_KINDS.includes(item.kind) || isLoose(item)));
 const isLoose = ({ kind }: Placed) => kind === 'weed' || ['forage', 'flower'].includes(ITEMS[kind]?.kind);
 export const footprint = (kind: string, turn: number): [number, number] => {
   const [w, d] = shapeOf(kind).size;
@@ -138,7 +139,7 @@ export class Village {
       ] },
       paths, residents, friendship: {}, moods: {}, squabble: null, requests: {},
       today: { day: '', talked: [], gifted: [], asked: [], stock: [], finds: [] },
-      collection: {}, requestsDone: 0, concerts: 0, trophy: false, steps: [], cards: [], played: [player], pets: [], out: null, best: {}, nextId: 100000, settings, days: 0, dreams: [], letters: 0,
+      collection: {}, requestsDone: 0, concerts: 0, trophy: false, steps: [], cards: [], played: [player], pets: [], out: null, best: {}, nextId: FIRST_ID, settings, days: 0, dreams: [], letters: 0,
     };
     const village = new Village(save, clock);
     residents.forEach((id) => village.furnish(id));
@@ -407,14 +408,14 @@ export class Village {
   earn(till: Till, gems: number) {
     const { today } = this.save;
     const had = today.earned?.[till] ?? 0;
-    const paid = clamp(Math.floor(gems), 0, TILL[till] - had);
+    const paid = clamp(Math.floor(gems), 0, Math.max(0, TILL[till] - had));
     today.earned = { ...today.earned, [till]: had + paid };
     this.save.gems += paid;
     return paid;
   }
 
   left(till: Till) {
-    return TILL[till] - (this.save.today.earned?.[till] ?? 0);
+    return Math.max(0, TILL[till] - (this.save.today.earned?.[till] ?? 0));
   }
 
   record(game: string, score: number) {

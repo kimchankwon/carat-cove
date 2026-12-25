@@ -45,8 +45,8 @@ test('a nap refills energy, then the pet wakes', () => {
   assert.equal(moodOf(pet), 'asleep');
   assert.equal(canPlay(pet, 1), false);
   settle(pet, 10000);
-  assert.equal(pet.energy, 40);
-  settle(pet, 60000);
+  assert.equal(pet.energy, 26);
+  settle(pet, 150000);
   assert.equal(pet.asleep, false);
   assert.equal(pet.energy, 100);
 });
@@ -163,6 +163,19 @@ test('an old island gets both buildings and keeps everything the player put down
   assert.equal(again.placed('island').length, village.placed('island').length);
   again.catchUp();
   assert.equal(again.news.some((line) => line.includes('opened')), false);
+});
+
+test('trees and flowers the player arranged stay where they are', () => {
+  const [sx, sz] = PUBLIC.petshop.spot;
+  const text = old((save) => {
+    for (let z = sz - 4; z < sz + 8; z += 2) for (let x = sx - 4; x < sx + 10; x += 2) save.places.island.push({ id: save.nextId++, kind: (x + z) % 4 ? 'tulip' : 'tree', x, z, turn: 0 });
+  });
+  const save = readSave(text);
+  const arranged = save.places.island.filter((item) => item.id >= 100000 && ['tulip', 'tree'].includes(item.kind)).map((item) => item.id);
+  const village = new Village(save, new Clock());
+  const left = new Set(village.placed('island').map((item) => item.id));
+  assert.ok(arranged.length > 20 && arranged.every((id) => left.has(id)));
+  for (const kind of Object.keys(PUBLIC)) assert.equal(village.placed('island').filter((item) => item.kind === kind).length, 1);
 });
 
 test('a crowded island waits for room instead of removing anything', () => {

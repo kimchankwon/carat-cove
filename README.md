@@ -39,6 +39,8 @@ The pet shop and vet sells 19 pets, food and toys. A pet has food, energy and ha
 
 Your pet plays Paper Toss and Bump on three levels each. A tired pet has to nap first. You play Hushfall yourself, as the character you are on the island: a run through 17 stages, with four difficulties. Hushfall only downloads when you open it. All three pay gems, up to a daily limit.
 
+Hushfall keeps its own progress on the device, apart from your island. An exported island does not include it.
+
 [hushfall/README.md](hushfall/README.md) covers that game, which can also be opened alone at https://kimchankwon.github.io/carat-cove/hushfall/index.html
 
 ## Songs

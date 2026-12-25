@@ -16,7 +16,7 @@ export class Input {
   onButton: (button: Button) => void = () => undefined;
   onTap: (x: number, y: number) => void = () => undefined;
   onHover: (x: number, y: number, held: boolean) => void = () => undefined;
-  grab: ((phase: 'down' | 'move' | 'up', x: number, y: number) => void) | null = null;
+  grab: ((phase: 'down' | 'move' | 'up' | 'tap' | 'cancel', x: number, y: number) => void) | null = null;
   private grabbed = -1;
   pilot: ((input: Input) => void) | null = null;
   private keys = new Set<string>();
@@ -40,15 +40,16 @@ export class Input {
       if (button && !event.repeat) this.onButton(button);
     });
     window.addEventListener('keyup', (event) => { if (event.key === 'Meta') this.keys.clear(); else this.keys.delete(event.code); });
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => { this.keys.clear(); if (this.grabbed >= 0) this.grab?.('cancel', 0, 0); this.grabbed = -1; });
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
       this.touch = event.pointerType === 'touch';
       this.device = this.touch ? 'touch' : 'keys';
       (document.activeElement as HTMLElement | null)?.blur?.();
       if (this.grab) {
-        if (this.grabbed < 0) this.grabbed = event.pointerId;
-        this.grab('down', event.clientX, event.clientY);
+        const first = this.grabbed < 0;
+        if (first) this.grabbed = event.pointerId;
+        this.grab(first ? 'down' : 'tap', event.clientX, event.clientY);
         return;
       }
       if (this.touch && event.clientX < window.innerWidth * 0.5 && event.clientY > window.innerHeight * 0.45 && this.stick.id < 0) {
@@ -73,7 +74,7 @@ export class Input {
     const release = (event: PointerEvent) => {
       if (event.pointerId === this.grabbed) {
         this.grabbed = -1;
-        this.grab?.('up', event.clientX, event.clientY);
+        this.grab?.(event.type === 'pointercancel' ? 'cancel' : 'up', event.clientX, event.clientY);
         return;
       }
       const { down } = this;
@@ -87,6 +88,17 @@ export class Input {
     };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
+  }
+
+  hold(grab: Input['grab']) {
+    this.grab = grab;
+    this.grabbed = -1;
+    this.down = null;
+  }
+
+  ignoreHeldButtons() {
+    this.keys.clear();
+    this.padBefore = navigator.getGamepads?.().find((pad) => pad?.connected)?.buttons.map((button) => button.pressed) ?? [];
   }
 
   private repeat(way: Button) {

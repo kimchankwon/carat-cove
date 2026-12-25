@@ -19,7 +19,7 @@ import type { Deed } from './plans.ts';
 import { BumpBooth, CABINETS, TossBooth, type Booth, type CabinetName } from './booths.ts';
 import { Companions } from './companions.ts';
 import { HushfallScreen, hushfallPay } from './hushfall.ts';
-import { BREEDS, breedOf, tidyName, type Pet } from './pets.ts';
+import { BREEDS, breedOf, outlook, tidyName, type Pet } from './pets.ts';
 import { SHOP_PETS } from './rooms.ts';
 import { LEVELS, type Level } from './toss.ts';
 import { DREAM_LENGTH, DREAM_SPOT, Dream, skyOf } from './dreams.ts';
@@ -51,6 +51,7 @@ const SEEK_TIME = 100;
 const MOVES: [Pose, string, Act][] = [['jump', 'Arms up', 'hold'], ['happy', 'One wave', 'wave'], ['sad', 'Sulk', 'sad'], ['rest', 'Eyes shut', 'rest']];
 const WALK = 4.3;
 const RUN = 6.9;
+const READY_WITHIN = 8000;
 const at = { x: 0, y: 0 };
 const publicRoom = (place: string) => Object.entries(PUBLIC).find(([, { room }]) => room === place) ?? null;
 const FLOAT_LANDS = 0.92;
@@ -117,6 +118,9 @@ export class Game {
   private trophy: { prop: Prop; until: number } | null = null;
   private dream: Dream | null = null;
   private booth: Booth | null = null;
+  private match: { cabinet: CabinetName; level: Level; pet: number } | null = null;
+  private bumpers: { cast: string[]; visitors: string[] } = { cast: [], visitors: [] };
+  private woken = false;
   private hushfall: HushfallScreen | null = null;
   readonly companions = new Companions();
   private seek: { hiders: Neighbour[]; starter: Miniteen; until: number; rustleAt: number } | null = null;
@@ -1528,16 +1532,19 @@ export class Game {
   private minding() {
     const { village, ui } = this;
     if (!village.save.pets.length) return;
-    const before = village.save.pets.map((pet) => pet.asleep);
+    const before = village.save.pets.map(outlook);
     village.tendPets();
     if (!ui.panel) return;
     ui.refreshNeeds();
-    if (village.save.pets.some((pet, i) => pet.asleep !== before[i]) && ['pets', 'cabinet', 'result', 'petshop'].includes(ui.panel) && !ui.naming) { ui.pets.words = ''; ui.draw(); }
+    this.woken ||= village.save.pets.some((pet, i) => outlook(pet) !== before[i]);
+    if (!this.woken || ui.naming) return;
+    this.woken = false;
+    if (['pets', 'cabinet', 'result', 'petshop'].includes(ui.panel)) { ui.pets.words = ''; ui.draw(); }
   }
 
   private careFor(pet: Pet | null) {
     const { ui, village } = this;
-    if (ui.panel || ui.talking || this.busy || this.actions.busy || this.mode !== 'play') return;
+    if (ui.talking || this.busy || this.actions.busy || this.mode !== 'play') return;
     village.tendPets();
     ui.pets.pet = pet?.id ?? ui.pets.pet ?? village.save.out;
     ui.pets.words = '';
@@ -1615,14 +1622,32 @@ export class Game {
     const pet = this.village.pet(this.ui.pets.pet);
     if (!pet) return;
     pet.name = tidyName(name, breedOf.get(pet.breed)!.name);
-    this.ui.pets.words = '';
-    if (this.ui.panel === 'pets') this.ui.draw();
+    this.ui.renamed(pet);
     this.save();
+  }
+
+  private newDay() {
+    if (!this.village.startDay()) return;
+    this.neighbours.list.forEach((n) => n.halt());
+    this.redraw('island');
+  }
+
+  private inviteBumpers() {
+    const { residents, player, pets } = this.village.save;
+    const mix = <T>(list: T[]) => [...list].sort(() => Math.random() - 0.5);
+    const cast = mix(residents.length ? residents : MINITEEN.map(({ id }) => id).filter((id) => id !== player)).slice(0, 7);
+    const strays = BREEDS.map(({ id }) => id).filter((id) => !pets.some((pet) => pet.breed === id));
+    const visitors = mix(strays).slice(0, 7 - cast.length);
+    this.bumpers = { cast, visitors };
+    cast.forEach((id) => void loadArt(id));
+    visitors.forEach((id) => void petArt(id));
   }
 
   private openCabinet(cabinet: CabinetName) {
     const { ui, village } = this;
+    this.newDay();
     village.tendPets();
+    if (cabinet === 'bump') this.inviteBumpers();
     ui.pets.cabinet = cabinet;
     ui.pets.pet = village.pet(ui.pets.pet)?.id ?? village.save.out;
     ui.pets.result = null;
@@ -1635,23 +1660,30 @@ export class Game {
     const pet = village.pet(ui.pets.pet);
     if (!pet || this.busy || this.mode !== 'play' || this.place !== 'arcade') return;
     this.busy = true;
-    const others = village.save.residents.length ? village.save.residents : MINITEEN.map(({ id }) => id).filter((id) => id !== village.save.player);
-    const mix = <T>(list: T[]) => [...list].sort(() => Math.random() - 0.5);
-    const cast = cabinet === 'bump' ? mix(others).slice(0, 7) : [];
-    const visitors = cast.length ? mix(BREEDS.filter((breed) => breed.id !== pet.breed)).slice(0, 7 - cast.length) : [];
-    const [art, ...faces] = await Promise.all([petArt(pet.breed), ...cast.map((id) => loadArt(id)), ...visitors.map((breed) => petArt(breed.id))]);
-    const rules = CABINETS[cabinet].rules[level];
-    if (this.mode !== 'play' || !village.petPlays(pet.id, rules.cost, 0)) { this.busy = false; ui.draw(); return; }
+    if (cabinet === 'bump' && !this.bumpers.cast.length) this.inviteBumpers();
+    const { cast, visitors } = cabinet === 'bump' ? this.bumpers : { cast: [], visitors: [] };
     ui.close();
+    const slow = window.setTimeout(() => ui.toast('Getting ready...'), 600);
+    const pictures = Promise.all([petArt(pet.breed), ...cast.map((id) => loadArt(id)), ...visitors.map((id) => petArt(id))]);
+    const loaded = await Promise.race([pictures, new Promise<null>((resolve) => { window.setTimeout(() => resolve(null), READY_WITHIN); })]);
+    window.clearTimeout(slow);
+    const rules = CABINETS[cabinet].rules[level];
+    if (!loaded || this.mode !== 'play' || !village.petPlays(pet.id, rules.cost, 0)) {
+      this.busy = false;
+      if (!loaded) ui.toast('Still loading the players. Try again in a moment.');
+      return;
+    }
+    const [art, ...faces] = loaded;
+    this.match = { cabinet, level, pet: pet.id };
     await ui.blink(() => {
       if (this.mode !== 'play') return;
       const tools = { play: (effect: Effect) => this.audio.play(effect), burst: this.bits.burst.bind(this.bits), buzz: (length: number, strength?: number) => { if (!CALM) this.input.buzz(length, strength); }, calm: CALM };
       const player = { name: pet.name, art };
-      this.booth = cabinet === 'toss' ? new TossBooth(level, player, tools) : new BumpBooth(level, player, { name: byId.get(cast[0])!.name, art: faces[0] }, mix(faces.map((face, i) => ({ art: face, pet: i >= cast.length })).slice(1)), tools);
+      this.booth = cabinet === 'toss' ? new TossBooth(level, player, tools) : new BumpBooth(level, player, { name: byId.get(cast[0])!.name, art: faces[0] }, faces.map((face, i) => ({ art: face, pet: i >= cast.length })).slice(1).sort(() => Math.random() - 0.5), tools);
       this.mode = 'cabinet';
       this.stage.scene.add(this.booth.group);
       this.stage.view = this.booth.view;
-      this.input.grab = (phase, x, y) => { if (!this.busy) this.booth?.drag(phase, x, y); };
+      this.input.hold((phase, x, y) => { if (!this.busy) this.booth?.drag(phase, x, y); });
       document.getElementById('hud')!.hidden = true;
       this.showPlace();
       this.stage.pitch = this.booth.view.pitch;
@@ -1677,10 +1709,16 @@ export class Game {
     this.booth.dispose();
     this.booth = null;
     this.stage.view = null;
-    this.input.grab = null;
+    this.input.hold(null);
     this.ui.board(null);
     if (this.mode === 'cabinet') this.mode = 'play';
     document.getElementById('hud')!.hidden = false;
+  }
+
+  private quitBooth() {
+    const decided = this.booth?.decided;
+    if (decided) void this.finishBooth(decided);
+    else void this.leaveBooth();
   }
 
   private async leaveBooth() {
@@ -1695,11 +1733,15 @@ export class Game {
   }
 
   private async finishBooth({ won, score }: { won: boolean; score: number }) {
-    const { ui, village } = this;
-    const { cabinet, level } = ui.pets;
-    const pet = village.pet(ui.pets.pet);
+    const { ui, village, match } = this;
+    if (!match || !this.booth || this.busy) return;
+    this.match = null;
+    const { cabinet, level } = match;
     await this.leaveBooth();
-    if (!pet || this.mode !== 'play') return;
+    const pet = village.pet(match.pet);
+    if (!pet || village !== this.village || this.mode !== 'play') return;
+    this.newDay();
+    Object.assign(ui.pets, match);
     const rules = CABINETS[cabinet].rules[level];
     pet.joy = Math.min(100, pet.joy + rules.joy);
     const best = village.record(`${cabinet}-${level}`, score);
@@ -1721,6 +1763,7 @@ export class Game {
     this.hushfall = new HushfallScreen({
       hero: village.save.player,
       finish: (result) => {
+        this.newDay();
         const gems = village.earn('hushfall', hushfallPay(result));
         village.record('hushfall', result.cleared);
         this.save();
@@ -1735,6 +1778,7 @@ export class Game {
     if (!this.hushfall) return;
     this.hushfall.dispose();
     this.hushfall = null;
+    this.input.ignoreHeldButtons();
     const { music, sound } = this.village.save.settings;
     this.audio.level(music, sound);
     this.jukebox.volume(music);
@@ -1821,6 +1865,7 @@ export class Game {
   }
 
   private button(button: Button) {
+    if (this.hushfall) { if (button === 'back' && !this.hushfall.started) this.closeHushfall(); return; }
     const step = STEPS[button];
     if (step) {
       if (this.mode === 'decorate' && !this.ui.panel && (this.decor.item || this.decor.brush !== null)) this.nudge(...step);
@@ -1911,7 +1956,7 @@ export class Game {
     else if (action === 'emote') { ui.emotes(false); this.express(value); }
     else if (action === 'emotes') ui.emotes();
     else if (action === 'poster') this.savePoster();
-    else if (action === 'skip') { if (this.booth) void this.leaveBooth(); else if (this.dream) void this.wake(); else if (this.show) this.show.skipped = true; }
+    else if (action === 'skip') { if (this.booth) this.quitBooth(); else if (this.dream) void this.wake(); else if (this.show) this.show.skipped = true; }
     else if (action === 'grab') this.grabNearby();
     else if (action === 'paint') this.repaint(Number(value));
     else if (action === 'set') this.setting(value);

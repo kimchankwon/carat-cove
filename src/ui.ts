@@ -13,6 +13,7 @@ import { ICONS, skyIcon } from './icons.ts';
 import type { Weather } from './clock.ts';
 import { DREAMS } from './tales.ts';
 import type { Board } from './booths.ts';
+import type { Pet } from './pets.ts';
 import { cabinetPanel, petCare, petShop, refreshNeeds, resultPanel, scoresPanel, type Kit, type PetView } from './petpanels.ts';
 
 export const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -266,6 +267,12 @@ export class Ui {
 
   refreshNeeds() {
     if (this.panel) refreshNeeds(by('panel'), this.hooks.village());
+  }
+
+  renamed({ id, name }: Pet) {
+    by('panel').querySelectorAll(`[data-pet-name="${id}"]`).forEach((element) => { element.textContent = name; });
+    const input = by('panel').querySelector<HTMLInputElement>('[data-set=petname]');
+    if (input) input.value = name;
   }
 
   get naming() {

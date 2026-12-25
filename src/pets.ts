@@ -61,7 +61,7 @@ export const CHECK_UP = 60;
 export const NAME_LENGTH = 14;
 const LONGEST = 48 * HOUR;
 const FADE: Record<Need, number> = { food: 6, energy: 3, joy: 4 };
-const NAP = 2;
+const NAP = 0.6;
 const CUDDLE_REST = 20000;
 
 export function newPet(id: number, kind: Breed, now: number): Pet {
@@ -120,6 +120,7 @@ export function cuddle(pet: Pet, now: number) {
   return rested;
 }
 
+export const outlook = (pet: Pet) => [moodOf(pet), pet.asleep, ...NEEDS.map((need) => pet[need] >= 99), Math.floor(pet.energy / 5)].join();
 export const canPlay = (pet: Pet, cost: number) => !pet.asleep && pet.energy >= cost + FLOOR;
 
 export function played(pet: Pet, cost: number, joy: number) {

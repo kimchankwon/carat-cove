@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const out = process.argv[2] ?? 'playtest-output/capture';
-const url = process.argv[3] ?? 'http://localhost:5317/';
+const url = process.argv[3] ?? 'http://localhost:5173/hushfall/index.html';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/raw`, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });

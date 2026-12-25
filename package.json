@@ -14,7 +14,9 @@
     "playtest": "node tools/playtest.mjs",
     "speed": "node tools/speed.mjs",
     "profile": "node tools/profile.mjs",
-    "budget": "node tools/budget.mjs"
+    "budget": "node tools/budget.mjs",
+    "hushfall": "node hushfall/tools/playtest.mjs",
+    "hushfall:sprites": "node hushfall/tools/render_sprites.mjs"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",

@@ -4,6 +4,7 @@ import { eraOf } from './eras';
 import { setOutlineColor } from './outline';
 import { DIFFICULTIES, DIFFICULTY_IDS, recordKey } from './rules';
 import { BOSS_STAGES, CARDS, cardText, ELEMENTS, HEROES, LAST_STAGE, UNIT_STYLE, type Card, type ElementId, type Hero } from './data';
+import { cabinet } from './cabinet';
 import { DUNGEONS, gateColor, type GateId } from './dungeons';
 import type { Game } from './game';
 import { GATE_GAP } from './world';
@@ -114,17 +115,18 @@ export class Ui {
     this.hud = null;
     this.touch.hidden = true;
     this.root.innerHTML = '';
-    const node = this.make(`<div class="layer title"><div class="logo"><b>MINITEEN in</b><h1></h1></div><nav><p>${copy.tagline}</p><button class="btn main" data-go>Play</button><button class="btn quiet" data-set>Settings</button></nav></div>`);
+    const node = this.make(`<div class="layer title">${cabinet ? '<button class="btn quiet leave" data-leave>Back to the arcade</button>' : ''}<div class="logo"><b>MINITEEN in</b><h1></h1></div><nav><p>${copy.tagline}</p><button class="btn main" data-go>Play</button><button class="btn quiet" data-set>Settings</button></nav></div>`);
     this.logo(node);
     node.querySelector('[data-go]')!.addEventListener('click', () => { this.audio.ui('pick'); this.select(); });
     node.querySelector('[data-set]')!.addEventListener('click', () => this.settings());
+    node.querySelector('[data-leave]')?.addEventListener('click', () => cabinet!.leave());
     this.onScreen('title');
   }
 
   select() {
     this.screen = 'select';
     this.root.innerHTML = '';
-    const node = this.make(`<div class="layer select"><header><h2>Choose your character</h2><button class="btn quiet" data-back>Back</button></header><div class="levels"><div role="radiogroup" aria-label="Difficulty">${DIFFICULTY_IDS.map((id) => `<button role="radio" data-level="${id}">${DIFFICULTIES[id].name}</button>`).join('')}</div><p></p></div><div class="info"></div><div class="roster">${HEROES.map((hero, i) => `<button data-hero="${i}" style="--c:${hex(hero.color)}" aria-label="${hero.name}"><canvas width="156" height="156"></canvas></button>`).join('')}</div></div>`);
+    const node = this.make(`<div class="layer select"><header><button class="btn quiet" data-back>Back</button><h2>Choose your character</h2></header><div class="levels"><div role="radiogroup" aria-label="Difficulty">${DIFFICULTY_IDS.map((id) => `<button role="radio" data-level="${id}">${DIFFICULTIES[id].name}</button>`).join('')}</div><p></p></div><div class="info"></div><div class="roster">${HEROES.map((hero, i) => `<button data-hero="${i}" style="--c:${hex(hero.color)}" aria-label="${hero.name}"><canvas width="156" height="156"></canvas></button>`).join('')}</div></div>`);
     node.querySelector('[data-back]')!.addEventListener('click', () => this.title());
     node.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((button, index) => {
       void loadPlush(HEROES[index].id).then((art) => drawPortrait(button.querySelector('canvas')!, art));
@@ -471,31 +473,52 @@ export class Ui {
     const node = this.openModal(`<div class="sheet"><h2>Paused</h2><p>${game.dungeon ? `${DUNGEONS[game.dungeon].name}, ` : ''}${eraOf(game.stageNumber).album}, stage ${game.stageNumber} of ${LAST_STAGE} on ${DIFFICULTIES[game.difficulty].name}</p>
       ${owned.length ? `<div class="owned">${owned.map((card) => `<span style="--c:${card.element ? hex(ELEMENTS[card.element].color) : '#cbbdf0'}">${card.name}${game.cards.get(card.id)! > 1 ? ` x${game.cards.get(card.id)}` : ''}</span>`).join('')}</div>` : ''}
       ${controls}
-      <div class="row"><button class="btn main" data-resume>Resume</button><button class="btn quiet" data-set>Settings</button><button class="btn quiet" data-quit>End run</button></div></div>`);
+      <div class="row"><button class="btn quiet" data-quit>End run</button><button class="btn quiet" data-set>Settings</button><button class="btn main" data-resume>Resume</button></div></div>`);
     node.querySelector('[data-resume]')!.addEventListener('click', resume);
     node.querySelector('[data-set]')!.addEventListener('click', () => this.settings(() => { game.paused = false; this.closeModal(); this.pause(game); }));
-    node.querySelector('[data-quit]')!.addEventListener('click', () => { game.paused = false; this.audio.setMuffled(false); this.closeModal(); this.onQuit(); });
+    node.querySelector('[data-quit]')!.addEventListener('click', () => this.confirmEnd(game));
     this.resumeAction = resume;
+  }
+
+  private confirmEnd(game: Game) {
+    const back = () => { game.paused = false; this.closeModal(); this.pause(game); };
+    const node = this.openModal(`<div class="sheet" role="alertdialog" aria-label="End this run?"><h2>End this run?</h2><p>You're at stage ${game.stageNumber} of ${LAST_STAGE}. Your cards and crystals go when the run ends. Your best stage stays.</p>
+      <div class="row"><button class="btn main" data-stay>Keep playing</button><button class="btn quiet" data-end>End run</button></div></div>`);
+    node.querySelector('[data-stay]')!.addEventListener('click', back);
+    node.querySelector('[data-end]')!.addEventListener('click', () => {
+      this.resumeAction = null;
+      const paid = this.paid(game, false);
+      if (paid) { this.ended(game, false, paid); return; }
+      this.audio.setMuffled(false);
+      this.closeModal();
+      game.paused = false;
+      this.onQuit();
+    });
+    node.querySelector<HTMLButtonElement>('[data-stay]')!.focus({ preventScroll: true });
+    this.resumeAction = back;
+  }
+
+  private paid(game: Game, victory: boolean) {
+    return cabinet?.finish({ stage: game.stageNumber, victory }) ?? '';
   }
 
   private resumeAction: (() => void) | null = null;
 
   togglePause(game: Game) {
-    if (game.paused && this.modal?.querySelector('[data-resume]')) this.resumeAction?.();
+    if (game.paused && this.modal?.querySelector('[data-resume], [data-stay]')) this.resumeAction?.();
     else if (this.screen === 'run') this.pause(game);
   }
 
   settings(back: () => void = () => this.closeModal()) {
     const { save, audio, stage } = this;
-    const node = this.openModal(`<div class="sheet"><h2>Settings</h2>
+    const node = this.openModal(`<div class="sheet"><header><button class="btn quiet" data-back>Back</button><h2>Settings</h2></header>
       <label>Sound<input type="range" min="0" max="1" step="0.05" value="${save.sfx}" data-k="sfx"></label>
       <label>Music<input type="range" min="0" max="1" step="0.05" value="${save.music}" data-k="music"></label>
       <label>Screen shake<input type="range" min="0" max="1" step="0.1" value="${save.shake}" data-k="shake"></label>
       <label>Quality<select data-k="quality">${['auto', 'high', 'medium', 'low'].map((q) => `<option ${save.quality === q ? 'selected' : ''} value="${q}">${q[0].toUpperCase()}${q.slice(1)}</option>`).join('')}</select></label>
       <label>Monster outline<select data-k="outline">${['red', 'purple'].map((color) => `<option ${save.outline === color ? 'selected' : ''} value="${color}">${color[0].toUpperCase()}${color.slice(1)}</option>`).join('')}</select></label>
       <label>Vibration<input type="checkbox" ${save.rumble ? 'checked' : ''} data-k="rumble"></label>
-      <label>Show FPS<input type="checkbox" ${save.showFps ? 'checked' : ''} data-k="showFps"></label>
-      <button class="btn main" data-back>Done</button></div>`);
+      <label>Show FPS<input type="checkbox" ${save.showFps ? 'checked' : ''} data-k="showFps"></label></div>`);
     node.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-k]').forEach((input) => input.addEventListener('input', () => {
       const key = input.dataset.k!;
       if (key === 'quality') save.quality = input.value as Save['quality'];
@@ -508,15 +531,15 @@ export class Ui {
     node.querySelector('[data-back]')!.addEventListener('click', back);
   }
 
-  ended(game: Game, victory: boolean) {
+  ended(game: Game, victory: boolean, paid = this.paid(game, victory)) {
     writeSave(this.save);
     const { runLog } = game;
     const minutes = `${Math.floor(runLog.seconds / 60)}:${String(Math.floor(runLog.seconds % 60)).padStart(2, '0')}`;
     const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Carat Land is loud again' : `Out at stage ${game.stageNumber}`}</h2><p><b>${eraOf(game.stageNumber).album}, ${DIFFICULTIES[game.difficulty].name}.</b> ${pick(victory ? copy.victory : copy.defeat)}</p>
-      <div class="tally"><div><strong>${runLog.kills}</strong>Monsters cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>
-      <div class="row"><button class="btn main" data-again>Run again</button><button class="btn quiet" data-home>Change character</button></div></div>`);
-    node.querySelector('[data-again]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
-    node.querySelector('[data-home]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onQuit(); }, { once: true });
+      <div class="tally"><div><strong>${runLog.kills}</strong>Monsters cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>${paid ? `<p class="paid">${paid}</p>` : ''}
+      <div class="row"><button class="btn quiet" data-home>Change character</button><button class="btn main" data-again>Run again</button></div></div>`);
+    node.querySelector('[data-again]')!.addEventListener('click', () => { game.paused = false; this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
+    node.querySelector('[data-home]')!.addEventListener('click', () => { game.paused = false; this.closeModal(); this.audio.setMuffled(false); this.onQuit(); }, { once: true });
   }
 
   curtain(closed: boolean) {
@@ -534,4 +557,5 @@ export function applySettings(save: Save, audio: Audio, stage: Stage) {
   if (save.quality === 'auto') stage.autoQuality = true;
   else stage.setQuality(save.quality);
   document.getElementById('fps')!.hidden = !save.showFps;
+  document.body.classList.toggle('counting', save.showFps);
 }

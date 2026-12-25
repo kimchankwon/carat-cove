@@ -2,7 +2,7 @@
 
 A room-by-room action roguelike for the browser. You play as one of the 13 MINITEEN, or Bongbongee, and fight through 17 stages, one for each SEVENTEEN release from 17 Carat to 17 Is Right Here.
 
-Play it at https://hushfall-caratland.netlify.app or https://kimchankwon.github.io/caratland-rogue/
+It is a cabinet in the Carat Cove arcade. Walk into the arcade and play it as your own character, or open it alone at https://kimchankwon.github.io/carat-cove/hushfall/index.html
 
 - 14 characters, each with their own skill and ultimate, in three fighting styles by unit
 - 17 stages, each with its own floor, props, music and song event, with bosses at stages 6, 12 and 17
@@ -26,19 +26,11 @@ Play it at https://hushfall-caratland.netlify.app or https://kimchankwon.github.
 
 ## Run it
 
-```bash
-npm install
-```
+It is the second page of the Carat Cove build, so `npm run dev` from the repository root serves it at `/hushfall/index.html`.
 
-```bash
-npm run dev
-```
+`npm run hushfall` runs a bot against the dev server and prints frame times (it needs Google Chrome installed). Add `-- --dungeon=mine --stage=4` to start in one dungeon.
 
-`npm run build` writes the site to `dist`. `npm run playtest` runs a bot against the dev server and prints frame times (it needs Google Chrome installed). Add `-- --dungeon=mine --stage=4` to start in one dungeon.
-
-## iPhone app
-
-`ios` holds a landscape iPhone app with the whole game inside, so it opens offline. `npm run ios` builds the game into it (needs Node 24). [docs/ios.md](docs/ios.md) has the steps for TestFlight.
+`src/cabinet.ts` is the only link to the village. When the page sits in the arcade it starts on your own character, tells the arcade how far a run got so it can pay you, and shows a way back.
 
 ## How it is built
 
@@ -52,7 +44,7 @@ Vite, TypeScript and three.js. There is no game engine.
 - `src/eras.ts`, `src/floors.ts`, `src/props.ts` and `src/setpieces.ts` hold the look and song event of each stage
 - `src/dungeons.ts` describes each dungeon and draws its entrance, props and walls, and `src/delve.ts` runs its rules (carts, shock panels, the bonfire, the clock). `src/guests.ts` handles visits and secret missions
 - `src/songs.ts` has two original chiptune tracks per stage: side A follows the tempo, key and style of the album's title track, side B does the same for a B-side, and the tape flips partway through the fight
-- `art/vector` holds the character drawings, and `npm run sprites` renders them for the game
+- `art/vector` holds the character drawings, and `npm run hushfall:sprites` renders them into `public/hushfall/chars`
 
 The frame rate follows the display, so 120 Hz screens run at 120 fps when the device can keep up. Quality drops by itself on slower devices, and can be fixed in Settings.
 

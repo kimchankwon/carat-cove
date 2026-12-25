@@ -5,7 +5,7 @@ const arg = (name, fallback) => {
   const found = process.argv.find((value) => value.startsWith(`--${name}=`));
   return found ? found.slice(name.length + 3) : fallback;
 };
-const url = arg('url', 'http://localhost:5317/');
+const url = arg('url', 'http://localhost:5173/hushfall/index.html');
 const heroes = arg('heroes', 'choitcherry').split(',');
 const seconds = Number(arg('seconds', 60));
 const startStage = Number(arg('stage', 1));
@@ -42,7 +42,7 @@ for (const hero of heroes) {
   const result = await page.evaluate(async ({ hero, startStage, god, level, dungeon }) => {
     const { game, begin, stage } = window.hushfall;
     game.save.difficulty = level;
-    const { HEROES, CARDS } = await import('/src/data.ts').catch(() => ({ HEROES: null, CARDS: null }));
+    const { HEROES, CARDS } = await import('/hushfall/src/data.ts').catch(() => ({ HEROES: null, CARDS: null }));
     const index = HEROES ? HEROES.findIndex((candidate) => candidate.id === hero) : 0;
     if (index < 0) throw new Error(`Unknown hero ${hero}`);
     void begin(index);

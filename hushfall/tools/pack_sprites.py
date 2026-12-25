@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 from PIL import Image
 
-OUTPUT = Path(__file__).resolve().parent.parent / "public" / "chars"
+OUTPUT = Path(__file__).resolve().parent.parent.parent / "public" / "hushfall" / "chars"
 OUTLINE = (26, 20, 24)
 
 for path in sorted(Path(sys.argv[1]).glob("*.png")):

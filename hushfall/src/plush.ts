@@ -131,7 +131,7 @@ const PATIENCE = 15000;
 
 async function fetchImage(name: string) {
   const image = new Image();
-  image.src = `${import.meta.env.BASE_URL}chars/${name}.webp`;
+  image.src = new URL(`chars/${name}.webp`, document.baseURI).href;
   let timer = 0;
   const late = new Promise<never>((_, reject) => { timer = window.setTimeout(() => reject(new Error(`${name} took too long`)), PATIENCE); });
   await Promise.race([image.decode(), late]).finally(() => clearTimeout(timer));

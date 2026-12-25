@@ -224,12 +224,14 @@ export class Stage {
 const projected = new THREE.Vector3();
 
 export class Thumbnails {
-  private target = new THREE.WebGLRenderTarget(128, 128, { samples: 4 });
+  private target: THREE.WebGLRenderTarget;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
   private cache = new Map<string, string>();
 
-  constructor(private renderer: THREE.WebGLRenderer, private geometryOf: (model: string) => THREE.BufferGeometry) {}
+  constructor(private renderer: THREE.WebGLRenderer, private geometryOf: (model: string) => THREE.BufferGeometry, private size = 128) {
+    this.target = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+  }
 
   get(model: string, color = 0xffffff) {
     const key = `${model}:${color}`;
@@ -260,8 +262,9 @@ export class Thumbnails {
     this.renderer.setClearColor(0, 0);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    const pixels = new Uint8Array(128 * 128 * 4);
-    this.renderer.readRenderTargetPixels(this.target, 0, 0, 128, 128, pixels);
+    const { size } = this;
+    const pixels = new Uint8Array(size * size * 4);
+    this.renderer.readRenderTargetPixels(this.target, 0, 0, size, size, pixels);
     this.renderer.setRenderTarget(null);
     this.renderer.setClearColor(kept.clear, kept.alpha);
     shared.uLit.value.copy(kept.lit);
@@ -275,10 +278,10 @@ export class Thumbnails {
     this.scene.remove(mesh);
     mesh.dispose();
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 128;
+    canvas.width = canvas.height = size;
     const context = canvas.getContext('2d')!;
-    const image = context.createImageData(128, 128);
-    for (let y = 0; y < 128; y++) image.data.set(pixels.subarray((127 - y) * 512, (128 - y) * 512), y * 512);
+    const image = context.createImageData(size, size);
+    for (let y = 0; y < size; y++) image.data.set(pixels.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
     context.putImageData(image, 0, 0);
     const url = canvas.toDataURL();
     this.cache.set(key, url);

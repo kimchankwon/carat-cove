@@ -1,4 +1,5 @@
 import { clamp, noise, seeded, smooth } from './math.ts';
+import { BUILDINGS, PUBLIC, shapeOf } from './items.ts';
 import type { Placed } from './village.ts';
 
 export const WIDTH = 144;
@@ -89,12 +90,15 @@ export function layIsland(residents: string[], colors: Record<string, number>): 
   BRIDGES.forEach((bridge) => put('bridge', bridge.x, bridge.z, {}, [9, 3], 1));
   put('house', 43, 44, { color: 0xf7a8b4 }, [6, 4], 2);
   put('shop', 58, 42, { color: 0x92a8d1 }, [7, 4], 2);
+  for (const [kind, { spot, color }] of Object.entries(PUBLIC)) put(kind, ...spot, { color }, shapeOf(kind).size, 2);
   residents.forEach((owner, i) => put('home', ...FIRST_HOMES[i], { owner, color: colors[owner] }, [5, 4], 2));
 
   const { x: px, z: pz } = PLAZA;
   trail([[46, 48], [48, 55], [px, pz]]);
   trail([[61, 46], [px, pz]]);
   residents.forEach((_, i) => trail([[FIRST_HOMES[i][0] + 2, FIRST_HOMES[i][1] + 4], [px, pz]]));
+  trail([[41, 58], [48, 59], [px, pz]]);
+  trail([[79, 61], [72, 61], [px, pz]]);
   trail([[px, pz], [82, 45]]);
   trail([[92, 45], [112, 48], [116, 66]]);
   trail([[px, pz], [84, 78], [100, 81]]);
@@ -120,7 +124,7 @@ export function layIsland(residents: string[], colors: Record<string, number>): 
     }
   };
   const grass = (x: number, z: number) => sandAmount(x, z) < 0.05 && Math.hypot(x - px, z - pz) > 11;
-  const yards = placed.filter(({ kind }) => ['house', 'shop', 'home'].includes(kind)).map(({ kind, x, z }) => ({ x: x - 2, z: z + 4, w: { house: 10, shop: 11 }[kind] ?? 9 }));
+  const yards = placed.filter(({ kind }) => BUILDINGS.includes(kind)).map(({ kind, x, z }) => ({ x: x - 2, z: z + 4, w: shapeOf(kind).size[0] + 4 }));
   const open = (x: number, z: number) => grass(x, z) && !yards.some((yard) => x >= yard.x && x < yard.x + yard.w && z >= yard.z && z < yard.z + 8);
   const wood = (x: number, z: number) => noise(x * 0.055 + 3, z * 0.055 + 1) + smooth(46, 12, z) * 0.35 + smooth(100, 124, x) * 0.2;
   scatter('rock', 260, (x, z) => open(x, z) && noise(x * 0.2, z * 0.2) > 0.72, 2, 2);

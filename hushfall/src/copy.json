@@ -1,0 +1,173 @@
+{
+  "tagline": "The Hush put out every light stick in Carat Land. Pick a MINITEEN and get loud.",
+  "monsters": {
+    "hushling": {
+      "name": "Sulky Cloud",
+      "title": "Rains on every picnic"
+    },
+    "echo": {
+      "name": "Tangled Tape",
+      "title": "Splits when you eject it"
+    },
+    "static": {
+      "name": "Boombox Bully",
+      "title": "Only plays the bad part"
+    },
+    "feedback": {
+      "name": "Runaway Cone",
+      "title": "Quit traffic for contact sports"
+    },
+    "moth": {
+      "name": "Cranky Sun",
+      "title": "Up too early, tells everyone"
+    },
+    "muffler": {
+      "name": "Bass Stack",
+      "title": "Turns every knock into a quake"
+    },
+    "lantern": {
+      "name": "Paint Slinger",
+      "title": "Redecorating without permission"
+    },
+    "warden": {
+      "name": "The Rain Delay",
+      "title": "Called off the whole fan meeting"
+    },
+    "metronome": {
+      "name": "Channel Seventeen",
+      "title": "Rerun after rerun after rerun"
+    },
+    "hollow": {
+      "name": "The Unlit",
+      "title": "The one light stick that never came on"
+    }
+  },
+  "defeat": [
+    "Rough round. Shake it off and run it back.",
+    "The Hush won this round, not the whole show.",
+    "Quick water break on the bench, then back on stage.",
+    "Dust yourself off. Carat Land's still waiting on an encore.",
+    "The Hush hit hard that time. Come back louder next run.",
+    "Bad timing happens. Even pros miss a cue sometimes.",
+    "Take five backstage. The stage doors are still wide open.",
+    "Your light only dimmed. Shake it twice and head back in.",
+    "Okay, we're cutting that part from the final edit. Try again.",
+    "Tough break. Let's call that one a dress rehearsal.",
+    "The monitors saw nothing. Pretend that never happened and queue back up.",
+    "Solid effort, questionable dodging. Go again.",
+    "Even the best episodes need a second take. Back to stage one."
+  ],
+  "victory": [
+    "Every light stick in Carat Land lit up at once, and the crowd lost it.",
+    "The Hush packed its bags and snuck out the stage door for good.",
+    "Not bad for a pocket-sized plush with way too many crystals.",
+    "Speakers back on, spotlights hot, and Carat Land's not going home early tonight."
+  ],
+  "clear": [
+    "Lights back on!",
+    "Sound is back!",
+    "Stage all clear!",
+    "Clean sweep.",
+    "Back on beat.",
+    "Light sticks up!",
+    "Right on cue!",
+    "So much for quiet.",
+    "Loud and clear!",
+    "Keep the rhythm!",
+    "One take, done.",
+    "Stage is yours.",
+    "Nothing left standing.",
+    "Crowd's waking up.",
+    "Easy work."
+  ],
+  "shop": [
+    "Fresh cards, hot snacks, zero small talk. Crystals on the counter.",
+    "No refunds if you drop a card in the dark.",
+    "Take a look around. Everything here still hums a little.",
+    "Crystals burning a hole in your pocket? Good, spend them.",
+    "I sweep up whatever the Hush drops, then sell it back.",
+    "Pick wisely. The next room sounds a lot louder than this one.",
+    "Sponsor break. Grab a card before the cameras roll again.",
+    "Snacks are on the house, cards are strictly crystals.",
+    "Don't hoard those crystals. You can't take them to the afterparty.",
+    "Everything's half off. Kidding, full price, pay up."
+  ],
+  "tips": [
+    "Dash through incoming attacks to dodge them and slip behind big monsters.",
+    "Save your dash for attacks, not for crossing empty rooms.",
+    "Red floor zones mark incoming hits. Step out before they fill.",
+    "When red zones overlap, wait a beat and dash out the nearest side.",
+    "Cards come in four elements: Spark, Frost, Bloom, and Bass. Watch the corner badge.",
+    "Collect three cards of the same element to unlock a resonance for your run.",
+    "Holding two matching cards puts you one pick away from unlocking a resonance.",
+    "Unlocked a resonance? Start building a second element with extra picks.",
+    "Monsters drop crystals when cleared. Spend them at Carat Zone.",
+    "Keep some crystals in your pocket so you never miss a card you need.",
+    "Every hit you land fills your ultimate gauge. Keep attacking to charge it faster.",
+    "Wait until your ultimate gauge is full, then use it to clear crowded rooms.",
+    "Stand by a light stick to switch it on. Inside its ring you deal 25% more damage and your ultimate charges twice as fast.",
+    "Watch the crowd's light sticks. When every seat's lit, your ultimate's ready.",
+    "A used light stick takes 14 seconds to recharge. Keep one ready for the boss."
+  ],
+  "captions": {
+    "spree": [
+      "Four at once?!",
+      "Somebody give them an award",
+      "That was not in the script",
+      "The editor had to rewind that",
+      "Slow-mo replay incoming",
+      "Okay, show-off",
+      "Wait, do that again for the camera",
+      "The crew just dropped their clipboards",
+      "Can we put that in the teaser?",
+      "Someone's angling for a bonus"
+    ],
+    "dodge": [
+      "Did you see that dodge?",
+      "Not today",
+      "(did not rehearse that)",
+      "Clean. Very clean.",
+      "Missed by a millimeter",
+      "Pure instinct (mostly panic)",
+      "Smooth. Act like you meant it.",
+      "Not even close, honestly",
+      "Cameraman barely caught that"
+    ],
+    "low": [
+      "The producers are worried",
+      "*nervous laughter*",
+      "This is fine. (It is not fine)",
+      "Someone find a snack!",
+      "Calling the medic (and the snack cart)",
+      "Maybe dodge the next one",
+      "Editing team is sweating",
+      "Plot armor, don't fail us now",
+      "Deep breaths, keep moving"
+    ],
+    "elite": [
+      "A special guest?",
+      "This one asked for more screen time",
+      "Nobody invited this one",
+      "Who gave this one a mic?",
+      "Uh oh, main character energy",
+      "The budget just went up",
+      "Did we book a cameo today?",
+      "Someone forgot to lock the green room",
+      "Here comes the unscripted plot twist"
+    ],
+    "light": [
+      "Light stick: on",
+      "The crowd noticed",
+      "+25% louder"
+    ],
+    "cleared": [
+      "Cut! That's a wrap",
+      "Pack it up, we're moving on",
+      "Check the monitors, that looked good",
+      "And scene. Next room please",
+      "Zero notes from the director",
+      "First take, no reshoots needed",
+      "Somebody cue the outro music"
+    ]
+  }
+}

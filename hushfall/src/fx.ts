@@ -133,6 +133,8 @@ void main(){
   gl_FragColor = vec4(color * a, min(1.0, a * 0.72));
 }`;
 
+const WARNINGS = [2, 3];
+
 interface Decal {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   life: number;
@@ -370,6 +372,10 @@ export class Fx {
     return this.decal(5, x + Math.cos(angle) * length / 2, y, z + Math.sin(angle) * length / 2, length / 2, halfWidth, angle, span, color);
   }
 
+  pace(decal: Decal, age: number) {
+    decal.life = Math.max(0.001, decal.span - age);
+  }
+
   cancel(decal: Decal | null) {
     if (decal) decal.life = 0;
   }
@@ -405,7 +411,7 @@ export class Fx {
     this.labels.push({ text, x: x + lane * 0.6, y: y + (big ? 1.8 : (lane + 2) * 0.28), z, vy: 4.2, vx: lane * 1.2, life: big ? 0.8 : 0.55, span: big ? 0.8 : 0.55, size, color: tone(color) });
   }
 
-  update(dt: number) {
+  update(dt: number, simulated = dt) {
     const p = this.particle;
     for (let i = 0; i < this.particleCount; i++) {
       const b = i * 18;
@@ -477,7 +483,7 @@ export class Fx {
 
     for (const decal of this.decals) {
       if (!decal.mesh.visible) continue;
-      decal.life -= dt;
+      decal.life -= WARNINGS.includes(decal.mesh.material.uniforms.uMode.value) ? simulated : dt;
       if (decal.life <= 0) {
         decal.mesh.visible = false;
         continue;

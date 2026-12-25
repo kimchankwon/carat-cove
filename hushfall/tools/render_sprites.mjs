@@ -2,6 +2,7 @@ import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const source = new URL('../art/vector/', import.meta.url);
 const wanted = process.argv.slice(2);
@@ -15,4 +16,4 @@ for (const name of names) {
   await page.screenshot({ path: `${folder}/${name}.png`, omitBackground: true });
 }
 await browser.close();
-execFileSync('python3', [new URL('pack_sprites.py', import.meta.url).pathname, folder], { stdio: 'inherit' });
+execFileSync('python3', [fileURLToPath(new URL('pack_sprites.py', import.meta.url)), folder], { stdio: 'inherit' });

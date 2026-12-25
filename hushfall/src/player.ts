@@ -191,7 +191,7 @@ export class Player {
           this.gauge = 0;
           game.castUltimate();
           runUltimate(game, this);
-        } else if (this.attackTimer <= 0 && (input.held.attack || input.take('attack'))) this.attack();
+        } else if (this.attackTimer <= 0 && (input.take('attack') || input.held.attack)) this.attack();
       }
     }
 
@@ -386,7 +386,7 @@ export class Player {
         game.stage.shake(0.24);
         game.audio.boom(0.5);
         game.fx.shockwave(this.x, this.z, 4, hero.color, 0.4);
-        game.strikeArea(this.x, this.z, 3.9, 24 * this.stats.skillPower, { source: 'ultimate', color: hero.color, force: 9 });
+        game.strikeArea(this.x, this.z, 3.9, 24, { source: 'ultimate', color: hero.color, force: 9 });
       }
     }
     const lookX = this.attackTimer > 0 || !moving ? Math.cos(this.aim) : this.vx;

@@ -7,6 +7,7 @@ import { HEROES } from './data';
 import { Game } from './game';
 import { Input } from './input';
 import { damp } from './math';
+import { PadMenu } from './padmenu';
 import { loadPlush, PlushFigure } from './plush';
 import { loadSave } from './save';
 import { rgb } from './math';
@@ -127,13 +128,16 @@ function animateLineup(dt: number, time: number) {
   game.world.update(dt, time);
 }
 
+const padMenu = new PadMenu(() => ui.menu, () => audio.unlock());
+let running = 0;
 let previous = performance.now();
 const frames: number[] = [];
 let fpsClock = 0;
 export const meter = { cpu: 0 };
 
 function frame(now: number) {
-  requestAnimationFrame(frame);
+  running = requestAnimationFrame(frame);
+  padMenu.update(now);
   const dt = Math.max(0.0001, (now - previous) / 1000);
   previous = now;
   const start = performance.now();
@@ -165,7 +169,7 @@ async function boot() {
   stage.focus.set(0, 1.7, 0);
   stage.distance = 30;
   stage.pitch = 0.2;
-  requestAnimationFrame(frame);
+  running = requestAnimationFrame(frame);
   const arts = await Promise.all(HEROES.map(async (hero) => {
     const art = await loadPlush(hero.id);
     progress((++loaded / HEROES.length) * 0.5);
@@ -180,5 +184,12 @@ async function boot() {
   ui.title();
 }
 
-Object.assign(window, { hushfall: { game, ui, stage, audio, meter, begin } });
+function close() {
+  cancelAnimationFrame(running);
+  audio.close();
+  stage.renderer.dispose();
+  stage.renderer.forceContextLoss();
+}
+
+Object.assign(window, { hushfall: { game, ui, stage, audio, meter, begin, close } });
 void boot();

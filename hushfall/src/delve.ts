@@ -122,7 +122,7 @@ export class Delve {
     this.leave();
     this.id = id;
     this.remix = remix;
-    this.encores = this.wave = this.alarm = this.restless = this.charge = this.lawLeft = this.lights = 0;
+    this.encores = this.wave = this.alarm = this.restless = this.charge = this.lawLeft = this.lights = this.ticking = 0;
     this.pulseRate = 75;
     this.shares = [0, 0];
     this.bills = [];
@@ -305,7 +305,7 @@ export class Delve {
     game.after(0.16, () => {
       for (const foe of [...game.foes]) if (foe.alive && !foe.boss) {
         game.fx.burst({ x: foe.x, y: foe.height, z: foe.z, count: 8, color: [0xf2c14e, 0xffffff], speed: 5, up: 3, size: 0.4, life: 0.6, shape: Shape.gem });
-        game.damageFoe(foe, foe.maxHp * 0.7 / Math.max(0.2, game.player.power * game.rules.dealt), { source: 'proc', color: 0xf2c14e, force: 8, heavy: 1.1, stun: 1.8, angle: Math.atan2(foe.z - culprit.z, foe.x - culprit.x) });
+        game.damageFoe(foe, foe.maxHp * 4 / Math.max(0.2, game.player.power * game.rules.dealt), { source: 'proc', color: 0xf2c14e, force: 8, heavy: 1.1, stun: 1.8, angle: Math.atan2(foe.z - culprit.z, foe.x - culprit.x) });
       }
     });
   }
@@ -514,11 +514,12 @@ export class Delve {
     if (!live) return;
     const { x, z } = live;
     const delay = Math.max(0.9, beat * 2) * game.rules.windup;
-    game.fx.warnCircle(x, z, 4, delay);
+    const warning = game.fx.warnCircle(x, z, 4, delay);
+    const answered = () => live.rest > 0;
     game.audio.warn();
-    game.process(delay, (t) => { live.punch = Math.max(live.punch, t * 0.4 * Math.abs(Math.sin(t * 20))); });
+    game.process(delay, (t) => { if (answered()) { game.fx.cancel(warning); return; } live.punch = Math.max(live.punch, t * 0.4 * Math.abs(Math.sin(t * 20))); });
     game.after(delay, () => {
-      if (this.id !== 'bunker' || game.phase !== 'fight') return;
+      if (this.id !== 'bunker' || game.phase !== 'fight' || answered()) return;
       live.punch = 1;
       game.audio.boom(0.8);
       game.stage.shake(0.3);

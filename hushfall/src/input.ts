@@ -121,6 +121,7 @@ export class Input {
   }
 
   release() {
+    this.padPrevious = navigator.getGamepads?.().find((pad) => pad?.connected)?.buttons.map((button) => button.pressed) ?? [];
     this.keys.clear();
     this.mouseHeld = {};
     for (const action of ACTIONS) {

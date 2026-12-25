@@ -5,7 +5,7 @@ const arg = (name, fallback) => {
   const found = process.argv.find((value) => value.startsWith(`--${name}=`));
   return found ? found.slice(name.length + 3) : fallback;
 };
-const url = arg('url', 'http://localhost:5173/hushfall/index.html');
+const url = arg('url', 'http://localhost:5417/hushfall/index.html');
 const heroes = arg('heroes', 'choitcherry').split(',');
 const seconds = Number(arg('seconds', 60));
 const startStage = Number(arg('stage', 1));

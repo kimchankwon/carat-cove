@@ -76,7 +76,7 @@ export class Ui {
     if (this.modal) {
       const index = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(event.code);
       if (index >= 0) this.modal.querySelectorAll<HTMLButtonElement>('.card:not([disabled])')[index]?.click();
-      if (event.code.startsWith('Arrow') && !(event.target instanceof HTMLInputElement)) {
+      if (event.code.startsWith('Arrow') && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) {
         const buttons = [...this.modal.querySelectorAll<HTMLElement>('button:not([disabled])')];
         const step = event.code === 'ArrowRight' || event.code === 'ArrowDown' ? 1 : -1;
         const at = buttons.indexOf(document.activeElement as HTMLElement);
@@ -125,6 +125,7 @@ export class Ui {
 
   select() {
     this.screen = 'select';
+    this.closeModal();
     this.root.innerHTML = '';
     const node = this.make(`<div class="layer select"><header><button class="btn quiet" data-back>Back</button><h2>Choose your character</h2></header><div class="levels"><div role="radiogroup" aria-label="Difficulty">${DIFFICULTY_IDS.map((id) => `<button role="radio" data-level="${id}">${DIFFICULTIES[id].name}</button>`).join('')}</div><p></p></div><div class="info"></div><div class="roster">${HEROES.map((hero, i) => `<button data-hero="${i}" style="--c:${hex(hero.color)}" aria-label="${hero.name}"><canvas width="156" height="156"></canvas></button>`).join('')}</div></div>`);
     node.querySelector('[data-back]')!.addEventListener('click', () => this.title());
@@ -487,15 +488,19 @@ export class Ui {
     node.querySelector('[data-stay]')!.addEventListener('click', back);
     node.querySelector('[data-end]')!.addEventListener('click', () => {
       this.resumeAction = null;
+      game.stopRun();
       const paid = this.paid(game, false);
       if (paid) { this.ended(game, false, paid); return; }
       this.audio.setMuffled(false);
       this.closeModal();
-      game.paused = false;
       this.onQuit();
     });
     node.querySelector<HTMLButtonElement>('[data-stay]')!.focus({ preventScroll: true });
     this.resumeAction = back;
+  }
+
+  get menu() {
+    return this.modal ?? (this.screen === 'run' ? null : this.root);
   }
 
   private paid(game: Game, victory: boolean) {
@@ -537,9 +542,10 @@ export class Ui {
     const minutes = `${Math.floor(runLog.seconds / 60)}:${String(Math.floor(runLog.seconds % 60)).padStart(2, '0')}`;
     const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Carat Land is loud again' : `Out at stage ${game.stageNumber}`}</h2><p><b>${eraOf(game.stageNumber).album}, ${DIFFICULTIES[game.difficulty].name}.</b> ${pick(victory ? copy.victory : copy.defeat)}</p>
       <div class="tally"><div><strong>${runLog.kills}</strong>Monsters cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit.toLocaleString('en')}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>${paid ? `<p class="paid">${paid}</p>` : ''}
-      <div class="row"><button class="btn quiet" data-home>Change character</button><button class="btn main" data-again>Run again</button></div></div>`);
-    node.querySelector('[data-again]')!.addEventListener('click', () => { game.paused = false; this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
-    node.querySelector('[data-home]')!.addEventListener('click', () => { game.paused = false; this.closeModal(); this.audio.setMuffled(false); this.onQuit(); }, { once: true });
+      <div class="row">${cabinet ? '<button class="btn quiet" data-leave>Back to the arcade</button>' : ''}<button class="btn quiet" data-home>Change character</button><button class="btn main" data-again>Run again</button></div></div>`);
+    node.querySelector('[data-again]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
+    node.querySelector('[data-home]')!.addEventListener('click', () => { this.closeModal(); this.audio.setMuffled(false); this.onQuit(); }, { once: true });
+    node.querySelector('[data-leave]')?.addEventListener('click', () => cabinet!.leave());
   }
 
   curtain(closed: boolean) {

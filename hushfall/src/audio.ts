@@ -30,6 +30,7 @@ export class Audio {
   private pump!: GainNode;
   private reverb!: ConvolverNode;
   private muffle!: BiquadFilterNode;
+  private musicSend!: GainNode;
   private noise!: AudioBuffer;
   private pulses = new Map<number, PeriodicWave>();
   private recent = new Map<string, number>();
@@ -40,11 +41,18 @@ export class Audio {
   private lastBeat = 0;
   private streak = 0;
   private streakAt = 0;
+  private scheduler = 0;
   intensity = 0;
   sfxVolume = 0.8;
   musicVolume = 0.55;
 
+  close() {
+    window.clearInterval(this.scheduler);
+    void this.context?.close();
+  }
+
   unlock() {
+    if (this.context?.state === 'closed') return;
     if (this.context) {
       if (this.context.state === 'suspended' && !document.hidden) void this.context.resume();
       return;
@@ -75,19 +83,22 @@ export class Audio {
     const wet = context.createGain();
     wet.gain.value = 0.42;
     this.reverb.connect(wet).connect(limiter);
+    this.musicSend = context.createGain();
+    this.musicSend.connect(this.reverb);
     this.noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
     const samples = this.noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
     this.applyVolume();
     this.nextStep = context.currentTime + 0.08;
-    window.setInterval(() => this.schedule(), 40);
-    document.addEventListener('visibilitychange', () => void (document.hidden ? context.suspend() : context.resume()));
+    this.scheduler = window.setInterval(() => this.schedule(), 40);
+    document.addEventListener('visibilitychange', () => { if (context.state !== 'closed') void (document.hidden ? context.suspend() : context.resume()); });
   }
 
   applyVolume() {
     if (!this.context) return;
     this.sfx.gain.setTargetAtTime(this.sfxVolume, this.context.currentTime, 0.02);
     this.music.gain.setTargetAtTime(this.musicVolume * 0.62 * this.song.level, this.context.currentTime, 0.05);
+    this.musicSend.gain.setTargetAtTime(this.musicVolume * 0.62 * this.song.level, this.context.currentTime, 0.05);
   }
 
   setMuffled(muffled: boolean) {
@@ -163,8 +174,8 @@ export class Audio {
     node.connect(envelope).connect(bus);
     if (wet > 0) {
       const send = context.createGain();
-      send.gain.value = wet * this.sfxVolume;
-      envelope.connect(send).connect(this.reverb);
+      send.gain.value = bus === this.muffle ? wet : wet * this.sfxVolume;
+      envelope.connect(send).connect(bus === this.muffle ? this.musicSend : this.reverb);
     }
   }
 

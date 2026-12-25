@@ -5,7 +5,7 @@ import type { Game } from './game';
 import { Outline } from './outline';
 import { angleDelta, clamp, damp, pick, rand, rgb, TAU } from './math';
 import type { MonsterBody, MonsterId, MonsterPhase } from './monsterTypes';
-import { Shape } from './fx';
+import { Shape, type Fx } from './fx';
 
 type Attack = 'lunge' | 'shots' | 'charge' | 'ring' | 'slam' | 'curse' | 'rings' | 'summon' | 'sweep' | 'grid' | 'spiral' | 'cross' | 'pull' | 'leap';
 
@@ -53,6 +53,8 @@ export class Foe {
   private targetX = 0;
   private targetZ = 0;
   private thornTick = 0;
+  private leap = 0;
+  private warning: ReturnType<Fx['warnCircle']> | null = null;
   enraged = false;
 
   constructor(private game: Game, readonly id: MonsterId, x: number, z: number, readonly elite = false, readonly small = false) {
@@ -79,6 +81,9 @@ export class Foe {
   get height() { return this.body.height * this.scale; }
 
   private enter(phase: MonsterPhase, span: number) {
+    if (this.warning && phase !== 'strike') this.game.fx.cancel(this.warning);
+    this.warning = null;
+    this.leap = 0;
     this.phase = phase;
     this.phaseTime = 0;
     this.phaseSpan = span;
@@ -140,9 +145,10 @@ export class Foe {
     const step = dt * pace * (this.alive ? game.delve.pace : 1);
     this.clock += step;
     this.phaseTime += step;
-    if (this.alive) this.think(step);
+    if (this.alive && !held) this.think(step);
+    if (this.warning && this.alive && this.phase === 'windup') this.game.fx.pace(this.warning, this.phaseTime);
     else if (this.phaseTime >= this.phaseSpan) this.gone = true;
-    const drag = Math.exp(-(this.phase === 'strike' && (this.attack === 'charge' || this.attack === 'lunge') ? 0.4 : this.alive ? (game.world.icy ? 1.5 : 7) : 14) * dt);
+    const drag = Math.exp(-(this.phase === 'strike' && !held && (this.attack === 'charge' || this.attack === 'lunge') ? 0.4 : this.alive ? (game.world.icy ? 1.5 : 7) : 14) * dt);
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     this.vx *= drag;
@@ -165,7 +171,7 @@ export class Foe {
     if (!this.boss) this.girth = damp(this.girth, this.game.delve.size, 8, dt);
     const shake = this.frozen > 0 && this.frozen < 0.4 ? Math.sin(this.clock * 90) * 0.06 : 0;
     const push = this.hitPunch * 0.32;
-    root.position.set(this.x + Math.cos(this.punchAngle) * push + shake, Math.sin(this.jolt * Math.PI) * 0.6, this.z + Math.sin(this.punchAngle) * push);
+    root.position.set(this.x + Math.cos(this.punchAngle) * push + shake, Math.sin(this.jolt * Math.PI) * 0.6 + this.leap, this.z + Math.sin(this.punchAngle) * push);
     root.rotation.set(Math.sin(this.punchAngle) * this.hitPunch * 0.35, Math.PI / 2 - this.facing, -Math.cos(this.punchAngle) * this.hitPunch * 0.35, 'XZY');
     const fade = this.alive || this.boss ? 0 : this.phaseTime / this.phaseSpan;
     const s = this.scale * this.girth * (fade < 0.35 ? 1 + 0.38 * Math.sin((fade / 0.35) * Math.PI) : 1 - ((fade - 0.35) / 0.65) * 0.7);
@@ -282,17 +288,17 @@ export class Foe {
     this.vz *= 0.2;
     if (attack === 'lunge') game.audio.ui('move');
     else game.audio.warn();
-    if (attack === 'charge') game.fx.warnLine(this.x, this.z, toward, 13, this.radius, span);
+    if (attack === 'charge') this.warning = game.fx.warnLine(this.x, this.z, toward, 13, this.radius, span);
     if (attack === 'slam') {
       const reach = this.boss ? 2.6 : 1.7;
       this.targetX = this.x + Math.cos(toward) * reach;
       this.targetZ = this.z + Math.sin(toward) * reach;
-      game.fx.warnCircle(this.targetX, this.targetZ, this.slamRadius, span);
+      this.warning = game.fx.warnCircle(this.targetX, this.targetZ, this.slamRadius, span);
     }
     if (attack === 'leap') {
       this.targetX = game.player.x + game.player.vx * 0.3;
       this.targetZ = game.player.z + game.player.vz * 0.3;
-      game.fx.warnCircle(this.targetX, this.targetZ, 3.7, span + 0.45);
+      this.warning = game.fx.warnCircle(this.targetX, this.targetZ, 3.7, span + 0.45);
     }
     if (attack === 'pull') game.fx.seal(this.x, this.z, 8, 3.2, this.spec.colors[1]);
   }
@@ -352,7 +358,7 @@ export class Foe {
         const progress = clamp(this.phaseTime / this.phaseSpan, 0, 1);
         this.x += (this.targetX - this.x) * Math.min(1, dt * 11);
         this.z += (this.targetZ - this.z) * Math.min(1, dt * 11);
-        this.body.root.position.y = Math.sin(progress * Math.PI) * 4;
+        this.leap = Math.sin(progress * Math.PI) * 4;
         if (progress > 0.9 && this.once()) {
           game.quake(this.targetX, this.targetZ, 3.7, this.damage * 1.15, color);
           if (this.enraged) for (let i = 0; i < 12; i++) game.enemyShot(this.x, this.z, (i / 12) * TAU, 7, this.damage * 0.7);

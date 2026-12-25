@@ -247,7 +247,12 @@ export class Game {
     await this.hooks.curtain(false);
   }
 
+  stopRun() {
+    this.runToken++;
+  }
+
   dropRun() {
+    this.paused = false;
     this.wipe();
     this.guests.stop();
     this.delve.leave();
@@ -900,8 +905,8 @@ export class Game {
       if (i) { this.fx.restart(); this.world.restart(); }
       this.step(left);
     }
-    this.fx.update(Math.max(simulated, Math.min(realDt, 0.05) * 0.12));
     this.world.update(simulated, this.time);
+    this.fx.update(Math.max(simulated, Math.min(realDt, 0.05) * 0.12), simulated);
     this.audioBeat();
     this.follow(realDt);
   }

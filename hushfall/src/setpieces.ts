@@ -63,6 +63,7 @@ const twice: Piece = (g, beat) => {
 
 const tide: Piece = (g, beat) => {
   const { halfX, halfZ } = g.world;
+  const mark = `tide${g.serial()}`;
   g.fx.warnLine(-halfX, -halfZ + 1, 0, halfX * 2, 1, beat * 2, 0x59b6f0);
   g.after(beat * 2, () => g.process(2.1, (t, dt) => {
     const z = -halfZ + t * halfZ * 2;
@@ -70,7 +71,7 @@ const tide: Piece = (g, beat) => {
     for (let x = -halfX + 0.6; x < halfX; x += 1.3) g.fx.glow(x, 0.45 + Math.sin(x * 1.7 + t * 20) * 0.2, z, 1.9, 0x8fd4ff, 0.6);
     if (Math.random() < 0.6) g.fx.burst({ x: rand(-halfX, halfX), y: 0.6, z, count: 2, color: [0xffffff, 0x9fd8ff], speed: 4, up: 4, gravity: 10, size: 0.3, life: 0.5 });
     if (Math.abs(g.player.z - z) < 1.1 && g.player.dashing <= 0) g.player.vz += 46 * dt;
-    g.strikeLine(-halfX, z, 0, halfX * 2, 0.9, 14, { source: 'proc', color: 0x9fd8ff, force: 13, angle: Math.PI / 2, once: `tide${Math.floor(g.time / 4)}`, chill: 2.5 });
+    g.strikeLine(-halfX, z, 0, halfX * 2, 0.9, 14, { source: 'proc', color: 0x9fd8ff, force: 13, angle: Math.PI / 2, once: mark, chill: 2.5 });
   }));
 };
 

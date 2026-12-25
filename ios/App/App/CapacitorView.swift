@@ -21,7 +21,14 @@ final class GameViewController: CAPBridgeViewController, WKScriptMessageHandler 
               let name = body["name"].map({ ($0 as NSString).lastPathComponent }), !name.isEmpty,
               let data = body["data"].flatMap({ Data(base64Encoded: $0) }) else { return }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        guard (try? data.write(to: file, options: .atomic)) != nil else { return }
+        do {
+            try data.write(to: file, options: .atomic)
+        } catch {
+            let alert = UIAlertController(title: "Couldn't save the file", message: "\(error.localizedDescription) Free up some space, then try again.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+            return
+        }
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         present(sheet, animated: true)

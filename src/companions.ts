@@ -224,8 +224,8 @@ export class Companions {
     return best;
   }
 
-  at(id: number) {
-    return this.buddies.get(`${id}`) ?? null;
+  owned() {
+    return [...this.buddies.values()].flatMap(({ pet, x, z }) => (pet ? [{ pet, x, z }] : []));
   }
 
   thoughts(): Thought[] {

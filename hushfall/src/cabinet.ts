@@ -1,4 +1,4 @@
-export interface Finish { stage: number; victory: boolean }
+export interface Finish { cleared: number; victory: boolean }
 export interface Cabinet { hero: string; finish: (result: Finish) => string; leave: () => void }
 
 function find(): Cabinet | null {

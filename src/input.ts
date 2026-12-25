@@ -1,9 +1,9 @@
-export type Button = 'use' | 'back' | 'pockets' | 'decorate' | 'journal' | 'craft' | 'turn' | 'songs' | 'emotes' | 'up' | 'down' | 'left' | 'right';
+export type Button = 'use' | 'back' | 'pockets' | 'decorate' | 'journal' | 'craft' | 'turn' | 'songs' | 'emotes' | 'pets' | 'up' | 'down' | 'left' | 'right';
 export const STEPS: Partial<Record<Button, [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const ARROWS: Record<string, Button> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 const PADS: [number, Button][] = [[12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
-const KEYS: Record<string, Button> = { KeyE: 'use', Space: 'use', Enter: 'use', Escape: 'back', KeyI: 'pockets', KeyB: 'decorate', KeyJ: 'journal', KeyC: 'craft', KeyR: 'turn', KeyM: 'songs', KeyQ: 'emotes' };
-const PAD: [number, Button][] = [[0, 'use'], [1, 'back'], [2, 'pockets'], [3, 'journal'], [4, 'turn'], [9, 'back'], [8, 'decorate'], [5, 'craft'], [6, 'emotes']];
+const KEYS: Record<string, Button> = { KeyE: 'use', Space: 'use', Enter: 'use', Escape: 'back', KeyI: 'pockets', KeyB: 'decorate', KeyJ: 'journal', KeyC: 'craft', KeyR: 'turn', KeyM: 'songs', KeyQ: 'emotes', KeyP: 'pets' };
+const PAD: [number, Button][] = [[0, 'use'], [1, 'back'], [2, 'pockets'], [3, 'journal'], [4, 'turn'], [9, 'back'], [8, 'decorate'], [5, 'craft'], [6, 'emotes'], [10, 'pets']];
 
 export class Input {
   x = 0;
@@ -11,8 +11,8 @@ export class Input {
   run = false;
   menu = false;
   choosing = false;
-  device: 'keys' | 'touch' | 'pad' = 'keys';
   touch = matchMedia('(pointer: coarse)').matches;
+  device: 'keys' | 'touch' | 'pad' = this.touch ? 'touch' : 'keys';
   onButton: (button: Button) => void = () => undefined;
   onTap: (x: number, y: number) => void = () => undefined;
   onHover: (x: number, y: number, held: boolean) => void = () => undefined;

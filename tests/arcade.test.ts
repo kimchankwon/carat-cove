@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUMP, BumpGame, NEED_WINS } from '../src/bump.ts';
+import { hushfallPay } from '../src/hushfall.ts';
 import { seeded } from '../src/math.ts';
 import { ANGLE, LEVELS, NEED, TOSS, THROWS, TossGame, aimFrom, fly, launch, layCourse, type Course, type Level } from '../src/toss.ts';
+import { TILL } from '../src/village.ts';
 
 const lands = (course: Course, angle: number, power: number, time: number) => {
   const shot = launch(angle, power);
@@ -90,4 +92,10 @@ test('pushing before the gong costs ground', () => {
 
 test('harder levels cost and pay more', () => {
   for (const table of [TOSS, BUMP]) for (const key of ['cost', 'joy', 'win', 'lose'] as const) assert.ok(table.easy[key] < table.medium[key] && table.medium[key] < table.hard[key]);
+});
+
+test('Hushfall pays for stages cleared, and one full run is worth the whole day', () => {
+  assert.equal(hushfallPay({ cleared: 0, victory: false }), 0);
+  assert.equal(hushfallPay({ cleared: 3, victory: false }), 36);
+  assert.equal(hushfallPay({ cleared: 17, victory: true }), TILL.hushfall);
 });

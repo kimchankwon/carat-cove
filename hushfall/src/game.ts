@@ -79,6 +79,7 @@ export class Game {
   time = 0;
   dashSerial = 0;
   boss: Foe | null = null;
+  cleared = 0;
   runLog = { kills: 0, dealt: 0, taken: 0, seconds: 0, bestHit: 0 };
   paused = false;
   resonances = new Set<ElementId>();
@@ -235,6 +236,7 @@ export class Game {
     this.cards.clear();
     this.resonances.clear();
     this.crystals = 0;
+    this.cleared = 0;
     this.runLog = { kills: 0, dealt: 0, taken: 0, seconds: 0, bestHit: 0 };
     this.player = new Player(this, HEROES[heroIndex], art, this.stats);
     this.save.runs++;
@@ -739,6 +741,7 @@ export class Game {
     this.audio.intensity = 0;
     this.player.celebrate(1.5);
     this.hooks.cleared(this);
+    this.cleared = this.stageNumber;
     this.recordBest(this.stageNumber);
     await this.wait(bossCleared ? 3.4 : 1.35);
     if (token !== this.runToken || !this.player.alive) return;

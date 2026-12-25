@@ -39,7 +39,7 @@ export class Stage {
   indoors = false;
   dreaming: number | null = null;
   showing = false;
-  view: { pitch: number; distance: number; half: number } | null = null;
+  view: { pitch: number; distance: number; half: number; lift: number } | null = null;
   pitch = 0.63;
   distance = 24;
   halfWidth = 20;
@@ -151,8 +151,9 @@ export class Stage {
     this.distance = damp(this.distance, view ? Math.max(view.distance, view.half / (Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * (this.camera.aspect < 1 ? 1.22 : 1))) : this.showing ? 27 : this.dreaming !== null && this.camera.aspect > 1.2 ? 16.5 : this.indoors ? 20 : decorating ? 29 : close ? 19 : 25, close ? 4 : 6, step);
     const reach = this.distance * (this.camera.aspect < 1 ? 1.22 : 1);
     this.halfWidth = Math.tan((this.camera.fov * Math.PI) / 360) * reach * this.camera.aspect * 1.75 + 4;
-    this.camera.position.set(this.focus.x, Math.sin(this.pitch) * reach + 0.8, this.focus.z + Math.cos(this.pitch) * reach);
-    this.camera.lookAt(this.focus.x, 0.8, this.focus.z);
+    const lift = view?.lift ?? 0.8;
+    this.camera.position.set(this.focus.x, Math.sin(this.pitch) * reach + lift, this.focus.z + Math.cos(this.pitch) * reach);
+    this.camera.lookAt(this.focus.x, lift, this.focus.z);
     shared.uFocus.value.copy(this.focus);
   }
 

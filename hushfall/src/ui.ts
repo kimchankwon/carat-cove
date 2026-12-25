@@ -499,7 +499,7 @@ export class Ui {
   }
 
   private paid(game: Game, victory: boolean) {
-    return cabinet?.finish({ stage: game.stageNumber, victory }) ?? '';
+    return cabinet?.finish({ cleared: game.cleared, victory }) ?? '';
   }
 
   private resumeAction: (() => void) | null = null;
@@ -536,7 +536,7 @@ export class Ui {
     const { runLog } = game;
     const minutes = `${Math.floor(runLog.seconds / 60)}:${String(Math.floor(runLog.seconds % 60)).padStart(2, '0')}`;
     const node = this.openModal(`<div class="sheet"><h2>${victory ? 'Carat Land is loud again' : `Out at stage ${game.stageNumber}`}</h2><p><b>${eraOf(game.stageNumber).album}, ${DIFFICULTIES[game.difficulty].name}.</b> ${pick(victory ? copy.victory : copy.defeat)}</p>
-      <div class="tally"><div><strong>${runLog.kills}</strong>Monsters cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>${paid ? `<p class="paid">${paid}</p>` : ''}
+      <div class="tally"><div><strong>${runLog.kills}</strong>Monsters cleared</div><div><strong>${runLog.dealt.toLocaleString('en')}</strong>Damage dealt</div><div><strong>${runLog.bestHit.toLocaleString('en')}</strong>Best hit</div><div><strong>${minutes}</strong>Fight time</div></div>${paid ? `<p class="paid">${paid}</p>` : ''}
       <div class="row"><button class="btn quiet" data-home>Change character</button><button class="btn main" data-again>Run again</button></div></div>`);
     node.querySelector('[data-again]')!.addEventListener('click', () => { game.paused = false; this.closeModal(); this.audio.setMuffled(false); this.onRetry(); }, { once: true });
     node.querySelector('[data-home]')!.addEventListener('click', () => { game.paused = false; this.closeModal(); this.audio.setMuffled(false); this.onQuit(); }, { once: true });

@@ -10,6 +10,8 @@ Play it at https://kimchankwon.github.io/carat-cove/
 - Move anything on the island, paint furniture and paths, and choose where each neighbour lives
 - Daily plans, photo cards from close friends, and emotes your neighbours join in with
 - Buried finds, balloon presents, bottle messages and shooting stars to wish on
+- Adopt any of 19 pets, name them, feed them, and take one along on your walks
+- An arcade with Paper Toss and Bump for your pet, and the whole of Hushfall for you
 - Hide and seek, a copy-my-moves game, and neighbours' dreams you can walk into
 - Cove News every day, with a Friday party, a Saturday fishing derby, a Sunday hunt, fireworks nights and all 14 birthdays
 - Start with three neighbours, bring in the other ten, then put on a concert with all 14
@@ -26,7 +28,18 @@ Play it at https://kimchankwon.github.io/carat-cove/
 | Decorate, turn | B, R | Top bar | Back, LB |
 | Craft at a workbench | C | Tap the workbench | RB |
 | Emotes | Q | Top bar | Left trigger |
+| Pets | P | Top bar | Press the left stick |
 | Choose in menus, move furniture | Arrows, then E | Tap | D-pad, then A |
+
+## Pets
+
+The pet shop and vet sells 19 pets, food and toys. A pet has food, energy and happiness. They fade slowly while you are away, stop at a low point and never go lower, and a pet never gets ill or leaves. Any crop, fruit or fish you find works as food, and every pet has a favourite. One pet walks with you and the rest stay in your house.
+
+## Arcade
+
+Your pet plays Paper Toss and Bump on three levels each. A tired pet has to nap first. You play Hushfall yourself, as the character you are on the island: a run through 17 stages, with four difficulties. Hushfall only downloads when you open it. All three pay gems, up to a daily limit.
+
+[hushfall/README.md](hushfall/README.md) covers that game, which can also be opened alone at https://kimchankwon.github.io/carat-cove/hushfall/index.html
 
 ## Songs
 
@@ -55,13 +68,16 @@ npm run dev
 | `npm run speed` | Times every frame with all 14 characters. 99% must finish within 8.33 ms. Run it before a release |
 | `npm run speed -- --headed=1` | Counts missed screen refreshes in a visible window |
 | `npm run profile` | Lists what each frame spends its time and memory on |
+| `npm run hushfall` | A bot plays Hushfall and prints its frame times |
 | `npm run budget` | Checks draw calls, triangles and download size. Runs on every push |
 
 `playtest`, `speed` and `profile` need Google Chrome and `npm run dev` running.
 
 ## Character art
 
-The art comes from [Hushfall](https://github.com/kimchankwon/caratland-rogue). `npm run characters` copies the last committed version from `../caratland-rogue`.
+The MINITEEN are drawn in `hushfall/art/vector`. `npm run hushfall:sprites` renders them for Hushfall, then `npm run characters` makes the island's versions with their resting and talking faces.
+
+The pets in `public/pets` come from the Pet Village game. `node tools/sync_pets.mjs <path to pet-village>` rounds and shades its sprites and writes them here.
 
 The terms used in the code are in [CONTEXT.md](CONTEXT.md), and the main decisions are in [docs/adr](docs/adr).
 

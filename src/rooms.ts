@@ -12,9 +12,9 @@ export const PUBLIC_ROOMS: Record<string, Placed[]> = {
   ]),
   arcade: room(-200, [
     piece('tosscabinet', 1, 1), piece('hushfallcabinet', 5, 1), piece('bumpcabinet', 9, 1),
-    piece('gachapon', 3, 0), piece('gachapon', 8, 0), piece('floorlamp', 0, 0), piece('speaker', 11, 0),
-    piece('arcade', 0, 4), piece('arcade', 0, 6), piece('jukebox', 11, 4), piece('discoball', 11, 6),
-    piece('prizecounter', 0, 9), piece('rug', 5, 5, { color: 0xb9a8ff }), piece('neon17', 9, 9),
+    piece('gachapon', 3, 0), piece('gachapon', 8, 0), piece('floorlamp', 0, 0), piece('speaker', 11, 2),
+    piece('arcade', 0, 3), piece('arcade', 0, 5), piece('jukebox', 11, 4), piece('discoball', 11, 6),
+    piece('prizecounter', 8, 9), piece('rug', 5, 5, { color: 0xb9a8ff }), piece('neon17', 0, 7),
   ]),
 };
 

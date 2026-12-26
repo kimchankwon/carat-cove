@@ -1,12 +1,12 @@
 import { CABINETS, LEVEL_NAMES, type CabinetName } from './booths.ts';
 import { ICONS } from './icons.ts';
 import { ITEMS, itemsOf, type Item } from './items.ts';
-import { BREEDS, CHECK_UP, FLOOR, NAME_LENGTH, NEEDS, NEED_NAMES, breedOf, canPlay, mealOf, moodOf, type Need, type Pet, type PetMood } from './pets.ts';
+import { BREEDS, CHECK_UP, FLOOR, NAME_LENGTH, NEEDS, NEED_NAMES, breedOf, canPlay, mealOf, moodOf, type Breed, type Need, type Pet, type PetMood } from './pets.ts';
 import type { Pose } from './figures.ts';
 import { LEVELS, type Level } from './toss.ts';
 import { TILL, type Village } from './village.ts';
 
-export interface PetView { pet: number | null; words: string; cabinet: CabinetName; level: Level; result: { won: boolean; score: number; gems: number; best: boolean } | null }
+export interface PetView { pet: number | null; choosing: string | null; words: string; cabinet: CabinetName; level: Level; result: { won: boolean; score: number; gems: number; best: boolean } | null }
 export interface Kit { tab: string; gem: string; safe: (text: string) => string; tabs: (list: [string, string][]) => string; slot: (item: Item, act: string, badge: string, extra?: string, disabled?: boolean) => string }
 interface Panel { title: string; body: string }
 
@@ -41,14 +41,23 @@ export function feeling(pet: Pet, favourite = ITEMS[breedOf.get(pet.breed)!.love
   }[moodOf(pet)];
 }
 
-export function petShop(village: Village, kit: Kit): Panel {
+function nameNew(breed: Breed, kit: Kit): Panel {
+  return {
+    title: `Name your ${breed.label}`,
+    body: `<div class="naming"><canvas width="320" height="320" data-face="pets/${breed.id}" data-pose="happy"></canvas><form class="codeform"><input id="newpet" maxlength="${NAME_LENGTH}" placeholder="${breed.name}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Pet name"><button type="button" class="main" data-act="adopt" data-value="${breed.id}">Bring home ${kit.gem}${breed.price.toLocaleString()}</button></form><button data-act="choose" data-value="">Pick another</button></div>`,
+  };
+}
+
+export function petShop(village: Village, view: PetView, kit: Kit): Panel {
   const { save } = village;
   const { gem, safe } = kit;
+  const chosen = kit.tab === 'pets' && view.choosing ? breedOf.get(view.choosing) : null;
+  if (chosen) return nameNew(chosen, kit);
   let body = kit.tabs([['pets', 'Pets'], ['food', 'Food and toys'], ['vet', 'Vet']]);
   if (kit.tab === 'pets') {
     body += `<p class="count">Pets never get ill and never run away. They like food, naps and company.</p><div class="breeds">${BREEDS.map((breed) => {
       const mine = save.pets.find((pet) => pet.breed === breed.id);
-      return `<article class="${mine ? 'mine' : ''}"><canvas width="200" height="200" data-face="pets/${breed.id}" data-pose="${mine ? 'happy' : 'idle'}"></canvas><h3>${breed.label}</h3><p>${breed.about}</p>${mine ? `<span class="home">${safe(mine.name)} lives with you</span>` : `<button data-act="adopt" data-value="${breed.id}" ${save.gems < breed.price ? 'disabled' : ''} aria-label="Bring ${breed.label} home for ${breed.price} gems">${gem}${breed.price.toLocaleString()}</button>`}</article>`;
+      return `<article class="${mine ? 'mine' : ''}"><canvas width="200" height="200" data-face="pets/${breed.id}" data-pose="${mine ? 'happy' : 'idle'}"></canvas><h3>${breed.label}</h3><p>${breed.about}</p>${mine ? `<span class="home">${safe(mine.name)} lives with you</span>` : `<button data-act="choose" data-value="${breed.id}" ${save.gems < breed.price ? 'disabled' : ''} aria-label="Bring ${breed.label} home for ${breed.price} gems">${gem}${breed.price.toLocaleString()}</button>`}</article>`;
     }).join('')}</div>`;
   } else if (kit.tab === 'food') {
     const list = [...itemsOf('petfood'), ...TOYS.map((id) => ITEMS[id])];
@@ -75,7 +84,7 @@ export function petCare(village: Village, view: PetView, kit: Kit): Panel {
   const favourite = ITEMS[breed.loves].name;
   return {
     title: 'Pets',
-    body: `${others}<div class="care"><figure>${face(pet, 320)}</figure><div><label class="petname"><input type="text" maxlength="${NAME_LENGTH}" value="${kit.safe(pet.name)}" data-set="petname" aria-label="Pet name" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><p class="breed">${breed.label}. Favourite food: ${favourite.toLowerCase()}.</p>${bars(pet)}<p class="feeling" role="status">${kit.safe(view.words || feeling(pet, favourite))}</p><div class="doings">${action('cuddle', 'cuddle', 'Cuddle', pet.asleep)}${pet.asleep ? action('nap', 'nap', 'Wake up') : action('nap', 'nap', 'Nap', pet.energy >= 99)}${out ? action('follow', 'home', 'Stay home') : action('follow', 'pets', 'Walk with me')}</div></div></div><h3 class="head">Feed <span data-pet-name="${pet.id}">${kit.safe(pet.name)}</span></h3>${meals.length ? `<div class="grid">${meals.map((item) => kit.slot(item, 'feed', String(village.count(item.id)), item.id === breed.loves ? '<i>Favourite</i>' : '', pet.asleep)).join('')}</div>` : '<p class="empty">Nothing to eat in your Pockets. The pet shop sells food, and pets eat fruit, crops and fish too.</p>'}`,
+    body: `${others}<div class="care"><figure>${face(pet, 320)}</figure><div><label class="petname"><input type="text" maxlength="${NAME_LENGTH}" value="${kit.safe(pet.name)}" data-set="petname" aria-label="Pet name" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label><p class="breed">${breed.label}. Favourite food: ${favourite.toLowerCase()}.</p>${bars(pet)}<p class="feeling" role="status">${kit.safe(view.words || feeling(pet, favourite))}</p><div class="doings">${action('cuddle', 'cuddle', 'Cuddle', pet.asleep)}${pet.asleep ? action('nap', 'nap', 'Wake up') : action('nap', 'nap', 'Nap', pet.energy >= 99)}${out ? action('follow', 'home', 'Stay home') : action('follow', 'pets', 'Walk with me')}</div></div></div><h3 class="head">Feed <span data-pet-name="${pet.id}">${kit.safe(pet.name)}</span></h3>${meals.length ? `<div class="grid">${meals.map((item) => kit.slot(item, 'feed', String(village.count(item.id)), item.id === breed.loves ? '<i>Favourite</i>' : '', pet.asleep)).join('')}</div>` : '<p class="empty">Nothing to eat in your Pockets. The pet shop sells food, and pets eat fruit, crops and fish too.</p>'}`,
   };
 }
 

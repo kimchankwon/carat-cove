@@ -6,7 +6,7 @@ import { clamp, hashText, pick, seeded } from './math.ts';
 import { CONTESTS, PRIZES, birthdaysOn, happeningsOn, type Contest } from './calendar.ts';
 import { fill, one } from './nouns.ts';
 import { FIRST_STEPS, OPENS, STEP_REWARD, plansFor, type Deed, type Opening, type Plan } from './plans.ts';
-import { CHECK_UP, breedOf, canPlay, checkUp, feed, newPet, played, settle, type Pet } from './pets.ts';
+import { CHECK_UP, breedOf, canPlay, checkUp, feed, newPet, played, settle, tidyName, type Pet } from './pets.ts';
 import { PUBLIC_ROOMS } from './rooms.ts';
 import { BIRTHDAY, HEADLINES, LETTERS } from './tales.ts';
 import { NOTICED, NOTICES } from './voices.ts';
@@ -380,11 +380,12 @@ export class Village {
     return this.save.pets.find((one) => one.id === id) ?? null;
   }
 
-  adopt(breed: string) {
+  adopt(breed: string, name = '') {
     const kind = breedOf.get(breed);
     if (!kind || this.save.gems < kind.price || this.save.pets.some((pet) => pet.breed === breed)) return null;
     this.save.gems -= kind.price;
     const pet = newPet(this.save.nextId++, kind, this.clock.now());
+    pet.name = tidyName(name, kind.name);
     this.save.pets.push(pet);
     this.save.out ??= pet.id;
     return pet;

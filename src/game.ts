@@ -1773,12 +1773,12 @@ export class Game {
 
   private adopt(breed: string) {
     const { village, ui, audio } = this;
-    const pet = village.adopt(breed);
+    const pet = village.adopt(breed, document.querySelector<HTMLInputElement>('#newpet')?.value);
     if (!pet) { audio.play('error'); return; }
     audio.play('catch');
     ui.petButton();
     ui.pets.pet = pet.id;
-    ui.pets.words = `${pet.name} is home with you. You can change the name above.`;
+    ui.pets.words = `${pet.name} is home with you.`;
     ui.close();
     this.syncPets();
     this.refreshSky();
@@ -2196,6 +2196,7 @@ export class Game {
     else if (action === 'export') this.exportSave();
     else if (action === 'reset') void this.reset();
     else if (action === 'mapfaces') void this.mapFaces();
+    else if (action === 'choose') { ui.pets.choosing = value || null; ui.draw(); }
     else if (action === 'adopt') this.adopt(value);
     else if (action === 'checkup') {
       const pet = village.pet(Number(value));

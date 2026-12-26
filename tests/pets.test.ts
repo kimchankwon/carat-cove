@@ -80,7 +80,8 @@ test('adopting costs gems once per kind and the first pet comes along', () => {
   const first = village.adopt('gemling-blue')!;
   assert.equal(village.save.out, first.id);
   assert.equal(village.adopt('gemling-blue'), null);
-  const second = village.adopt('kirby')!;
+  const second = village.adopt('kirby', '  Star   puff ')!;
+  assert.deepEqual([first.name, second.name], ['Bluey', 'Star puff']);
   assert.equal(village.save.out, first.id);
   assert.equal(village.save.gems, 5000 - 700 - 2600);
   village.gain('petbiscuit');

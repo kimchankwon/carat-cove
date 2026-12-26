@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Carat Cove</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7cac9;font:600 18px system-ui;color:#4a3b52}a{color:inherit}</style>
+</head>
+<body>
+<a id="back" href="caratcove://login">Back to Carat Cove</a>
+<script>
+const back = `caratcove://login${location.search}`;
+document.getElementById('back').href = back;
+location.replace(back);
+</script>
+</body>
+</html>

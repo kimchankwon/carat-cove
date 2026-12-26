@@ -48,7 +48,7 @@ Hushfall keeps its own progress on the device, apart from your island. An export
 
 ## Visiting
 
-Open the Visit panel to open your island, then send a friend the code or link. Up to three friends can visit at once, for as long as you keep playing. Visitors can walk around, go indoors, sit, emote, say set phrases, water sprouts, pull clover and leave one gift a day. Nothing else on your island can be changed by a visitor. Everyone picks a nickname; Google names and email addresses are never stored.
+Open the Visit panel to open your island, then send a friend the code or link. Up to three friends can visit at once, for as long as you keep playing. Visitors can walk around, go indoors, sit, emote, say set phrases, water sprouts, pull clover and leave one gift a day. Nothing else on your island can be changed by a visitor. Everyone picks a nickname; the game never uses or shows Google names and email addresses. The login library holds Google's details in an encrypted ticket for the few seconds a login takes. A login that is abandoned halfway can leave its expired ticket behind until a later clean-up.
 
 ## Saving
 
@@ -106,7 +106,7 @@ npm run visits
 
 The MINITEEN are drawn in `hushfall/art/vector`. `npm run hushfall:sprites` renders them for Hushfall, then `npm run characters` makes the island's versions with their resting and talking faces.
 
-The pets in `public/pets` come from the Pet Village game. `node tools/sync_pets.mjs <path to pet-village>` rounds and shades its sprites and writes them here.
+The pets in `public/pets` come from the Pet Village game. `node tools/sync_pets.mjs <path to pet-village>` rounds and shades its sprites and writes them here. The seven Tamagotchi pets use pixel sprites instead: `python3 tools/pack_sprites.py <folder>`. Cinnamoroll is cut from one picture with `python3 tools/cut_sheet.py <picture>`.
 
 The terms used in the code are in [CONTEXT.md](CONTEXT.md), and the main decisions are in [docs/adr](docs/adr).
 

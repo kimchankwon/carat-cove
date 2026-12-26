@@ -140,8 +140,7 @@ async function arrive() {
   if (query.has('convexAuthCode') || query.has('convexAuthError')) {
     const waiting = recall();
     try {
-      const online = game.online = await game.connect!();
-      if (await online.finishLogin(location.search)) next = waiting;
+      if (await game.finishLogin(location.search)) next = waiting;
       else game.ui.toast('Google login didn\'t finish. Try again when you\'re ready.');
     } catch {
       game.ui.toast('Google login didn\'t finish. Check your connection and try again.');

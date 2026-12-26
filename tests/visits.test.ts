@@ -73,8 +73,15 @@ test('helping pays ten times a day, once a sprout', { skip }, async () => {
   assert.deepEqual(await help(1), { gems: 0, left: 9 });
   for (let target = 2; target <= 10; target++) assert.equal((await help(target)).gems, 5);
   assert.deepEqual(await help(11), { gems: 0, left: 0 });
-  assert.equal((await host.client.mutation(api.visits.takeHelps, { member })).length, 10);
-  assert.deepEqual(await host.client.mutation(api.visits.takeHelps, { member }), []);
+  const waiting = await host.client.query(api.visits.helps, { member });
+  assert.equal(waiting.length, 11);
+  await ann.client.mutation(api.visits.tookHelps, { member: guest, ids: waiting.map(({ id }) => id) });
+  assert.equal((await host.client.query(api.visits.helps, { member })).length, 11);
+  await host.client.mutation(api.visits.tookHelps, { member, ids: waiting.map(({ id }) => id) });
+  assert.deepEqual(await host.client.query(api.visits.helps, { member }), []);
+  assert.deepEqual(await help(1), { gems: 0, left: 0 });
+  const again = await ann.client.mutation(api.visits.help, { member: guest, kind: 'water', target: 12, zone: -840 });
+  assert.equal(again.gems, 0);
 });
 
 test('one gift a day, and it waits for the owner', { skip }, async () => {
@@ -86,19 +93,42 @@ test('one gift a day, and it waits for the owner', { skip }, async () => {
   assert.equal(await give('sofa'), true);
   assert.equal(await give('sofa'), false);
   await host.client.mutation(api.visits.leave, { member });
-  assert.deepEqual(await host.client.mutation(api.visits.takeGifts, {}), [{ nickname: 'Ann', item: 'sofa' }]);
-  assert.deepEqual(await host.client.mutation(api.visits.takeGifts, {}), []);
+  const gifts = await host.client.query(api.visits.gifts, {});
+  assert.deepEqual(gifts.map(({ nickname, item }) => [nickname, item]), [['Ann', 'sofa']]);
+  await ann.client.mutation(api.visits.tookGifts, { ids: gifts.map(({ id }) => id) });
+  assert.equal((await host.client.query(api.visits.gifts, {})).length, 1);
+  await host.client.mutation(api.visits.tookGifts, { ids: gifts.map(({ id }) => id) });
+  assert.deepEqual(await host.client.query(api.visits.gifts, {}), []);
 });
 
 test('an old cloud save never replaces a newer one', { skip }, async () => {
   const [{ client }] = friends;
   const about = { player: 'tamtam', days: 1, neighbours: 2, stars: 3 };
   const push = (save: string, edition: number) => client.mutation(api.saves.push, { save, edition, ...about });
-  assert.deepEqual(await push('one', 0), { kept: true, edition: 1 });
-  assert.deepEqual(await push('stale', 0), { kept: false, edition: 1 });
-  assert.deepEqual(await push('two', 1), { kept: true, edition: 2 });
-  assert.deepEqual(await client.query(api.saves.pull, {}), { save: 'two', edition: 2 });
+  const one = await push('one', 0);
+  assert.equal(one.kept, true);
+  assert.deepEqual(await push('stale', 0), { kept: false, edition: one.edition });
+  const two = await push('two', one.edition);
+  assert.ok(two.kept && two.edition > one.edition);
+  assert.deepEqual(await client.query(api.saves.pull, {}), { save: 'two', edition: two.edition });
   assert.equal(await friends[1].client.query(api.saves.pull, {}), null);
+});
+
+test('a cloud save made after deleting one never reuses its edition', { skip }, async () => {
+  const [, , , , { client }] = friends;
+  const push = (edition: number) => client.mutation(api.saves.push, { save: 'x', edition, player: 'tamtam', days: 1, neighbours: 1, stars: 1 });
+  const first = await push(0);
+  await client.mutation(api.people.forget, {});
+  await new Promise((resolve) => { setTimeout(resolve, 5); });
+  const second = await push(0);
+  assert.ok(second.edition > first.edition);
+  assert.equal((await push(first.edition)).kept, false);
+});
+
+test('the app login page goes straight back to the app', { skip }, async () => {
+  const answer = await fetch(`${url!.replace(/:3210$/, ':3211')}/app-login?convexAuthCode=a%2Bb`, { redirect: 'manual' });
+  assert.equal(answer.status, 302);
+  assert.equal(answer.headers.get('location'), 'caratcove://login?convexAuthCode=a%2Bb');
 });
 
 test('edits arrive in order and a fresh view keeps the last few', { skip }, async () => {

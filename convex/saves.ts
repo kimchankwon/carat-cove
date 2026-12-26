@@ -21,7 +21,8 @@ export const push = mutation({
     sized('name', about.player);
     const row = await ctx.db.query('saves').withIndex('by_user', (q) => q.eq('userId', userId)).unique();
     if ((row?.edition ?? 0) !== edition) return { kept: false as const, edition: row?.edition ?? 0 };
-    const next = { ...about, edition: edition + 1, savedAt: Date.now() };
+    const savedAt = Date.now();
+    const next = { ...about, edition: Math.max(edition + 1, savedAt), savedAt };
     if (row) {
       await ctx.db.replace(row.body, { save });
       await ctx.db.patch(row._id, next);

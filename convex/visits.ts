@@ -3,17 +3,18 @@ import type { Id } from './_generated/dataModel.js';
 import { internalMutation, mutation, query, type MutationCtx } from './_generated/server.js';
 import { who } from './people.ts';
 import { asGuest, asHost, leaveAll, mine, removeMember, closeIsland, sweep } from './rooms.ts';
-import { CROWD, HELPS, HELP_GEMS, STALE, dayNumber, newCode, sized, tidyCode } from './rules.ts';
+import { CROWD, HELPS, HELP_GEMS, MOST_HELPS, STALE, dayNumber, newCode, sized, tidyCode } from './rules.ts';
 import { ITEMS, keepsake } from '../src/items.ts';
 
 const look = { player: v.string(), pet: v.union(v.string(), v.null()) };
 const member = { member: v.id('members') };
 
 async function tallyOf(ctx: MutationCtx, userId: Id<'users'>, zone: number) {
-  const day = dayNumber(Date.now(), zone);
   const row = await ctx.db.query('tallies').withIndex('by_user', (q) => q.eq('userId', userId)).unique();
+  const home = row?.zone ?? zone;
+  const day = dayNumber(Date.now(), home);
   if (row && row.day >= day) return row;
-  const fresh = { userId, day, helped: 0, gave: false };
+  const fresh = { userId, zone: home, day, helped: 0, gave: false };
   if (row) await ctx.db.replace(row._id, fresh);
   const id = row?._id ?? await ctx.db.insert('tallies', fresh);
   return (await ctx.db.get(id))!;
@@ -197,12 +198,13 @@ export const help = mutation({
   handler: async (ctx, { member: id, kind, target, zone }) => {
     const guest = await asGuest(ctx, id);
     const tally = await tallyOf(ctx, guest.userId, zone);
-    if (tally.helped >= HELPS) return { gems: 0, left: 0 };
-    const already = await ctx.db.query('helps').withIndex('by_island', (q) => q.eq('island', guest.island).eq('target', target)).first();
-    if (already) return { gems: 0, left: HELPS - tally.helped };
-    await ctx.db.insert('helps', { island: guest.island, nickname: guest.nickname, kind, target });
+    const left = Math.max(0, HELPS - tally.helped);
+    const before = await ctx.db.query('helps').withIndex('by_island', (q) => q.eq('island', guest.island)).collect();
+    if (before.length >= MOST_HELPS || before.some((one) => one.target === target)) return { gems: 0, left };
+    await ctx.db.insert('helps', { island: guest.island, nickname: guest.nickname, kind, target, taken: false });
+    if (!left) return { gems: 0, left };
     await ctx.db.patch(tally._id, { helped: tally.helped + 1 });
-    return { gems: HELP_GEMS, left: HELPS - tally.helped - 1 };
+    return { gems: HELP_GEMS, left: left - 1 };
   },
 });
 
@@ -210,19 +212,19 @@ export const helps = query({
   args: member,
   handler: async (ctx, args) => {
     const found = await mine(ctx, args.member);
-    if (!found?.host) return 0;
-    return (await ctx.db.query('helps').withIndex('by_island', (q) => q.eq('island', found.island)).collect()).length;
+    if (!found?.host) return [];
+    const rows = await ctx.db.query('helps').withIndex('by_island', (q) => q.eq('island', found.island)).collect();
+    return rows.filter(({ taken }) => !taken).map(({ _id: id, nickname, kind, target }) => ({ id, nickname, kind, target }));
   },
 });
 
-export const takeHelps = mutation({
-  args: member,
-  handler: async (ctx, args) => {
-    const host = await asHost(ctx, args.member);
-    if (!host) return [];
-    const rows = await ctx.db.query('helps').withIndex('by_island', (q) => q.eq('island', host.island)).collect();
-    for (const row of rows) await ctx.db.delete(row._id);
-    return rows.map(({ nickname, kind, target }) => ({ nickname, kind, target }));
+export const tookHelps = mutation({
+  args: { ...member, ids: v.array(v.id('helps')) },
+  handler: async (ctx, { member: id, ids }) => {
+    const host = await asHost(ctx, id);
+    if (!host) return null;
+    for (const help of ids.slice(0, MOST_HELPS)) if ((await ctx.db.get(help))?.island === host.island) await ctx.db.patch(help, { taken: true });
+    return null;
   },
 });
 
@@ -245,17 +247,17 @@ export const gifts = query({
   args: {},
   handler: async (ctx) => {
     const userId = await who(ctx);
-    return (await ctx.db.query('gifts').withIndex('by_to', (q) => q.eq('to', userId)).take(50)).length;
+    const rows = await ctx.db.query('gifts').withIndex('by_to', (q) => q.eq('to', userId)).take(50);
+    return rows.map(({ _id: id, nickname, item }) => ({ id, nickname, item }));
   },
 });
 
-export const takeGifts = mutation({
-  args: {},
-  handler: async (ctx) => {
+export const tookGifts = mutation({
+  args: { ids: v.array(v.id('gifts')) },
+  handler: async (ctx, { ids }) => {
     const userId = await who(ctx);
-    const rows = await ctx.db.query('gifts').withIndex('by_to', (q) => q.eq('to', userId)).take(50);
-    for (const row of rows) await ctx.db.delete(row._id);
-    return rows.map(({ nickname, item }) => ({ nickname, item }));
+    for (const id of ids.slice(0, 50)) if ((await ctx.db.get(id))?.to === userId) await ctx.db.delete(id);
+    return null;
   },
 });
 

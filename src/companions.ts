@@ -45,6 +45,7 @@ export class Companions {
     this.place = place;
     if (moved) this.trail = [];
     for (const [key, buddy] of this.buddies) if (!here.has(key) || (moved && (!buddy.pet || buddy.pet.id !== village.save.out))) { buddy.figure.dispose(); this.buddies.delete(key); }
+    for (const [key, buddy] of this.buddies) buddy.pet = here.get(key)!.pet;
     const out = this.buddies.get(`${village.save.out}`);
     if (out && moved) this.beside(out, village, player);
     await Promise.all([...here].filter(([key]) => !this.buddies.has(key)).map(async ([key, { breed, pet, at }]) => {

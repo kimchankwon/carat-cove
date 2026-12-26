@@ -131,8 +131,8 @@ export class Village {
   constructor(save: Save, clock: Clock, visited = false) {
     this.save = save;
     this.clock = clock;
-    clock.hemisphere = save.settings.hemisphere;
     if (visited) return;
+    clock.hemisphere = save.settings.hemisphere;
     this.raiseMissing();
     this.tendPets();
   }

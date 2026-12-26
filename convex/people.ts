@@ -53,7 +53,8 @@ export const forget = mutation({
       await ctx.db.delete(save.body);
       await ctx.db.delete(save._id);
     }
-    for (const table of ['people', 'tallies'] as const) for (const row of await ctx.db.query(table).withIndex('by_user', (q) => q.eq('userId', userId)).collect()) await ctx.db.delete(row._id);
+    const person = await ctx.db.query('people').withIndex('by_user', (q) => q.eq('userId', userId)).unique();
+    if (person) await ctx.db.delete(person._id);
     for (const gift of await ctx.db.query('gifts').withIndex('by_to', (q) => q.eq('to', userId)).collect()) await ctx.db.delete(gift._id);
     return null;
   },

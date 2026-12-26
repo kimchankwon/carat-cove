@@ -17,6 +17,7 @@ export class Online {
   readonly visits: Visits;
   private naming: Next | 'rename' | null = null;
   private busy = '';
+  private compared = 0;
 
   constructor(private readonly game: Game, address: string) {
     this.cloud = new Cloud(address);
@@ -64,8 +65,8 @@ export class Online {
   }
 
   async cloudAct(value: string) {
-    if (value === 'save') await this.during('Saving to the cloud...', async () => { const me = await this.signedIn({ do: 'save' }); if (me) await this.save(me, false); });
-    else if (value === 'replace') await this.during('Saving to the cloud...', async () => { const me = await this.signedIn({ do: 'save' }); this.game.ui.close(); if (me) await this.save(me, true); });
+    if (value === 'save') await this.during('Saving to the cloud...', async () => { const me = await this.signedIn({ do: 'save' }); if (me) await this.save(me, null); });
+    else if (value === 'replace') await this.during('Saving to the cloud...', async () => { const me = await this.signedIn({ do: 'save' }); this.game.ui.close(); if (me) await this.save(me, this.compared); });
     else if (value === 'load') await this.during('Checking the cloud...', async () => { const me = await this.signedIn({ do: 'load' }); if (me) await this.load(me); });
     else if (value === 'take') await this.during('Loading your island...', async () => { const me = await this.signedIn({ do: 'load' }); this.game.ui.close(); if (me) await this.take(me); });
     else if (value === 'logout') await this.during('Logging out...', () => this.logOut());
@@ -74,15 +75,16 @@ export class Online {
 
   private compare(me: Me) {
     const { ui, mine } = this.game;
+    this.compared = me.save?.edition ?? 0;
     ui.compare = { device: this.game.mode === 'title' ? null : { ...summary(mine.save, mine.stars()), savedAt: Date.now() }, cloud: me.save };
     ui.open('cloud');
   }
 
-  private async save(me: Me, replace: boolean) {
+  private async save(me: Me, agreed: number | null) {
     const { ui, mine } = this.game;
     const link = linked();
-    const known = link?.user === me.id ? link.edition : 0;
-    if (me.save && me.save.edition !== known && !replace) { this.compare(me); return; }
+    const known = agreed ?? (link?.user === me.id ? link.edition : 0);
+    if (me.save && me.save.edition !== known) { this.compare(me); return; }
     this.game.save();
     const save = JSON.stringify(mine.save);
     if (save.length > LARGEST) { ui.toast('This island is too big for the cloud. Save it to a file instead.'); return; }
@@ -103,9 +105,11 @@ export class Online {
 
   private async take(me: Me) {
     const { game } = this;
+    const { mode, mine } = game;
     const found = await this.cloud.client.query(api.saves.pull, {});
     if (!found) { game.ui.toast('There\'s no island in your cloud yet.'); return; }
     const save: Save = readSave(found.save);
+    if (game.mode !== mode || game.mine !== mine) { this.compare(me); return; }
     await this.visits.end();
     const village = new Village(save, game.clock);
     village.catchUp();
@@ -125,11 +129,13 @@ export class Online {
   private async forget() {
     const { ui, mine } = this.game;
     ui.close();
+    let ready = false;
+    await this.during('Checking the cloud...', async () => { ready = Boolean(await this.signedIn({ do: 'forget' })); });
+    if (!ready) return;
     const sure = await ui.say(mine.player, 'Delete your cloud save, your nickname and any gifts waiting for you? The island on this device stays.', ['Keep them', 'Delete them'], 'sad');
     ui.hush();
     if (sure !== 1) return;
     await this.during('Deleting...', async () => {
-      if (!await this.signedIn({ do: 'save' })) return;
       await this.visits.end();
       await this.cloud.client.mutation(api.people.forget, {});
       await this.cloud.logOut();

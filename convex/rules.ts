@@ -1,6 +1,7 @@
 export const CROWD = 4;
 export const HELPS = 10;
 export const HELP_GEMS = 5;
+export const MOST_HELPS = 300;
 export const NICKNAME = 12;
 export const STALE = 100_000;
 export const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

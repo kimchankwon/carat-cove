@@ -85,6 +85,7 @@ export class Game {
   village!: Village;
   private home: Village | null = null;
   online: Online | null = null;
+  private reaching: Promise<Online> | null = null;
   connect: (() => Promise<Online>) | null = null;
   begin: (village: Village) => Promise<void> = (village) => this.enter(village, true);
   private code = '';
@@ -223,7 +224,7 @@ export class Game {
       let arrival: Promise<void> = Promise.resolve();
       await this.ui.blink(() => {
         this.home = there ? mine : null;
-        clock.shift = view ? shiftFor(view) : 0;
+        clock.shift = view ? shiftFor(view) - clock.offset : 0;
         clock.hemisphere = (there ?? mine).save.settings.hemisphere;
         if (there) this.packPet(there);
         document.body.dataset.trip = String(this.visiting);
@@ -278,8 +279,10 @@ export class Game {
     return lower(ITEMS[item.kind].grows!.crop);
   }
 
-  private async reach() {
-    return this.online ??= await this.connect!();
+  private reach() {
+    this.reaching ??= this.connect!().then((online) => this.online = online);
+    this.reaching.catch(() => { this.reaching = null; });
+    return this.reaching;
   }
 
   private async goOnline(run: (online: Online) => Promise<unknown>) {
@@ -294,8 +297,12 @@ export class Game {
     await run(online);
   }
 
+  async finishLogin(query: string) {
+    return (await this.reach()).finishLogin(query);
+  }
+
   carryOn(next: Next) {
-    if (next.do === 'save' || next.do === 'load') void this.goOnline((online) => online.cloudAct(next.do));
+    if (next.do === 'save' || next.do === 'load' || next.do === 'forget') void this.goOnline((online) => online.cloudAct(next.do));
     else void this.goOnline((online) => online.start(next));
   }
 
@@ -407,7 +414,7 @@ export class Game {
   }
 
   save() {
-    if (this.mode === 'title' || !this.village) return;
+    if (this.mode === 'title' || !this.village) return false;
     if (this.home) this.home.touch();
     else this.village.touch();
     const { from } = this.decor;
@@ -419,6 +426,7 @@ export class Game {
       this.warned = true;
       this.ui.toast('This browser isn\'t saving your island. Open Settings and save it to a file before you leave.');
     }
+    return result === 'saved';
   }
 
   private look(placed: Placed): Look {

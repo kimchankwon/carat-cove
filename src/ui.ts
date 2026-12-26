@@ -583,7 +583,9 @@ export class Ui {
     this.shownDraw = this.panel;
     const focused = by('panel').contains(document.activeElement) ? this.choices().indexOf(document.activeElement as HTMLElement) : -1;
     const { act, value } = (document.activeElement as HTMLElement | null)?.dataset ?? {};
+    const typed = [...by('panel').querySelectorAll<HTMLInputElement>('.codeform input')].map(({ id, value }) => ({ id, value }));
     by('panel').innerHTML = `<section role="dialog" aria-modal="true" tabindex="-1" aria-label="${safe(title)}" class="${same ? '' : fresh ? 'rise' : 'turn'}" data-panel="${this.panel}"><header>${ICONS[{ cabinet: this.pets.cabinet, result: this.pets.cabinet, scores: 'arcade' }[this.panel as string] ?? this.panel] ?? ''}<h2>${safe(title)}</h2>${this.panel === 'shop' || this.panel === 'petshop' ? `<span class="purse">${GEM}${save.gems.toLocaleString()}</span>` : ''}<button class="close" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div></section>`;
+    if (same) typed.forEach(({ id, value }) => { const input = document.getElementById(id) as HTMLInputElement | null; if (input) input.value = value; });
     if (same) by('panel').querySelector('.body')!.scrollTop = scroll;
     if (focused >= 0) {
       const all = this.choices();

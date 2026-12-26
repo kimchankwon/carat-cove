@@ -1,6 +1,6 @@
 # Carat Cove
 
-A single-player cosy village game. You live on an island as one of the 14 MINITEEN, and the others are your neighbours.
+A cosy village game for one, with visits from friends. You live on an island as one of the 14 MINITEEN, and the others are your neighbours.
 
 ## People
 
@@ -29,6 +29,30 @@ The activity a Neighbour does for fun during their Routine. It also decides whic
 **Mood**:
 A short-lived feeling caused by an event, such as a gift or a Squabble. It is not a meter and nothing drains it.
 _Avoid_: Need, happiness bar
+
+## Visits
+
+**Visit**:
+Time a Guest spends on someone else's island while it is open.
+_Avoid_: Session, multiplayer, server
+
+**Host**:
+The person whose island is open. The Host's game decides everything that happens there.
+_Avoid_: Owner, admin
+
+**Guest**:
+Someone visiting. A Guest sees a copy of the Host's island, and their own island never changes except for gems earned by helping.
+_Avoid_: Client, visitor account
+
+**Code**:
+The six letters and numbers that let a Guest in. Each opening gets a new one.
+
+**Nickname**:
+The short name shown above a Guest or Host. It is chosen in the game and is never the Google name.
+
+**Cloud save**:
+One copy of an island kept on the server, made only when the person presses Save to cloud.
+_Avoid_: Sync, backup
 
 ## Pets
 

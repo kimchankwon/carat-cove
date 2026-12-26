@@ -49,6 +49,14 @@ const open = async (options) => {
   return session;
 };
 
+const steady = (page) => page.waitForFunction(() => {
+  const { camera } = window.cove.game.stage;
+  const now = performance.now();
+  const seen = window.seenCamera;
+  if (!seen || camera.position.distanceTo(seen.at) > 0.002) window.seenCamera = { at: camera.position.clone(), since: now };
+  return Boolean(seen) && now - window.seenCamera.since > 300;
+});
+
 const checks = {
   async walking() {
     const { page, errors } = await open({ url });
@@ -155,7 +163,7 @@ const checks = {
     await page.keyboard.press('KeyI');
     await page.click('.slot[data-value=bench]');
     await until(page, (g) => g.mode === 'decorate');
-    await page.waitForTimeout(900);
+    await steady(page);
     const before = await state(page, (g) => g.village.placed('island').filter((i) => i.kind === 'bench').length);
     const spot = await state(page, (g) => { for (let z = 63; z < 68; z++) for (let x = 56; x < 68; x++) if (!g.village.canPlace('island', 'bench', x, z, 0)) return g.stage.toScreen(x + 1, 0, z + 0.5, {}); });
     await page.mouse.move(spot.x, spot.y);
@@ -641,11 +649,16 @@ const checks = {
     await until(page, (g) => g.place === 'petshop' && !g.busy);
     await state(page, (g) => { const { x, z } = g.middle(g.village.placed('petshop').find((item) => item.kind === 'petcounter')); Object.assign(g.player, { x, z: z + 1.5, dx: 0, dz: -1 }); });
     await prompted(page, 'Look at the pets');
-    await page.waitForSelector('#panel [data-act=adopt]');
-    assert.equal(await page.locator('#panel [data-act=adopt]').count(), 19);
-    await act(page, 'adopt', 'cinnamoroll');
+    await page.waitForSelector('#panel [data-act=choose]');
+    assert.equal(await page.locator('#panel [data-act=choose]').count(), 19);
+    await act(page, 'choose', 'kirby');
+    await act(page, 'choose', '');
+    await act(page, 'choose', 'cinnamoroll');
+    assert.equal(await state(page, (g) => g.village.save.gems), 5000);
+    await page.fill('#newpet', '  Puff ');
+    await page.press('#newpet', 'Enter');
     await page.waitForSelector('#panel .care');
-    assert.equal(await state(page, (g) => g.village.save.gems), 2400);
+    assert.deepEqual(await state(page, (g) => [g.village.save.gems, g.village.save.pets[0].name]), [2400, 'Puff']);
     await page.fill('#panel .care input', 'Biscuit <b>');
     await page.press('#panel .care input', 'Enter');
     await until(page, (g) => g.village.save.pets[0].name.startsWith('Biscuit'));

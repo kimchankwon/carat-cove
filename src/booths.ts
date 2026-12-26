@@ -56,7 +56,9 @@ const COURSES: Record<Level, Scenery> = {
     ],
   },
 };
-const RING: Piece[] = [['bumpring', 0, 0], ['crowdstand', 0, -3.1], ['bumppost', -3.1, -1.6], ['bumppost', 3.1, -1.6], ['pennants', 0, -1.7, 0xffffff, 0, 1, 2.9], ['balloons', 4.5, -1.6]];
+const STAND = -3.1;
+const BENCHES = [{ z: 0.4, height: 0.3 }, { z: -0.3, height: 0.6 }];
+const RING: Piece[] = [['bumpring', 0, 0], ['crowdstand', 0, STAND], ['bumppost', -3.1, -1.6], ['bumppost', 3.1, -1.6], ['pennants', 0, -1.7, 0xffffff, 0, 1, 2.9], ['balloons', 4.5, -1.6]];
 const RING_FLOORS: Record<Level, Pick<Scenery, 'floor' | 'sky'>> = { easy: { floor: 'lawnfloor', sky: 0xf7d6df }, medium: { floor: 'sandfloor', sky: 0xbfd6f5 }, hard: { floor: 'roofdeck', sky: 0x6a63b0 } };
 
 export abstract class Booth {
@@ -367,7 +369,7 @@ export class BumpBooth extends Booth {
     }
     const ring = time - this.struck;
     this.gong.set(at(-4.7), 0, LANE - 1.2, calm || ring > 1.6 ? 0 : Math.sin(ring * 22) * 0.22 * (1 - ring / 1.6));
-    this.crowd.forEach(({ figure: fan, x }, i) => fan.update(dt, at(x), LANE - 3.15 - (i % 2) * 0.55, 0, i % 2 ? 1 : -1, shoving ? (['hop', 'dance', 'wave'] as const)[i % 3] : ended ? 'hop' : null, 0.32 + (i % 2) * 0.3));
+    this.crowd.forEach(({ figure: fan, x }, i) => fan.update(dt, at(x), LANE + STAND + BENCHES[i % 2].z, 0, i % 2 ? 1 : -1, shoving ? (['hop', 'dance', 'wave'] as const)[i % 3] : ended ? 'hop' : null, BENCHES[i % 2].height));
   }
 
   board(): Board {

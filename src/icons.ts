@@ -7,6 +7,8 @@ export const ICONS: Record<string, string> = {
   emotes: draw('<circle cx="12" cy="12" r="8.5" fill="#ffe08a"/><path d="M8.3 13.4c1.7 3.4 5.7 3.4 7.4 0z" fill="#fffaf6"/><path d="M9 9.4v.6M15 9.4v.6" stroke-width="2.4"/>'),
   songs: draw('<path d="M9 17.5V6l10-2v11.5"/><ellipse cx="6.6" cy="17.6" rx="2.5" ry="2.1" fill="#f7a8b4"/><ellipse cx="16.6" cy="15.6" rx="2.5" ry="2.1" fill="#92a8d1"/>'),
   settings: draw('<path d="M4 7h9M19 7h1M4 17h2M12 17h8"/><circle cx="16" cy="7" r="2.6" fill="#bfe8d0"/><circle cx="9" cy="17" r="2.6" fill="#f7a8b4"/>'),
+  visit: draw('<path d="M3.5 17.5h17l-2 3h-13z" fill="#92a8d1"/><path d="M12 4v11.500"/><path d="M12 4.500 19 14.500h-7z" fill="#f7a8b4"/><path d="M10 7.500 5.500 14.500H10z" fill="#fffaf6"/>'),
+  cloud: draw('<path d="M7.500 18a4 4 0 0 1-.3-8A5.200 5.200 0 0 1 17.300 9.500 4.300 4.300 0 0 1 17 18z" fill="#dfe8ff"/><path d="M12 15.500v-4.500M10 12.800l2-2 2 2"/>'),
   shop: draw('<path d="M5 10v9.5h14V10" fill="#fffaf6"/><path d="M4 5h16l1.2 4.4a2.4 2.4 0 0 1-4.6.6 2.4 2.4 0 0 1-4.6 0 2.4 2.4 0 0 1-4.6 0 2.4 2.4 0 0 1-4.6-.6z" fill="#f7a8b4"/><path d="M10 19.5V15h4v4.5" fill="#92a8d1"/>'),
   craft: draw('<path d="M13 9.5 5.2 17.3a1.9 1.9 0 0 0 2.7 2.7L15.7 12" fill="#e0b184"/><path d="m11 6.5 3-3 6.5 6.5-3 3z" fill="#92a8d1"/>'),
   news: draw('<path d="M4 5h13v14H6a2 2 0 0 1-2-2z" fill="#fffaf6"/><path d="M17 9h3v8a2 2 0 0 1-3 1.7z" fill="#92a8d1"/><path d="M7 8.5h7M7 12h3M7 15h3"/><path d="M12 12h2v3h-2z" fill="#f7a8b4"/>'),

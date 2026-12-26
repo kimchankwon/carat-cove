@@ -1,7 +1,8 @@
 import type * as THREE from 'three';
-import { byId, type Hobby, type Miniteen, type Stop } from './characters.ts';
+import { MINITEEN, byId, type Hobby, type Miniteen, type Stop } from './characters.ts';
 import { Prop } from './field.ts';
 import { Figure, loadArt, type Act } from './figures.ts';
+import { ACTS as POSES, actOf } from './playback.ts';
 import { PLAZA } from './island.ts';
 import { findPath } from './nav.ts';
 import { seatsOf, type Seat } from './seats.ts';
@@ -144,6 +145,49 @@ export class Neighbour {
     act = this.useTool(dt, act);
     if (seat) this.figure?.update(dt, seat.x, seat.z, 0, this.sideways, seat.away ? 'idle' : 'sit', seat.height - 0.38);
     else this.figure?.update(dt, this.x, this.z, this.speed, this.sideways, act);
+  }
+
+  heard: { x: number; z: number; act: Act | null; lift: number; speed: number } | null = null;
+
+  tell() {
+    const { shown } = this.figure ?? { shown: { x: this.x, z: this.z, act: null, lift: 0 } };
+    const busy = this.toolUp > 0.5;
+    const state = Number(this.inside) + Number(this.asleep) * 2 + Number(busy) * 4;
+    return this.inside ? [state, 0, 0, 0, 0] : [state, Math.round(shown.x * 100), Math.round(shown.z * 100), busy || !shown.act ? -1 : POSES.indexOf(shown.act), Math.round(shown.lift * 100)];
+  }
+
+  hear([state, x, z, act, lift]: number[]) {
+    this.inside = Boolean(state & 1);
+    this.asleep = Boolean(state & 2);
+    this.stop = state & 1 ? { spot: 'inside', doing: state & 2 ? 'sleep' : 'stroll' } : { spot: 'plaza', doing: state & 4 ? 'hobby' : 'stroll' };
+    this.goal = this.stop.spot + this.stop.doing;
+    if (this.inside) return;
+    const first = !this.heard;
+    this.heard = { x: x / 100, z: z / 100, act: actOf(POSES[act] ?? ''), lift: lift / 100, speed: 0 };
+    const away = Math.hypot(this.heard.x - this.x, this.heard.z - this.z);
+    this.heard.speed = away / 1.1;
+    if (first || away > 7) Object.assign(this, { x: this.heard.x, z: this.heard.z });
+  }
+
+  mime(dt: number, now: number, player: { x: number; z: number } | null) {
+    const { heard } = this;
+    this.now = now;
+    this.speed = 0;
+    this.near = Boolean(player && Math.abs(player.x - this.x) < 17 && Math.abs(player.z - this.z) < 13);
+    this.figure?.show(!this.inside);
+    if (this.inside) { if (this.tool) this.tool.group.visible = false; return; }
+    if (!heard || this.held || this.called) { this.settle(dt, null); return; }
+    const dx = heard.x - this.x;
+    const dz = heard.z - this.z;
+    const away = Math.hypot(dx, dz);
+    if (away > 0.03) {
+      const step = Math.min(1, (heard.speed * dt) / away);
+      this.x += dx * step;
+      this.z += dz * step;
+      this.speed = heard.speed;
+      this.sideways = dx / away;
+    }
+    this.figure?.update(dt, this.x, this.z, this.speed, this.sideways, this.useTool(dt, this.speed ? null : heard.act), this.speed ? 0 : heard.lift);
   }
 
   private useTool(dt: number, act: Act | null): Act | null {
@@ -308,6 +352,8 @@ export class Neighbourhood {
   onMeet: (a: Neighbour, b: Neighbour) => void = () => undefined;
   onSquabble: () => void = () => undefined;
   playerSeat: string | null = null;
+  puppets = false;
+  occupied: (seat: Seat) => boolean = () => false;
   private meetIn = 3;
   private turn = 0;
 
@@ -319,7 +365,7 @@ export class Neighbourhood {
     this.list = this.list.filter((n) => wanted.includes(n.character.id));
     await Promise.all(wanted.filter((id) => !this.list.some((n) => n.character.id === id)).map(async (id) => {
       const neighbour = new Neighbour(byId.get(id)!);
-      neighbour.taken = (seat) => this.playerSeat === seat.key || this.list.some((other) => other !== neighbour && other.sitting === seat.key);
+      neighbour.taken = (seat) => this.playerSeat === seat.key || this.occupied(seat) || this.list.some((other) => other !== neighbour && other.sitting === seat.key);
       neighbour.arrive(village);
       this.list.push(neighbour);
       neighbour.figure = new Figure(await loadArt(id)).addTo(this.parent);
@@ -327,7 +373,26 @@ export class Neighbourhood {
     }));
   }
 
+  settle(village: Village, puppets: boolean) {
+    this.puppets = puppets;
+    for (const n of this.list) {
+      n.halt();
+      Object.assign(n, { held: false, hiding: false, called: false, bubble: null, heard: null });
+      n.arrive(village);
+      n.figure?.show(!n.inside);
+    }
+  }
+
+  tell() {
+    return this.list.flatMap((n) => [MINITEEN.indexOf(n.character), ...n.tell()]);
+  }
+
+  hear(crowd: number[]) {
+    for (let i = 0; i + 5 < crowd.length; i += 6) this.list.find((n) => n.character === MINITEEN[crowd[i]])?.hear(crowd.slice(i + 1, i + 6));
+  }
+
   update(dt: number, now: number, village: Village, player: { x: number; z: number } | null) {
+    if (this.puppets) { this.list.forEach((n) => n.mime(dt, now, player)); return; }
     this.turn = (this.turn + 1) % Math.max(1, this.list.length);
     this.list.forEach((neighbour, i) => neighbour.update(dt, now, village, () => i === this.turn, player));
     this.meetIn -= dt;

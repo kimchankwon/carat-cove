@@ -220,6 +220,7 @@ export class Figure {
   private tilt = 0;
   chatter = 0;
   yaw = 0;
+  readonly shown = { x: 0, z: 0, act: null as Act | null, lift: 0, side: 1 };
   readonly flex = { roll: 0, squat: 0, shift: 0, rise: 0 };
   private blink = 1 + Math.random() * 4;
 
@@ -286,6 +287,7 @@ export class Figure {
     this.chatter = Math.max(0, this.chatter - dt);
     if (this.blink < -0.13) this.blink = 1.6 + Math.random() * 4;
     if (Math.abs(sideways) > 0.2) this.facing = Math.sign(sideways);
+    Object.assign(this.shown, { x, z, act: speed > 0.2 ? null : act, lift, side: this.facing });
     this.follow(dt, x, z);
     let pose: Shape3d = 'idle';
     let hop = 0;
@@ -370,6 +372,7 @@ export class Figure {
     const side = this.turned < 0 ? -1 : 1;
     const wide = Math.max(0.3, Math.abs(this.turned)) * side;
     this.body.scale.set((1 - breathe + flex.squat * 0.5) * wide * size, (1 + breathe - flex.squat) * size, size);
+    this.body.material.uniforms.uUpright.value = act === 'sleep' ? 0 : 1;
     this.body.material.uniforms.uBend.value = sway * side + (act === 'sleep' ? 0 : this.bend * side);
     const flat = act === 'sleep' ? 0.001 : (1 - Math.min(0.5, (hop + flex.rise) * 0.4)) * (this.pet ? this.size * 1.15 : this.size);
     const sun = shared.uSun.value;

@@ -3,3 +3,5 @@ dist
 playtest-output
 .DS_Store
 public/songs/index.json
+
+.env.local

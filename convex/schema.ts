@@ -1,0 +1,45 @@
+import { defineSchema, defineTable } from 'convex/server';
+import { v } from 'convex/values';
+
+export default defineSchema({
+  users: defineTable({}),
+  people: defineTable({ userId: v.id('users'), nickname: v.string() }).index('by_user', ['userId']),
+  saves: defineTable({
+    userId: v.id('users'),
+    body: v.id('bodies'),
+    edition: v.number(),
+    savedAt: v.number(),
+    player: v.string(),
+    days: v.number(),
+    neighbours: v.number(),
+    stars: v.number(),
+  }).index('by_user', ['userId']),
+  bodies: defineTable({ save: v.string() }),
+  islands: defineTable({ host: v.id('users'), code: v.string() }).index('by_code', ['code']),
+  views: defineTable({ island: v.id('islands'), view: v.string(), upTo: v.number() }).index('by_island', ['island']),
+  members: defineTable({
+    island: v.id('islands'),
+    userId: v.id('users'),
+    session: v.string(),
+    nickname: v.string(),
+    player: v.string(),
+    pet: v.union(v.string(), v.null()),
+    host: v.boolean(),
+  }).index('by_island', ['island']).index('by_user', ['userId']),
+  pulses: defineTable({ island: v.id('islands'), member: v.id('members'), host: v.boolean(), at: v.number() }).index('by_island', ['island']).index('by_member', ['member']).index('by_host', ['host', 'at']),
+  steps: defineTable({
+    island: v.id('islands'),
+    member: v.id('members'),
+    trail: v.array(v.number()),
+    place: v.string(),
+    act: v.string(),
+    lift: v.number(),
+    yaw: v.number(),
+    said: v.union(v.object({ n: v.number(), phrase: v.string() }), v.null()),
+    crowd: v.array(v.number()),
+  }).index('by_island', ['island']).index('by_member', ['member']),
+  edits: defineTable({ island: v.id('islands'), n: v.number(), body: v.string() }).index('by_island', ['island', 'n']),
+  helps: defineTable({ island: v.id('islands'), by: v.id('users'), nickname: v.string(), kind: v.union(v.literal('water'), v.literal('weed')), target: v.number(), taken: v.boolean() }).index('by_island', ['island', 'target']),
+  gifts: defineTable({ to: v.id('users'), nickname: v.string(), item: v.string() }).index('by_to', ['to']),
+  tallies: defineTable({ userId: v.id('users'), zone: v.number(), day: v.number(), helped: v.number(), gave: v.boolean() }).index('by_user', ['userId']),
+});

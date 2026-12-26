@@ -6,7 +6,7 @@ import { clamp, hashText, pick, seeded } from './math.ts';
 import { CONTESTS, PRIZES, birthdaysOn, happeningsOn, type Contest } from './calendar.ts';
 import { fill, one } from './nouns.ts';
 import { FIRST_STEPS, OPENS, STEP_REWARD, plansFor, type Deed, type Opening, type Plan } from './plans.ts';
-import { CHECK_UP, breedOf, canPlay, checkUp, feed, newPet, played, settle, type Pet } from './pets.ts';
+import { CHECK_UP, breedOf, canPlay, checkUp, feed, newPet, played, settle, tidyName, type Pet } from './pets.ts';
 import { PUBLIC_ROOMS } from './rooms.ts';
 import { BIRTHDAY, HEADLINES, LETTERS } from './tales.ts';
 import { NOTICED, NOTICES } from './voices.ts';
@@ -80,6 +80,7 @@ export interface Save {
   best: Record<string, number>;
   nextId: number;
   settings: Settings;
+  received?: string[];
 }
 
 export type Till = 'cabinets' | 'hushfall';
@@ -96,6 +97,7 @@ export const SQUABBLES = ['who ate the last tangerine', 'whose turn it is to wat
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const FIRST_ID = 100000;
+export const RECEIPTS = 400;
 const SCATTERED = ['weed', 'spark', 'mushroom'];
 const untouched = () => {
   const laid = new Map(layIsland(STARTERS.slice(0, 3), {}, false).placed.map((item) => [item.id, item]));
@@ -128,9 +130,10 @@ export class Village {
   save: Save;
   readonly clock: Clock;
 
-  constructor(save: Save, clock: Clock) {
+  constructor(save: Save, clock: Clock, visited = false) {
     this.save = save;
     this.clock = clock;
+    if (visited) return;
     clock.hemisphere = save.settings.hemisphere;
     this.raiseMissing();
     this.tendPets();
@@ -379,11 +382,12 @@ export class Village {
     return this.save.pets.find((one) => one.id === id) ?? null;
   }
 
-  adopt(breed: string) {
+  adopt(breed: string, name = '') {
     const kind = breedOf.get(breed);
     if (!kind || this.save.gems < kind.price || this.save.pets.some((pet) => pet.breed === breed)) return null;
     this.save.gems -= kind.price;
     const pet = newPet(this.save.nextId++, kind, this.clock.now());
+    pet.name = tidyName(name, kind.name);
     this.save.pets.push(pet);
     this.save.out ??= pet.id;
     return pet;
@@ -448,6 +452,13 @@ export class Village {
 
   count(item: string) {
     return this.save.pockets[item] ?? 0;
+  }
+
+  receive(id: string) {
+    const { received = [] } = this.save;
+    if (received.includes(id)) return false;
+    this.save.received = [...received, id].slice(-RECEIPTS);
+    return true;
   }
 
   gain(item: string, amount = 1) {
@@ -579,7 +590,7 @@ export class Village {
   }
 
   today() {
-    return new Date(this.clock.now() - 5 * HOUR);
+    return new Date(this.clock.wall() - 5 * HOUR);
   }
 
   contest(): Contest | null {

@@ -99,7 +99,7 @@ export class Companions {
     for (const buddy of this.buddies.values()) {
       if (!buddy.pet) this.rest(buddy, dt, player);
       else if (buddy.pet.id === village.save.out) this.follow(buddy, dt, village, player);
-      else this.wander(buddy, dt, village, player);
+      else this.wander(buddy, dt, village);
     }
   }
 
@@ -134,8 +134,9 @@ export class Companions {
       if (behind >= GAP) { keep = i + 1; break; }
     }
     const goals = this.trail.slice(0, keep);
-    if (!goals.length || away < 0.7) { this.trail.splice(0, Math.max(0, keep - 1)); this.idle(buddy, dt, player); return; }
-    const speed = Math.min(8, 1.5 + (away - GAP) * 5 + player.speed);
+    if (!goals.length || away < 0.7) { this.trail.splice(0, Math.max(0, keep - 1)); this.idle(buddy, dt); return; }
+    const least = player.speed > 0.2 ? player.speed * 0.6 : 1.5;
+    const speed = Math.min(8, Math.max(least, player.speed + (away - GAP - CRUMB) * 5));
     this.step(buddy, goals, speed, dt);
     this.trail.splice(0, keep - goals.length);
   }
@@ -152,12 +153,12 @@ export class Companions {
       left = 0;
     }
     const dx = buddy.x - fromX;
-    if (Math.abs(dx) > 0.001) buddy.sideways = Math.sign(dx);
+    if (Math.abs(dx) > Math.max(0.001, Math.abs(buddy.z - fromZ) * 0.2)) buddy.sideways = Math.sign(dx);
     buddy.act = null;
     buddy.figure.update(dt, buddy.x, buddy.z, dt > 0 ? Math.hypot(dx, buddy.z - fromZ) / dt : 0, buddy.sideways, null);
   }
 
-  private idle(buddy: Buddy, dt: number, player: Walker) {
+  private idle(buddy: Buddy, dt: number) {
     const mood = moodOf(buddy.pet!);
     if (buddy.act && buddy.act.until < this.time) buddy.act = null;
     buddy.wait -= dt;
@@ -167,11 +168,10 @@ export class Companions {
       else if (mood === 'content') this.perform(buddy, pick(['wave', 'talk']), 1.4);
       else { this.perform(buddy, 'sad', 3); buddy.bubble = this.time + 3; }
     }
-    if (Math.abs(player.x - buddy.x) > 0.3) buddy.sideways = player.x - buddy.x;
     this.settle(buddy, dt, 0);
   }
 
-  private wander(buddy: Buddy, dt: number, village: Village, player: Walker) {
+  private wander(buddy: Buddy, dt: number, village: Village) {
     const pet = buddy.pet!;
     const go = (x: number, z: number) => {
       const [w, d] = village.size(this.place);
@@ -198,7 +198,7 @@ export class Companions {
       const toy = Math.random() < 0.5 ? this.toy(village) : null;
       if (toy) { go(toy.x, toy.z); buddy.play = buddy.path.length || Math.hypot(toy.x - buddy.x, toy.z - buddy.z) < 0.6 ? toy.act : null; }
       else if (Math.random() < 0.6) { const goal = this.open(village); go(goal.x, goal.z); }
-      else { buddy.wait = 0; this.idle(buddy, dt, player); return; }
+      else { buddy.wait = 0; this.idle(buddy, dt); return; }
     }
     if (buddy.act && buddy.act.until < this.time) buddy.act = null;
     this.settle(buddy, dt, 0);

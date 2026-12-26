@@ -15,6 +15,8 @@ Play it at https://kimchankwon.github.io/carat-cove/
 - Hide and seek, a copy-my-moves game, and neighbours' dreams you can walk into
 - Cove News every day, with a Friday party, a Saturday fishing derby, a Sunday hunt, fireworks nights and all 14 birthdays
 - Start with three neighbours, bring in the other ten, then put on a concert with all 14
+- Open your island to up to three friends, live, with a code or a link
+- Save to the cloud with Google login, only when you press the button
 - Keyboard and mouse, touch or gamepad
 
 ## Controls
@@ -29,6 +31,7 @@ Play it at https://kimchankwon.github.io/carat-cove/
 | Craft at a workbench | C | Tap the workbench | RB |
 | Emotes | Q | Top bar | Left trigger |
 | Pets | P | Top bar | Press the left stick |
+| Visit | V | Top bar | Press the right stick |
 | Choose in menus, move furniture | Arrows, then E | Tap | D-pad, then A |
 
 ## Pets
@@ -43,6 +46,14 @@ Hushfall keeps its own progress on the device, apart from your island. An export
 
 [hushfall/README.md](hushfall/README.md) covers that game, which can also be opened alone at https://kimchankwon.github.io/carat-cove/hushfall/index.html
 
+## Visiting
+
+Open the Visit panel to open your island, then send a friend the code or link. Up to three friends can visit at once, for as long as you keep playing. Visitors can walk around, go indoors, sit, emote, say set phrases, water sprouts, pull clover and leave one gift a day. Nothing else on your island can be changed by a visitor. Everyone picks a nickname; Google names and email addresses are never stored.
+
+## Saving
+
+The game saves on the device as you play, with or without a connection. **Save to cloud** in Settings is the only thing that copies your island to the cloud, and the game contacts the server only when you use a cloud or Visit button. If the cloud holds a different island, the game asks which one to keep.
+
 ## Songs
 
 Put audio files, and optional `.lrc` lyric files, in `public/songs`. See [the notes there](public/songs/README.md). Players can also add songs from their own device in the jukebox. Those stay on the device.
@@ -56,6 +67,22 @@ npm install
 ```bash
 npm run dev
 ```
+
+## Run the cloud part
+
+Saving to the cloud and visiting use [Convex](https://convex.dev). Without a `VITE_CONVEX_URL`, the game builds and plays without them. To run a backend on this machine, with no account:
+
+```bash
+CONVEX_AGENT_MODE=anonymous npx convex dev
+```
+
+Google login needs `SITE_URL`, `AUTH_GOOGLE_CLIENT_ID` and `AUTH_GOOGLE_CLIENT_SECRET` set on the backend with `npx convex env set`. With the backend and `npm run dev` both running, this plays through visits and cloud saves with four players:
+
+```bash
+npm run visits
+```
+
+[docs/cloud.md](docs/cloud.md) covers the live backend.
 
 ## iPhone app
 

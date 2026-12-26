@@ -21,6 +21,8 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
       - run: npm test
       - run: npm run build
+        env:
+          VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL }}
       - run: npm run budget
       - uses: actions/configure-pages@v6
         if: github.ref == 'refs/heads/main'

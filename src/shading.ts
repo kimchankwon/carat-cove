@@ -366,10 +366,10 @@ export class FigureMaterial extends THREE.ShaderMaterial {
   constructor(map: THREE.Texture) {
     super({
       alphaToCoverage: true,
-      uniforms: { ...shared, uArt: { value: map }, uBend: { value: 0 }, uIndoors: { value: 0 } },
+      uniforms: { ...shared, uArt: { value: map }, uBend: { value: 0 }, uUpright: { value: 1 }, uIndoors: { value: 0 } },
       vertexShader: `
 ${rollChunk}
-uniform float uBend; uniform float uTime;
+uniform float uBend; uniform float uUpright; uniform float uTime;
 ${cloudChunk}
 varying vec2 vUv; varying vec3 vNormal2; varying vec3 vWorld; varying float vDepth;
 void main() {
@@ -386,6 +386,9 @@ void main() {
   vec4 view = viewMatrix * world;
   vDepth = -view.z;
   gl_Position = projectionMatrix * view;
+  float closer = min((foot.z - cameraPosition.z) / (world.z - cameraPosition.z), 1.0);
+  vec4 upright = projectionMatrix * viewMatrix * vec4(mix(cameraPosition, world.xyz, closer), 1.0);
+  gl_Position.z = mix(gl_Position.z, upright.z / upright.w * gl_Position.w, uUpright);
 }`,
       fragmentShader: `
 ${lightChunk}

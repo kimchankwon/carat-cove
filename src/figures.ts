@@ -372,6 +372,7 @@ export class Figure {
     const side = this.turned < 0 ? -1 : 1;
     const wide = Math.max(0.3, Math.abs(this.turned)) * side;
     this.body.scale.set((1 - breathe + flex.squat * 0.5) * wide * size, (1 + breathe - flex.squat) * size, size);
+    this.body.material.uniforms.uUpright.value = act === 'sleep' ? 0 : 1;
     this.body.material.uniforms.uBend.value = sway * side + (act === 'sleep' ? 0 : this.bend * side);
     const flat = act === 'sleep' ? 0.001 : (1 - Math.min(0.5, (hop + flex.rise) * 0.4)) * (this.pet ? this.size * 1.15 : this.size);
     const sun = shared.uSun.value;

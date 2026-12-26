@@ -121,6 +121,7 @@ const other = await guest.read((g) => ({ me: g.online.visits.party.paces()[0].pa
 assert.ok(near(other.me, { x: spot.x - 2, z: spot.z + 1 }, 0.5), JSON.stringify(other));
 await host.shot('together');
 await guest.shot('together');
+assert.equal(await guest.read((g) => { g.figure.update(0.016, g.player.x, g.player.z, 3, 1, 'happy'); return g.figure.shown.act; }), null);
 done('both see each other in the right place');
 
 const crowd = (g) => g.neighbours.list.map(({ character, x, z, inside }) => ({ id: character.id, x, z, inside: Boolean(inside) }));
@@ -181,6 +182,11 @@ await guest.page.waitForSelector('#toast:has-text("You gave")');
 await host.page.waitForSelector('#toast:has-text("gave you")');
 assert.equal(await host.read((g) => g.village.count('sofa')) > 0, true);
 assert.equal(await guest.read((g) => g.mine.count('sofa')), 0);
+const received = (g) => ({ sofas: g.village.count('sofa'), ids: g.village.save.received, kept: JSON.parse(localStorage.getItem('carat-cove-village-v1')).received });
+const got = await host.read(received);
+assert.ok(got.ids.length >= 3 && got.kept.join() === got.ids.join(), JSON.stringify(got));
+await host.read((g) => g.online.visits.takeGifts());
+assert.equal((await host.read(received)).sofas, got.sofas);
 done('a gift leaves one pocket and lands in the other');
 
 const [third, fourth] = await Promise.all([player('Kit', { query: `hour=12&visit=${code}`, width: 844, height: 390, touch: true }), player('Lee', { query: `hour=12&visit=${code}`, width: 390, height: 844, touch: true })]);
@@ -255,6 +261,38 @@ await host.page.waitForSelector('[data-panel=cloud]');
 await host.act('cloud', 'replace');
 await host.page.waitForSelector('#toast:has-text("Saved to the cloud")');
 done('two different islands always ask before one replaces the other');
+
+const edition = (g) => JSON.parse(localStorage.getItem('carat-cove-cloud') ?? '{}').edition ?? 0;
+const saveAgain = async (one) => {
+  const old = await one.read(edition);
+  if (await one.read((g) => g.ui.panel) !== 'settings') await one.act('open', 'settings');
+  await one.act('cloud', 'save');
+  await one.page.waitForFunction((old) => JSON.parse(localStorage.getItem('carat-cove-cloud')).edition > old, old);
+};
+await second.read((g) => { g.village.save.gems = 4242; g.save(); });
+if (await second.read((g) => g.ui.panel) !== 'settings') await second.act('open', 'settings');
+await second.act('cloud', 'load');
+await second.page.waitForSelector('[data-panel=cloud]');
+await saveAgain(host);
+const link = await second.read(edition);
+await second.act('cloud', 'take');
+await second.page.waitForSelector('#toast:has-text("has changed")');
+await second.page.waitForSelector('[data-panel=cloud]');
+assert.equal(await second.read((g) => g.village.save.gems), 4242);
+assert.equal(await second.read(edition), link);
+done('a cloud island that changed while choosing is shown again before it replaces anything');
+
+await second.page.evaluate(() => {
+  const real = Storage.prototype.setItem;
+  window.allow = () => { Storage.prototype.setItem = real; };
+  Storage.prototype.setItem = function setItem(key, value) { if (key === 'carat-cove-village-v1') throw new Error('full'); real.call(this, key, value); };
+});
+await second.act('cloud', 'take');
+await second.page.waitForSelector('#toast:has-text("couldn\'t save it")');
+assert.equal(await second.read(edition), link);
+assert.equal(await second.page.evaluate(() => JSON.parse(localStorage.getItem('carat-cove-village-v1')).gems), 4242);
+await second.page.evaluate(() => window.allow());
+done('a device that cannot save never claims to hold the cloud island');
 
 assert.deepEqual(errors.filter((line) => !/ERR_INTERNET_DISCONNECTED/.test(line)), []);
 await browser.close();

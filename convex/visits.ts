@@ -3,7 +3,7 @@ import type { Id } from './_generated/dataModel.js';
 import { internalMutation, mutation, query, type MutationCtx } from './_generated/server.js';
 import { who } from './people.ts';
 import { asGuest, asHost, leaveAll, mine, removeMember, closeIsland, sweep } from './rooms.ts';
-import { CROWD, HELPS, HELP_GEMS, MOST_HELPS, STALE, dayNumber, newCode, sized, tidyCode } from './rules.ts';
+import { CROWD, HELPS, HELP_GEMS, MOST_HELPS, MOST_HELPS_EACH, STALE, dayNumber, newCode, sized, tidyCode } from './rules.ts';
 import { ITEMS, keepsake } from '../src/items.ts';
 
 const look = { player: v.string(), pet: v.union(v.string(), v.null()) };
@@ -200,8 +200,10 @@ export const help = mutation({
     const tally = await tallyOf(ctx, guest.userId, zone);
     const left = Math.max(0, HELPS - tally.helped);
     const before = await ctx.db.query('helps').withIndex('by_island', (q) => q.eq('island', guest.island)).collect();
-    if (before.length >= MOST_HELPS || before.some((one) => one.target === target)) return { gems: 0, left };
-    await ctx.db.insert('helps', { island: guest.island, nickname: guest.nickname, kind, target, taken: false });
+    const waiting = before.filter(({ taken }) => !taken).length;
+    const own = before.filter(({ by }) => by === guest.userId).length;
+    if (waiting >= MOST_HELPS || own >= MOST_HELPS_EACH || before.some((one) => one.target === target)) return { gems: 0, left };
+    await ctx.db.insert('helps', { island: guest.island, by: guest.userId, nickname: guest.nickname, kind, target, taken: false });
     if (!left) return { gems: 0, left };
     await ctx.db.patch(tally._id, { helped: tally.helped + 1 });
     return { gems: HELP_GEMS, left: left - 1 };

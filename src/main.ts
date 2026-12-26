@@ -24,7 +24,7 @@ function open() {
 }
 
 const game = open();
-const cloud = import.meta.env.VITE_CONVEX_URL;
+const cloud = import.meta.env.VITE_CONVEX_URL?.replace(/\/+$/, '');
 if (cloud) game.connect = async () => new (await import('./online.ts')).Online(game, cloud);
 document.body.dataset.cloud = String(Boolean(cloud));
 let next: Next | null = null;

@@ -39,7 +39,7 @@ export default defineSchema({
     crowd: v.array(v.number()),
   }).index('by_island', ['island']).index('by_member', ['member']),
   edits: defineTable({ island: v.id('islands'), n: v.number(), body: v.string() }).index('by_island', ['island', 'n']),
-  helps: defineTable({ island: v.id('islands'), nickname: v.string(), kind: v.union(v.literal('water'), v.literal('weed')), target: v.number(), taken: v.boolean() }).index('by_island', ['island', 'target']),
+  helps: defineTable({ island: v.id('islands'), by: v.id('users'), nickname: v.string(), kind: v.union(v.literal('water'), v.literal('weed')), target: v.number(), taken: v.boolean() }).index('by_island', ['island', 'target']),
   gifts: defineTable({ to: v.id('users'), nickname: v.string(), item: v.string() }).index('by_to', ['to']),
   tallies: defineTable({ userId: v.id('users'), zone: v.number(), day: v.number(), helped: v.number(), gave: v.boolean() }).index('by_user', ['userId']),
 });

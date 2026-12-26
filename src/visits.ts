@@ -5,7 +5,6 @@ import { zoneNow } from './clock.ts';
 import type { Act } from './figures.ts';
 import type { Game } from './game.ts';
 import { ITEMS } from './items.ts';
-import { keepTaken, taken } from './link.ts';
 import { one as single } from './nouns.ts';
 import { Party, type Person } from './party.ts';
 import { Recorder } from './playback.ts';
@@ -290,9 +289,8 @@ export class Visits {
   private async takeHelps(helps: FunctionReturnType<typeof api.visits.helps>) {
     const { session, game } = this;
     if (!session) return;
-    const known = new Set(taken());
     for (const { id, nickname, kind, target } of helps) {
-      if (known.has(id)) continue;
+      if (!game.mine.receive(id)) continue;
       const what = game.helped(kind, target);
       if (!what) continue;
       const line = kind === 'water' ? `${nickname} watered your ${what}` : `${nickname} pulled some clover for you`;
@@ -300,10 +298,7 @@ export class Visits {
       game.ui.toast(line);
     }
     const ids = helps.map(({ id }) => id);
-    if (game.save()) {
-      keepTaken(ids.filter((id) => !known.has(id)));
-      await this.cloud.client.mutation(api.visits.tookHelps, { member: session.member, ids }).catch(() => undefined);
-    }
+    if (game.save()) await this.cloud.client.mutation(api.visits.tookHelps, { member: session.member, ids }).catch(() => undefined);
     if (game.ui.panel === 'visit') game.ui.draw();
   }
 
@@ -331,21 +326,14 @@ export class Visits {
     if (game.visiting || game.mode === 'title') return;
     const gifts = await this.cloud.client.query(api.visits.gifts, {}).catch(() => []);
     if (!gifts.length) return;
-    const old = new Set(taken());
-    const fresh = gifts.filter(({ id, item }) => !old.has(id) && Object.hasOwn(ITEMS, item));
+    const fresh = gifts.filter(({ id, item }) => Object.hasOwn(ITEMS, item) && game.mine.receive(id));
     for (const { nickname, item } of fresh) {
       game.mine.gain(item);
       const line = `${nickname} gave you ${single(item)}`;
       if (this.session) this.session.log = [line, ...this.session.log].slice(0, 6);
       game.ui.toast(line, item);
     }
-    if (game.save()) {
-      keepTaken(fresh.map(({ id }) => id));
-      await this.cloud.client.mutation(api.visits.tookGifts, { ids: gifts.map(({ id }) => id) }).catch(() => undefined);
-    } else {
-      for (const { item } of fresh) game.mine.spend(item);
-      return;
-    }
+    if (game.save()) await this.cloud.client.mutation(api.visits.tookGifts, { ids: gifts.map(({ id }) => id) }).catch(() => undefined);
     if (!fresh.length) return;
     game.audio.play('star');
     if (game.ui.panel === 'visit') game.ui.draw();

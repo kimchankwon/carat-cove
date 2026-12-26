@@ -84,6 +84,23 @@ test('helping pays ten times a day, once a sprout', { skip }, async () => {
   assert.equal(again.gems, 0);
 });
 
+test('one guest cannot fill the queue for everyone else', { skip }, async () => {
+  const [host, ann, ben] = friends;
+  const { code, member } = await open();
+  const [a, b] = [await join(ann, code), await join(ben, code)];
+  const help = (friend: Friend, guest: typeof a, target: number) => friend.client.mutation(api.visits.help, { member: guest.member, kind: 'water', target, zone: 600 });
+  const waiting = () => host.client.query(api.visits.helps, { member });
+  for (let target = 1; target <= 152; target++) await help(ann, a, target);
+  assert.equal((await waiting()).length, 150);
+  await help(ben, b, 1000);
+  assert.equal((await waiting()).length, 151);
+  await host.client.mutation(api.visits.tookHelps, { member, ids: (await waiting()).map(({ id }) => id) });
+  await help(ann, a, 1001);
+  assert.deepEqual(await waiting(), []);
+  await help(ben, b, 1002);
+  assert.equal((await waiting()).length, 1);
+});
+
 test('one gift a day, and it waits for the owner', { skip }, async () => {
   const [host, ann] = friends;
   const { code, member } = await open();

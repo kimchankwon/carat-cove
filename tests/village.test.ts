@@ -340,3 +340,16 @@ test('nothing tall grows in front of a door on a new island', () => {
     }
   }
 });
+
+test('a gift is received once, and the island save remembers it', () => {
+  const village = fresh();
+  assert.equal(village.receive('one'), true);
+  assert.equal(village.receive('one'), false);
+  const again = new Village(readSave(JSON.stringify(village.save)), new Clock());
+  assert.equal(again.receive('one'), false);
+  for (let n = 0; n < 450; n++) again.receive(`more-${n}`);
+  assert.equal(again.save.received!.length, 400);
+  assert.equal(again.receive('more-449'), false);
+  assert.equal(readSave(JSON.stringify({ ...village.save, received: [1, 'two', null] })).received!.join(), 'two');
+  assert.equal(readSave(JSON.stringify(fresh().save)).received, undefined);
+});

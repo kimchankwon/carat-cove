@@ -80,6 +80,7 @@ export interface Save {
   best: Record<string, number>;
   nextId: number;
   settings: Settings;
+  received?: string[];
 }
 
 export type Till = 'cabinets' | 'hushfall';
@@ -96,6 +97,7 @@ export const SQUABBLES = ['who ate the last tangerine', 'whose turn it is to wat
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const FIRST_ID = 100000;
+export const RECEIPTS = 400;
 const SCATTERED = ['weed', 'spark', 'mushroom'];
 const untouched = () => {
   const laid = new Map(layIsland(STARTERS.slice(0, 3), {}, false).placed.map((item) => [item.id, item]));
@@ -450,6 +452,13 @@ export class Village {
 
   count(item: string) {
     return this.save.pockets[item] ?? 0;
+  }
+
+  receive(id: string) {
+    const { received = [] } = this.save;
+    if (received.includes(id)) return false;
+    this.save.received = [...received, id].slice(-RECEIPTS);
+    return true;
   }
 
   gain(item: string, amount = 1) {

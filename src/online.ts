@@ -68,7 +68,7 @@ export class Online {
     if (value === 'save') await this.during('Saving to the cloud...', async () => { const me = await this.signedIn({ do: 'save' }); if (me) await this.save(me, null); });
     else if (value === 'replace') await this.during('Saving to the cloud...', async () => { const me = await this.signedIn({ do: 'save' }); this.game.ui.close(); if (me) await this.save(me, this.compared); });
     else if (value === 'load') await this.during('Checking the cloud...', async () => { const me = await this.signedIn({ do: 'load' }); if (me) await this.load(me); });
-    else if (value === 'take') await this.during('Loading your island...', async () => { const me = await this.signedIn({ do: 'load' }); this.game.ui.close(); if (me) await this.take(me); });
+    else if (value === 'take') await this.during('Loading your island...', async () => { const me = await this.signedIn({ do: 'load' }); this.game.ui.close(); if (me) await this.take(me, this.compared); });
     else if (value === 'logout') await this.during('Logging out...', () => this.logOut());
     else if (value === 'forget') await this.forget();
   }
@@ -99,21 +99,30 @@ export class Online {
 
   private async load(me: Me) {
     if (!me.save) { this.game.ui.toast('There\'s no island in your cloud yet.'); return; }
-    if (this.game.mode === 'title') await this.take(me);
+    if (this.game.mode === 'title') await this.take(me, me.save.edition);
     else this.compare(me);
   }
 
-  private async take(me: Me) {
+  private async take(me: Me, agreed: number) {
     const { game } = this;
     const { mode, mine } = game;
     const found = await this.cloud.client.query(api.saves.pull, {});
     if (!found) { game.ui.toast('There\'s no island in your cloud yet.'); return; }
+    if (found.edition !== agreed) {
+      this.compare(await this.cloud.check() ?? me);
+      game.ui.toast('Your cloud island has changed. Choose again.');
+      return;
+    }
     const save: Save = readSave(found.save);
     if (game.mode !== mode || game.mine !== mine) { this.compare(me); return; }
     await this.visits.end();
     const village = new Village(save, game.clock);
     village.catchUp();
     await game.begin(village);
+    if (!game.save()) {
+      game.ui.toast('Your cloud island is open, but this device couldn\'t save it.');
+      return;
+    }
     relink({ user: me.id, edition: found.edition, at: me.save?.savedAt ?? Date.now() });
     game.ui.toast('Loaded your island from the cloud', undefined, true);
     void this.visits.collect();

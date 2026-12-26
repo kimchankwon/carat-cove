@@ -3,7 +3,7 @@ import { ITEMS, isShape } from './items.ts';
 import { DEPTH, WIDTH } from './island.ts';
 import { FLOOR, breedOf, tidyName, type Pet } from './pets.ts';
 import { FIRST_STEPS } from './plans.ts';
-import { SAVE_KEY, SQUABBLES, TILL, defaultSettings, type Placed, type Save, type Till } from './village.ts';
+import { RECEIPTS, SAVE_KEY, SQUABBLES, TILL, defaultSettings, type Placed, type Save, type Till } from './village.ts';
 
 export const BACKUP_KEY = `${SAVE_KEY}-backup`;
 export const HOLDER_KEY = `${SAVE_KEY}-tab`;
@@ -118,6 +118,7 @@ export function readSave(text: string): Save {
       quality: ['auto', 'high', 'medium', 'low'].includes(String(settings.quality)) ? settings.quality as Save['settings']['quality'] : base.quality,
       fps: settings.fps === true,
     },
+    ...(Array.isArray(raw.received) ? { received: texts(raw.received).slice(-RECEIPTS) } : {}),
   };
 }
 

@@ -287,7 +287,7 @@ export class Figure {
     this.chatter = Math.max(0, this.chatter - dt);
     if (this.blink < -0.13) this.blink = 1.6 + Math.random() * 4;
     if (Math.abs(sideways) > 0.2) this.facing = Math.sign(sideways);
-    Object.assign(this.shown, { x, z, act, lift, side: this.facing });
+    Object.assign(this.shown, { x, z, act: speed > 0.2 ? null : act, lift, side: this.facing });
     this.follow(dt, x, z);
     let pose: Shape3d = 'idle';
     let hop = 0;

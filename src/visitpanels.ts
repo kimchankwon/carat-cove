@@ -19,7 +19,7 @@ export const summary = (save: Save, stars: number): Island => ({ player: save.pl
 
 export function visitPanel(state: VisitState, safe: (text: string) => string) {
   if (state.stage === 'busy') return { title: 'Visit', body: `<p class="empty">${safe(state.words)}</p>` };
-  if (state.stage === 'name') return { title: 'Your nickname', body: `<p class="count">Friends see this above your character.</p><form class="codeform" data-form="nickname"><input id="nickname" maxlength="12" autocomplete="off" aria-label="Nickname" value="${safe(state.nickname)}"><button type="button" class="main" data-act="visit" data-value="name">Done</button></form>` };
+  if (state.stage === 'name') return { title: 'Your nickname', body: `<p class="count">Friends see this above your character.</p><form class="codeform" data-form="nickname"><input id="nickname" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Nickname" value="${safe(state.nickname)}"><button type="button" class="main" data-act="visit" data-value="name">Done</button></form>` };
   const people = (list: Guestlist[], sendable: boolean) => `<div class="party">${list.map((one) => `<article>${face(one.player)}<b>${safe(one.nickname)}${one.me ? '<small>You</small>' : one.host ? '<small>Lives here</small>' : ''}</b>${sendable && !one.me ? `<button data-act="visit" data-value="out:${safe(one.id)}">Send home</button>` : ''}</article>`).join('')}</div>`;
   if (state.stage === 'host') return {
     title: 'Your island is open',
@@ -31,7 +31,7 @@ export function visitPanel(state: VisitState, safe: (text: string) => string) {
   };
   return {
     title: 'Visit',
-    body: `<div class="ways"><article><h3>Have friends over</h3><p>Up to 3 friends can visit while you play.</p><button class="main" data-act="visit" data-value="open">Open my island</button></article><article><h3>Visit a friend</h3><p>Ask them for their island's code.</p><form class="codeform" data-form="code"><input id="visitcode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="Island code" value="${safe(state.code)}"><button type="button" class="main" data-act="visit" data-value="join">Visit</button></form></article></div>`,
+    body: `<div class="ways"><article><h3>Have friends over</h3><p>Up to 3 friends can visit while you play.</p><button class="main" data-act="visit" data-value="open">Open my island</button></article><article><h3>Visit a friend</h3><p>Ask them for their island's code.</p><form class="codeform" data-form="code"><input id="visitcode" maxlength="7" autocomplete="off" autocorrect="off" enterkeyhint="go" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="Island code" value="${safe(state.code)}"><button type="button" class="main" data-act="visit" data-value="join">Visit</button></form></article></div>`,
   };
 }
 

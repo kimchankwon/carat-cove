@@ -56,7 +56,7 @@ export class Ui {
   letter: { text: string; item: string } | null = null;
   compare: CloudState = { device: null, cloud: null };
   tab = 'all';
-  readonly pets: PetView = { pet: null, words: '', cabinet: 'toss', level: 'easy', result: null };
+  readonly pets: PetView = { pet: null, choosing: null, words: '', cabinet: 'toss', level: 'easy', result: null };
   private shownBoard = '';
   private typing = 0;
   private full = '';
@@ -92,6 +92,7 @@ export class Ui {
       event.preventDefault();
       all[event.shiftKey ? all.length - 1 : 0].focus();
     });
+    document.body.addEventListener('mousedown', (event) => { if ((event.target as HTMLElement).closest('.codeform button')) event.preventDefault(); });
     document.body.addEventListener('submit', (event) => { event.preventDefault(); (event.target as HTMLElement).querySelector('button')?.click(); });
     by('talk').addEventListener('click', (event) => { if (!(event.target as HTMLElement).closest('button')) this.finishTyping(); });
     document.querySelectorAll<HTMLElement>('[data-icon]').forEach((button) => button.insertAdjacentHTML('afterbegin', ICONS[button.dataset.icon!]));
@@ -452,6 +453,7 @@ export class Ui {
     if (!this.panel) this.returnFocus = document.activeElement as HTMLElement;
     this.panel = panel;
     this.tab = tab;
+    this.pets.choosing = null;
     by('panel').hidden = false;
     this.draw();
     by('panel').querySelector<HTMLElement>('section')?.focus({ preventScroll: true });
@@ -557,7 +559,7 @@ export class Ui {
     } else if (this.panel === 'poster') {
       title = 'What a night';
       body = '<canvas id="poster" width="1280" height="720" aria-label="All 14 MINITEEN on stage together"></canvas><footer><button data-act="poster">Save the picture</button><button data-act="close">Back to the island</button></footer>';
-    } else if (this.panel === 'petshop') ({ title, body } = petShop(village, kit));
+    } else if (this.panel === 'petshop') ({ title, body } = petShop(village, this.pets, kit));
     else if (this.panel === 'pets') ({ title, body } = petCare(village, this.pets, kit));
     else if (this.panel === 'cabinet') ({ title, body } = cabinetPanel(village, this.pets, kit));
     else if (this.panel === 'result') ({ title, body } = resultPanel(village, this.pets, kit));
@@ -577,8 +579,9 @@ export class Ui {
       body = `<div class="settings"><label>Music<input type="range" min="0" max="1" step="0.05" value="${s.music}" data-set="music"></label><label>Sounds<input type="range" min="0" max="1" step="0.05" value="${s.sound}" data-set="sound"></label>${away ? '' : `<label>Seasons${choice('hemisphere', [['south', 'Southern'], ['north', 'Northern']], s.hemisphere)}</label>`}<label>Picture quality${choice('quality', [['auto', 'Automatic'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], s.quality)}</label><label>Show frame rate<input type="checkbox" data-set="fps" ${s.fps ? 'checked' : ''}></label></div>${link === undefined || away ? '' : cloudSettings(link)}${this.controls()}${away ? '' : `<footer><button data-act="export">Save to a file</button><label class="button">Load from a file<input type="file" id="importfile" accept=".json,application/json"></label><button class="danger" data-act="reset">Start again</button></footer>`}`;
     }
     const scroll = by('panel').querySelector('.body')?.scrollTop ?? 0;
-    const same = by('panel').dataset.view === `${this.panel}${this.tab}`;
-    by('panel').dataset.view = `${this.panel}${this.tab}`;
+    const view = `${this.panel}${this.tab}${this.pets.choosing ?? ''}`;
+    const same = by('panel').dataset.view === view;
+    by('panel').dataset.view = view;
     const fresh = this.shownDraw !== this.panel;
     this.shownDraw = this.panel;
     const focused = by('panel').contains(document.activeElement) ? this.choices().indexOf(document.activeElement as HTMLElement) : -1;
@@ -593,6 +596,7 @@ export class Ui {
     }
     by('panel').querySelectorAll<HTMLCanvasElement>('canvas[data-face]').forEach(async (canvas) => drawPortrait(canvas, await loadArt(canvas.dataset.face!), canvas.dataset.pose as Pose));
     if (!same) by('panel').querySelectorAll<HTMLElement>('.grid > *, .plans > *, .recipes > *, .friends > *, .cards > *, .breeds > *').forEach((one, i) => one.style.setProperty('--i', String(Math.min(i, 14))));
+    if (!same && matchMedia('(pointer:fine)').matches) document.getElementById('newpet')?.focus({ preventScroll: true });
     if (document.getElementById('poster')) void this.drawPoster(by<HTMLCanvasElement>('poster'));
     if (document.getElementById('map')) this.drawMap(by<HTMLCanvasElement>('map'));
   }

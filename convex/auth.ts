@@ -9,5 +9,5 @@ export const { signOut, refreshSession, isAuthenticated } = auth;
 
 export const { startSignInWithGoogle, completeSignInWithGoogle } = setupGoogle(auth, {
   component: components.authGoogle,
-  allowedRedirectOrigins: [new URL(env.SITE_URL).origin],
+  allowedRedirectOrigins: [new URL(env.SITE_URL).origin, new URL(env.CONVEX_SITE_URL).origin],
 }).attachUserCallbacks({ createUser: internal.people.arrive });

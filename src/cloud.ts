@@ -3,13 +3,15 @@ import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '../convex/_generated/api.js';
 import type { Id } from '../convex/_generated/dataModel.js';
-import { SITE, askApp, inApp } from './place.ts';
+import { askApp, inApp } from './place.ts';
 
 export type Me = NonNullable<FunctionReturnType<typeof api.people.me>>;
 export type Member = Id<'members'>;
 
 const STATE_KEY = 'carat-cove-login';
 const PATIENCE = 9000;
+
+const actionsOf = (address: string) => address.replace(/\.convex\.cloud$/, '.convex.site').replace(/:3210$/, ':3211');
 
 export class Offline extends Error {}
 
@@ -66,7 +68,7 @@ export class Cloud {
   }
 
   async logIn(home: string) {
-    const { redirect, state } = await within(this.http.mutation(api.auth.startSignInWithGoogle, { redirectTo: inApp() ? `${SITE}app-login.html` : home }));
+    const { redirect, state } = await within(this.http.mutation(api.auth.startSignInWithGoogle, { redirectTo: inApp() ? `${actionsOf(this.address)}/app-login` : home }));
     localStorage.setItem(STATE_KEY, state);
     if (!inApp()) {
       location.assign(redirect);

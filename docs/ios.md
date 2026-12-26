@@ -5,7 +5,7 @@ The app is a [Capacitor](https://capacitorjs.com) shell: the built game is copie
 - iPhone only, landscape both ways round, iOS 16.2 or later
 - Page zoom, scrolling and bounce are off, and the music plays with the silent switch on
 - Saves stay on the phone. Save to cloud and Load from cloud move an island between the phone and the website
-- Google login opens in Apple's own login sheet and comes back through `app-login.html` on the website
+- Google login opens in Apple's own login sheet and comes back through the backend's `/app-login` address, which redirects to `caratcove://login`
 
 ## Run it
 

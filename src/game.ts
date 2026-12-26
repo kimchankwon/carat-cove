@@ -7,6 +7,7 @@ import { Field, Prop, Thread, type Look } from './field.ts';
 import { Figure, drawPortrait, keepCalm, loadArt, petArt, type Act, type Pose } from './figures.ts';
 import { keepFile } from './files.ts';
 import { Input, STEPS, type Button } from './input.ts';
+import { linked, type Next } from './link.ts';
 import { PLAZA, WIDTH, DEPTH, groundOpen, sandAmount, waterAt } from './island.ts';
 import { BUILDINGS, COUNTERS, ITEMS, PUBLIC, shapeOf, type Item } from './items.ts';
 import { clamp, pick, damp } from './math.ts';
@@ -15,6 +16,10 @@ import { geometryOf } from './models.ts';
 import { findPath } from './nav.ts';
 import { HOBBY_MODEL, Neighbourhood, type Neighbour } from './neighbours.ts';
 import { fill, lower, one, several } from './nouns.ts';
+import type { Online } from './online.ts';
+import { PHRASES } from './phrases.ts';
+import type { Pace } from './playback.ts';
+import { shiftFor, type View, type applyEdit } from './share.ts';
 import type { Deed } from './plans.ts';
 import { BumpBooth, CABINETS, TossBooth, type Booth, type CabinetName } from './booths.ts';
 import { Companions } from './companions.ts';
@@ -71,12 +76,18 @@ function browserStore() {
 
 const SIT_DROP = 0.38;
 const CHIMNEYS: Record<string, [number, number, number]> = { house: [1.8, 5.35, -0.5], home: [-1.4, 4.75, -0.5], fountain: [0, 0, 0], campfire: [0, 0.9, 0] };
+const GUEST_ACTS = ['close', 'use', 'open', 'emote', 'emotes', 'phrase', 'visit', 'gift', 'set'];
 export const EMOTES: [string, string, Act, number][] = [['wave', 'Wave', 'wave', 2], ['dance', 'Dance', 'dance', 8], ['cheer', 'Cheer', 'hop', 2.4], ['hold', 'Ta-da', 'hold', 2], ['sulk', 'Sulk', 'sad', 3], ['rest', 'Sit down', 'sit', 600]];
 
 export class Game {
   mode: Mode = 'title';
   place = 'island';
   village!: Village;
+  private home: Village | null = null;
+  online: Online | null = null;
+  connect: (() => Promise<Online>) | null = null;
+  begin: (village: Village) => Promise<void> = (village) => this.enter(village, true);
+  private code = '';
   readonly keeper = new Keeper(browserStore());
   readonly clock = new Clock();
   readonly audio = new Audio();
@@ -151,6 +162,8 @@ export class Game {
       const { squabble } = this.village.save;
       if (squabble) this.ui.toast(`${byId.get(squabble.pair[0])!.name} and ${byId.get(squabble.pair[1])!.name} are arguing over ${squabble.over}.`);
     };
+    this.neighbours.occupied = ({ x, z }) => Boolean(this.online?.visits.seated(x, z, 'island'));
+    document.getElementById('phrases')!.innerHTML = Object.entries(PHRASES).map(([id, words]) => `<button data-act="phrase" data-value="${id}">${words}</button>`).join('');
     this.input = new Input(canvas, document.getElementById('knob')!);
     this.input.onButton = (button) => this.button(button);
     this.input.onTap = (x, y) => this.tap(x, y);
@@ -159,7 +172,10 @@ export class Game {
       act: (action, value) => this.act(action, value),
       icon: (item) => this.icon(item),
       song: () => this.jukebox,
-      village: () => this.village,
+      village: () => this.mine,
+      visit: () => this.online?.state ?? { stage: 'start', code: this.code },
+      link: () => (this.connect ? linked() : undefined),
+      visiting: () => this.visiting,
       sound: (name) => this.audio.play(name),
       babble: (character, letter) => {
         this.audio.babble(character.voice, letter);
@@ -181,7 +197,110 @@ export class Game {
     window.addEventListener('pagehide', () => this.save());
   }
 
+  get mine() {
+    return this.home ?? this.village;
+  }
+
+  get visiting() {
+    return this.home !== null;
+  }
+
+  pace(): Pace {
+    const { shown, yaw } = this.figure ?? { shown: { x: this.player.x, z: this.player.z, act: null, lift: 0, side: 1 }, yaw: 0 };
+    const { x, z, act, lift, side } = shown;
+    return { x, z, act, lift, yaw: act === 'sleep' ? yaw : side, place: this.staged || this.hushfall || this.busy || this.mode === 'title' ? 'away' : this.place };
+  }
+
+  async travel(view: View | null) {
+    const { clock } = this;
+    this.save();
+    this.ui.close();
+    this.busy = true;
+    try {
+      const mine = this.mine;
+      const there = view && new Village(view.save, clock, true);
+      if (there) await Promise.all([...there.save.residents, there.save.player].map(loadArt));
+      let arrival: Promise<void> = Promise.resolve();
+      await this.ui.blink(() => {
+        this.home = there ? mine : null;
+        clock.shift = view ? shiftFor(view) : 0;
+        clock.hemisphere = (there ?? mine).save.settings.hemisphere;
+        if (there) this.packPet(there);
+        document.body.dataset.trip = String(this.visiting);
+        arrival = this.enter(there ?? mine, true);
+      }, view ? 'Setting sail...' : 'Sailing home...');
+      await arrival;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private packPet(there: Village) {
+    const { save } = this.mine;
+    const own = save.pets.find((pet) => pet.id === save.out);
+    const left = there.save.pets.filter((pet) => pet.id >= 0 && pet.id !== there.save.out).map((pet) => ({ ...pet, id: -pet.id - 1 }));
+    there.save.pets = [...left, ...(own ? [own] : [])];
+    there.save.out = own?.id ?? null;
+  }
+
+  afterEdit({ changed, paths, rest }: ReturnType<typeof applyEdit>) {
+    const { village } = this;
+    changed.forEach((place) => village.changed(place));
+    if (paths) this.terrain.drawPaths(village.save.paths);
+    if (rest) {
+      this.packPet(village);
+      this.clock.hemisphere = village.save.settings.hemisphere;
+      void this.neighbours.sync(village);
+      this.syncPets();
+    }
+    this.freePlayer();
+  }
+
+  answerVisitor({ x, z }: { x: number; z: number }, act: Act) {
+    const { list } = this.neighbours;
+    const seconds = act === 'dance' ? 6.5 : 1.8;
+    list.filter((n) => n.free && Math.hypot(n.x - x, n.z - z) < 6).forEach((n, i) => window.setTimeout(() => n.answer(act === 'sad' ? 'wave' : act, this.time, seconds, x), 350 + i * 160));
+  }
+
+  helped(kind: 'water' | 'weed', target: number) {
+    const { village } = this;
+    const item = village.placed('island').find(({ id }) => id === target);
+    if (!item) return null;
+    if (kind === 'weed') {
+      if (item.kind !== 'weed') return null;
+      village.gain('weed');
+      village.remove('island', item);
+      return 'clover';
+    }
+    if (ITEMS[item.kind]?.kind !== 'seed' || item.watered) return null;
+    item.watered = true;
+    this.redraw('island');
+    return lower(ITEMS[item.kind].grows!.crop);
+  }
+
+  private async reach() {
+    return this.online ??= await this.connect!();
+  }
+
+  private async goOnline(run: (online: Online) => Promise<unknown>) {
+    if (!this.connect) return;
+    let online: Online;
+    try {
+      online = await this.reach();
+    } catch {
+      this.ui.toast('You\'re offline. Your island is safe on this device.');
+      return;
+    }
+    await run(online);
+  }
+
+  carryOn(next: Next) {
+    if (next.do === 'save' || next.do === 'load') void this.goOnline((online) => online.cloudAct(next.do));
+    else void this.goOnline((online) => online.start(next));
+  }
+
   private deed(deed: Deed, amount = 1) {
+    if (this.visiting) return;
     const done = this.village.did(deed, amount);
     for (const { gems, text } of done) this.ui.toast(`${text}: ${gems} gems`, undefined, true);
     if (done.length) window.setTimeout(() => this.audio.play('star'), 350);
@@ -206,20 +325,23 @@ export class Game {
     this.ui.settle();
     this.drifters.clear(village.save.days > 0);
     village.onChange = (place) => this.redraw(place);
-    this.stage.setQuality(village.save.settings.quality);
-    this.audio.level(village.save.settings.music, village.save.settings.sound);
-    this.jukebox.volume(village.save.settings.music);
-    document.getElementById('fps')!.hidden = !village.save.settings.fps;
+    const { settings } = this.mine.save;
+    this.stage.setQuality(settings.quality);
+    this.audio.level(settings.music, settings.sound);
+    this.jukebox.volume(settings.music);
+    document.getElementById('fps')!.hidden = !settings.fps;
     this.shownSeason = '';
     this.place = 'island';
     this.terrain.drawPaths(village.save.paths);
     this.showPlace();
     const house = village.placed('island').find((item) => item.kind === 'house')!;
     const door = doorOf(house);
-    this.player.x = playing ? door.x : PLAZA.x + 0.5;
-    this.player.z = playing ? door.z + 0.5 : PLAZA.z + 3;
+    this.player.x = playing && !this.visiting ? door.x : PLAZA.x + 0.5;
+    this.player.z = playing && !this.visiting ? door.z + 0.5 : PLAZA.z + 3;
+    this.freePlayer();
     this.stage.follow(this.player.x, this.player.z, 0, false);
     await Promise.all([this.dressPlayer(), this.neighbours.sync(village)]);
+    this.neighbours.settle(village, this.visiting);
     this.ui.petButton();
     if (playing) {
       this.mode = 'play';
@@ -227,6 +349,7 @@ export class Game {
       document.getElementById('hud')!.hidden = false;
       this.ui.step();
       this.save();
+      if (this.visiting || this.busy) return void this.figure?.show(true);
       if (village.save.days > 1 && !village.save.today.read) this.showNews();
       else village.news.slice(0, 3).forEach((news) => this.ui.toast(news));
     }
@@ -263,6 +386,12 @@ export class Game {
   }
 
   asleep() {
+    this.online?.visits.leave();
+    if (this.home) {
+      this.village = this.home;
+      this.home = null;
+      this.clock.shift = 0;
+    }
     this.ui.close();
     this.clearScene();
     this.jukebox.stop();
@@ -272,18 +401,19 @@ export class Game {
   }
 
   private async dressPlayer() {
-    const art = await loadArt(this.village.save.player);
+    const art = await loadArt(this.mine.save.player);
     this.figure?.dispose();
     this.figure = new Figure(art).addTo(this.stage.scene);
   }
 
   save() {
     if (this.mode === 'title' || !this.village) return;
-    this.village.touch();
+    if (this.home) this.home.touch();
+    else this.village.touch();
     const { from } = this.decor;
     const list = this.village.placed(this.place);
     if (from) list.push(from);
-    const result = this.keeper.write(this.village.save);
+    const result = this.keeper.write(this.mine.save);
     if (from) list.pop();
     if (result === 'failed' && !this.warned) {
       this.warned = true;
@@ -402,13 +532,14 @@ export class Game {
     if (!this.staged && this.mode !== 'title' && this.mode !== 'concert') this.companions.update(dt, village, player);
     if (this.booth) this.playing(dt);
     else if (this.dream) this.dreaming(dt);
-    else if (this.place === 'island') {
+    if (!this.staged && this.place === 'island') {
       if (this.mode === 'concert') this.perform(dt);
       else this.neighbours.update(dt, this.time, village, this.mode === 'title' ? null : player);
-      this.updateBugs(dt);
-      if (this.mode === 'play' || this.mode === 'fishing') this.drifters.update(dt, this.time, player, () => free && this.mode === 'play' && !this.actions.busy && this.starry());
+      if (!this.visiting) this.updateBugs(dt);
+      if (!this.visiting && (this.mode === 'play' || this.mode === 'fishing')) this.drifters.update(dt, this.time, player, () => free && this.mode === 'play' && !this.actions.busy && this.starry());
       if (this.seek) this.seeking();
-    }
+    } else if (this.online?.visits.company) this.neighbours.update(dt, this.time, village, null);
+    this.online?.update(dt);
     this.placeBubbles();
     this.lookIn -= dt;
     if (this.lookIn <= 0) {
@@ -425,10 +556,10 @@ export class Game {
       this.refreshSky();
       stage.setLamps(this.lampCache);
       if (this.mode === 'decorate') this.measureBar();
-      if (this.mode !== 'title') this.checkProgress();
-      this.minding();
+      if (this.mode !== 'title' && !this.visiting) this.checkProgress();
+      if (!this.visiting) this.minding();
     }
-    if (this.mode === 'play' && this.place === 'island' && free && !this.actions.busy && !this.busy && !this.seek && village.missed()) {
+    if (this.mode === 'play' && !this.visiting && this.place === 'island' && free && !this.actions.busy && !this.busy && !this.seek && village.missed()) {
       village.catchUp();
       village.news.slice(0, 3).forEach((news) => this.ui.toast(news));
       this.neighbours.list.forEach((n) => n.halt());
@@ -438,6 +569,7 @@ export class Game {
     if (this.saveIn <= 0) {
       this.saveIn = 15;
       this.save();
+      if (this.visiting) return;
       if (!village.missed() && village.startDay()) this.neighbours.list.forEach((n) => n.halt());
       this.redraw('island');
     }
@@ -472,7 +604,7 @@ export class Game {
     }
     const act: Act | null = this.trophy ? 'hold' : this.actions.act ?? (this.cast ? this.fishingAct() : null) ?? this.emote?.act ?? (player.cheer > 0 ? 'happy' : null);
     figure.update(dt, player.x, player.z, player.speed, player.sideways, act, act === 'sit' ? -0.3 : 0);
-    if (this.emote?.act === 'dance' && !this.emote.joined && this.time > this.emote.until - 7) {
+    if (this.emote?.act === 'dance' && !this.visiting && !this.emote.joined && this.time > this.emote.until - 7) {
       this.emote.joined = true;
       const near = this.neighbours.list.filter((n) => n.free && Math.hypot(n.x - player.x, n.z - player.z) < 7);
       near.forEach((n, i) => {
@@ -498,7 +630,7 @@ export class Game {
     this.emote = { act, until: this.time + seconds, joined: false };
     this.audio.play(act === 'sad' ? 'miss' : 'pick');
     if (act === 'sit') this.deed('sit');
-    if (act === 'dance' || act === 'sit') return;
+    if (act === 'dance' || act === 'sit' || this.visiting) return;
     this.neighbours.list.filter((n) => n.free && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 6).forEach((n, i) => window.setTimeout(() => n.answer(act === 'sad' ? 'wave' : act, this.time, 1.8, this.player.x), 350 + i * 160));
   }
 
@@ -648,7 +780,82 @@ export class Game {
     return village.blocked(place, x - r, z - r) || village.blocked(place, x + r, z - r) || village.blocked(place, x - r, z + r) || village.blocked(place, x + r, z + r);
   }
 
+  private seatFree(seat: Seat) {
+    const { neighbours, place, online } = this;
+    if (online?.visits.seated(seat.x, seat.z, place)) return false;
+    if (place !== 'island') return true;
+    return !neighbours.list.some((n) => n.sitting === seat.key || (neighbours.puppets && !n.inside && Math.hypot(n.x - seat.x, n.z - seat.z) < 0.4));
+  }
+
+  private guestTarget(): Target | null {
+    const { player, village, place } = this;
+    if (this.seat) return { label: this.seat.nap ? 'Get up' : 'Stand up', run: () => this.stand(), x: player.x, z: player.z };
+    const px = player.x + player.dx * 0.5;
+    const pz = player.z + player.dz * 0.5;
+    let best: Target | null = null;
+    let score = Infinity;
+    const offer = (x: number, z: number, reach: number, label: string, run: () => void, bonus = 0) => {
+      const away = Math.hypot(x - px, z - pz);
+      if (away > reach || away - bonus >= score) return;
+      score = away - bonus;
+      best = { label, run, x, z };
+    };
+    if (place !== 'island') {
+      if (this.guest) offer(6, 3.6, 2.4, `Talk to ${byId.get(this.guest.id)!.name}`, () => void this.chatWith(this.guest!.id), 1);
+      offer(6, ROOM.depth - 0.5, 1.4, 'Go outside', () => void this.leaveRoom());
+    } else for (const n of this.neighbours.list) if (!n.inside) offer(n.x, n.z, 2.2, `Talk to ${n.character.name}`, () => void this.chatWith(n.character.id, n), 1.4);
+    for (const item of village.placed(place)) {
+      if (Math.abs(item.x - px) > 10 || Math.abs(item.z - pz) > 7) continue;
+      const [w, d] = footprint(item.kind, item.turn);
+      const x = clamp(px, item.x + 0.2, item.x + w - 0.2);
+      const z = clamp(pz, item.z + 0.2, item.z + d - 0.2);
+      const known = ITEMS[item.kind];
+      const door = doorOf(item);
+      if (item.kind === 'house') offer(door.x, door.z - 0.3, 1.5, `Go into ${village.player.name}'s house`, () => void this.enterRoom('house'), 0.6);
+      else if (item.kind === 'home') offer(door.x, door.z - 0.3, 1.5, `Visit ${byId.get(item.owner!)!.name}`, () => void this.visit(item.owner!), 0.4);
+      else if (PUBLIC[item.kind]) offer(door.x, door.z - 0.3, 1.8, `Go into ${PUBLIC[item.kind].name}`, () => void this.enterRoom(PUBLIC[item.kind].room), 0.6);
+      else if (item.kind === 'weed') offer(x, z, 1.1, 'Pull the clover', () => this.helpOut('weed', item));
+      else if (known?.kind === 'seed') { if (!item.watered && village.growth(item) < 1) offer(x, z, 1.3, 'Water the sprout', () => this.helpOut('water', item), 0.3); }
+      else if (known?.seat) for (const seat of seatsOf(item)) if (this.seatFree(seat)) offer(seat.x, seat.z, 1.7, seat.nap ? 'Lie down' : 'Sit down', () => this.sit(seat));
+    }
+    return best;
+  }
+
+  private helpOut(kind: 'water' | 'weed', item: Placed) {
+    const at = this.middle(item);
+    this.doJob(kind === 'water' ? 'water' : 'pluck', at.x, at.z, {
+      placed: item,
+      hit: () => {
+        const { village } = this;
+        const now = village.placed('island').find(({ id }) => id === item.id);
+        if (!this.visiting || !now) return;
+        if (kind === 'weed') village.remove('island', now);
+        else { now.watered = true; this.redraw('island'); }
+        void this.goOnline((online) => online.help(kind, item.id));
+      },
+    });
+  }
+
+  private async chatWith(id: string, neighbour?: Neighbour) {
+    const { village, ui, player } = this;
+    const character = byId.get(id)!;
+    if (neighbour) {
+      neighbour.held = true;
+      neighbour.sideways = player.x - neighbour.x;
+      player.sideways = neighbour.x - player.x;
+      this.partner = neighbour;
+    }
+    this.path = [];
+    this.emote = null;
+    const pose: Pose = village.mood(id) === 'sad' ? 'sad' : 'happy';
+    while (this.visiting && this.village === village && await ui.say(character, village.line(character), ['Chat', 'Bye for now'], pose) === 0);
+    ui.hush();
+    if (neighbour) neighbour.held = false;
+    this.partner = null;
+  }
+
   private findTarget(): Target | null {
+    if (this.visiting) return this.guestTarget();
     const { player, village, place } = this;
     const { star } = this.drifters;
     if (place === 'island' && star && !star.wished) return { label: 'Make a wish', run: () => this.wish(), x: player.x, z: player.z };
@@ -706,7 +913,7 @@ export class Game {
       else if (known?.use === 'mirror' && (place === 'house' || place === 'island')) offer(x, z, 1.4, 'Play as someone else', () => this.ui.open('mirror'));
       else if (known?.seat) {
         for (const seat of seatsOf(item)) {
-          if (this.neighbours.list.some((n) => n.sitting === seat.key)) continue;
+          if (!this.seatFree(seat)) continue;
           offer(seat.x, seat.z, 1.7, seat.nap ? 'Lie down' : 'Sit down', () => this.sit(seat));
         }
       } else if (known?.use === 'stage') offer(x, z, 1.6, 'Start the concert', () => void this.startConcert(item));
@@ -1163,7 +1370,7 @@ export class Game {
   }
 
   private giftAnswer: ((item: string | null) => void) | null = null;
-  private chooseGift() {
+  chooseGift() {
     this.ui.open('gift');
     return new Promise<string | null>((resolve) => { this.giftAnswer = resolve; });
   }
@@ -1177,10 +1384,10 @@ export class Game {
     const neighbour = this.neighbours.list.find((n) => n.character.id === owner);
     const { name } = byId.get(owner)!;
     this.audio.play('knock');
-    if (neighbour?.asleep && this.village.canDream(owner)) await this.offerDream(owner);
+    if (neighbour?.asleep && !this.visiting && this.village.canDream(owner)) await this.offerDream(owner);
     else if (neighbour?.asleep) this.ui.toast(`${name} is asleep. You can hear gentle snoring.`);
     else if (neighbour && (neighbour.inside || neighbour.stop.spot === 'home')) await this.enterRoom(owner);
-    else this.ui.toast(`${name} is out. Check your Journal to see where.`);
+    else this.ui.toast(this.visiting ? `${name} is out.` : `${name} is out. Check your Journal to see where.`);
   }
 
   private async enterRoom(place: string) {
@@ -1239,6 +1446,7 @@ export class Game {
       this.ui.toast(`The concert needs all 14 of you. ${village.save.residents.length} of 13 neighbours live here.`);
       return;
     }
+    if (this.online?.visits.session) { this.ui.toast('Close your island before you start the show.'); return; }
     if (this.busy) return;
     this.stand();
     const opener = byId.get(pick(village.save.residents))!;
@@ -1548,7 +1756,7 @@ export class Game {
 
   private careFor(pet: Pet | null) {
     const { ui, village } = this;
-    if (ui.talking || this.busy || this.actions.busy || this.mode !== 'play') return;
+    if (ui.talking || this.busy || this.actions.busy || this.visiting || this.mode !== 'play') return;
     village.tendPets();
     ui.pets.pet = pet?.id ?? ui.pets.pet ?? village.save.out;
     ui.pets.words = '';
@@ -1619,6 +1827,7 @@ export class Game {
     ui.pets.words = joins ? `${pet.name} is coming with you.` : `${pet.name} is waiting in your house.`;
     this.companions.clear();
     this.syncPets();
+    this.online?.visits.dress();
     ui.draw();
   }
 
@@ -1828,6 +2037,7 @@ export class Game {
     let used = 0;
     if (this.place === 'island' && this.mode !== 'title' && this.mode !== 'concert') for (const n of this.neighbours.list) {
       if (used >= this.bubbles.length || n.inside || (n.held && !n.hiding)) continue;
+      if (this.visiting && !(n.bubble && n.bubble.until > this.time)) continue;
       const mood = this.village.save.squabble?.pair.includes(n.character.id);
       const { requests, today } = this.village.save;
       const mine = requests[n.character.id];
@@ -1848,7 +2058,7 @@ export class Game {
         element.classList.toggle('shout', Boolean(shown?.text));
         element.innerHTML = model ? `<img src="${this.thumbs.get(model, model === 'fruit' ? 0xff9a2e : 0xffffff)}" alt="">` : safe(key);
       }
-      element.style.transform = `translate(${(at.x + 12).toFixed(1)}px, ${(at.y - 50).toFixed(1)}px)`;
+      element.style.transform = `translate(${(at.x + 12).toFixed(1)}px, ${(at.y - 40).toFixed(1)}px)`;
       element.hidden = false;
     }
     if (this.mode === 'play' && !this.staged) for (const { x, y, z, text, model } of this.companions.thoughts()) {
@@ -1863,7 +2073,7 @@ export class Game {
         element.classList.toggle('shout', !model);
         element.innerHTML = model ? `<img src="${this.thumbs.get(model)}" alt="">` : safe(text);
       }
-      element.style.transform = `translate(${(at.x + 8).toFixed(1)}px, ${(at.y - 44).toFixed(1)}px)`;
+      element.style.transform = `translate(${(at.x + 8).toFixed(1)}px, ${(at.y - 36).toFixed(1)}px)`;
       element.hidden = false;
     }
     for (let i = used; i < this.bubbles.length; i++) if (!this.bubbles[i].hidden) this.bubbles[i].hidden = true;
@@ -1897,6 +2107,7 @@ export class Game {
       else if (['concert', 'dream', 'cabinet'].includes(this.mode)) this.act('skip', '');
       else if (this.mode === 'play') this.ui.open('settings');
     } else if (this.ui.talking || this.giftAnswer || this.ui.panel === 'movein' || this.mode === 'fishing' || ['concert', 'dream', 'cabinet'].includes(this.mode)) return;
+    else if (this.visiting && !['emotes', 'visit'].includes(button)) return;
     else if (this.mode === 'decorate' && this.decor.item && !this.ui.panel && button === 'pockets') this.stow();
     else if (this.mode === 'decorate' && this.decor.item && !this.ui.panel && button === 'craft') this.nextPaint();
     else if (button === 'turn') this.rotate();
@@ -1908,10 +2119,12 @@ export class Game {
       else this.ui.toast('You need a workbench. There\'s one by the shop.', 'workbench');
     } else if (this.ui.panel === button) this.closePanel();
     else if (button === 'pets') { if (this.village.save.pets.length && this.mode === 'play') this.careFor(null); }
+    else if (button === 'visit') { if (this.connect && this.mode === 'play') this.ui.open('visit'); }
     else if (button === 'pockets' || button === 'journal' || button === 'songs') this.ui.open(button);
   }
 
   private closePanel() {
+    this.online?.stopNaming();
     this.ui.close();
     if (this.giftAnswer) {
       const answer = this.giftAnswer;
@@ -1924,7 +2137,14 @@ export class Game {
   act(action: string, value: string) {
     const { village, ui, audio } = this;
     if (this.giftAnswer && ['open', 'decorate', 'emotes', 'use'].includes(action)) return;
+    if (this.visiting && (!GUEST_ACTS.includes(action) || (action === 'open' && !['visit', 'settings'].includes(value)))) return;
     if (action === 'close') this.closePanel();
+    else if (action === 'visit') {
+      const typed = document.querySelector<HTMLInputElement>('.codeform input')?.value ?? '';
+      if (value === 'join') this.code = typed;
+      void this.goOnline((online) => online.visitAct(value, typed));
+    } else if (action === 'cloud') void this.goOnline((online) => online.cloudAct(value));
+    else if (action === 'phrase') { ui.emotes(false); this.online?.visits.say(value); }
     else if (action === 'use') this.button('use');
     else if (action === 'open') { if (!ui.talking && !this.busy && !this.actions.busy && this.mode === 'play') { if (value === 'pets') this.careFor(null); else ui.open(value as PanelName); } }
     else if (action === 'buy') {
@@ -2338,7 +2558,7 @@ export class Game {
       if (n.inside || n.hiding) continue;
       this.stage.toScreen(n.x, 1.1, n.z, at);
       if (Math.hypot(at.x - clientX, (at.y - clientY) * 0.8) > window.innerHeight * 0.055) continue;
-      const greet = () => { if (!n.inside && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 4.5) void this.talkTo(n.character.id, n); };
+      const greet = () => { if (!n.inside && Math.hypot(n.x - this.player.x, n.z - this.player.z) < 4.5) void (this.visiting ? this.chatWith(n.character.id, n) : this.talkTo(n.character.id, n)); };
       this.walkTo(n.x + (this.player.x < n.x ? -1.5 : 1.5), n.z + 0.2, greet);
       if (this.then === greet) this.call(n);
       return;
@@ -2417,6 +2637,7 @@ export class Game {
     this.audio.play('star');
     this.ui.toast(resident ? `You're ${byId.get(id)!.name} now.` : `You're ${byId.get(id)!.name} now. Your last character can move in with a home kit.`);
     this.busy = false;
+    this.online?.visits.dress();
     this.save();
   }
 
@@ -2425,10 +2646,10 @@ export class Game {
     const key = pair.slice(0, cut);
     const value = pair.slice(cut + 1);
     if (key === 'petname') { this.namePet(value); return; }
-    const { settings } = this.village.save;
+    const { settings } = this.mine.save;
     if (key === 'music' || key === 'sound') { settings[key] = Number(value); this.audio.level(settings.music, settings.sound); this.jukebox.volume(settings.music); }
     if (key === 'quality') { settings.quality = value as Quality | 'auto'; this.stage.setQuality(settings.quality); }
-    if (key === 'hemisphere') { settings.hemisphere = this.clock.hemisphere = value === 'north' ? 'north' : 'south'; this.refreshSky(); }
+    if (key === 'hemisphere' && !this.visiting) { settings.hemisphere = this.clock.hemisphere = value === 'north' ? 'north' : 'south'; this.refreshSky(); }
     if (key === 'fps') { settings.fps = value === 'true'; document.getElementById('fps')!.hidden = !settings.fps; }
   }
 
@@ -2442,6 +2663,7 @@ export class Game {
     const sure = await this.ui.say(this.village.player, 'Start again with a new island? This one will be gone for good. Save it to a file first if you might want it back.', ['Keep my island', 'Start again'], 'sad');
     this.ui.hush();
     if (sure !== 1) return;
+    await this.online?.visits.end();
     this.mode = 'title';
     this.keeper.forget();
     location.reload();

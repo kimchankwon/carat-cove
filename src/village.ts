@@ -128,10 +128,11 @@ export class Village {
   save: Save;
   readonly clock: Clock;
 
-  constructor(save: Save, clock: Clock) {
+  constructor(save: Save, clock: Clock, visited = false) {
     this.save = save;
     this.clock = clock;
     clock.hemisphere = save.settings.hemisphere;
+    if (visited) return;
     this.raiseMissing();
     this.tendPets();
   }
@@ -579,7 +580,7 @@ export class Village {
   }
 
   today() {
-    return new Date(this.clock.now() - 5 * HOUR);
+    return new Date(this.clock.wall() - 5 * HOUR);
   }
 
   contest(): Contest | null {

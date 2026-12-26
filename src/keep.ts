@@ -18,7 +18,7 @@ const only = <T>(value: unknown, keep: (key: string, entry: unknown) => boolean)
 const known = (id: unknown): id is string => typeof id === 'string' && Object.hasOwn(ITEMS, id);
 const somebody = (id: unknown): id is string => typeof id === 'string' && byId.has(id);
 
-function pieces(value: unknown): Placed[] {
+export function pieces(value: unknown): Placed[] {
   if (!Array.isArray(value)) return [];
   return value.filter((one): one is Placed => {
     if (!isRecord(one) || typeof one.kind !== 'string' || ![one.id, one.x, one.z].every(isNumber)) return false;
@@ -26,7 +26,14 @@ function pieces(value: unknown): Placed[] {
     const x = one.x as number;
     const z = one.z as number;
     return isShape(one.kind) && x >= 0 && z >= 0 && x < WIDTH && z < DEPTH;
-  }).map((one) => ({ ...one, turn: [0, 1, 2, 3].includes(one.turn) ? one.turn : 0 }));
+  }).map((one) => ({
+    id: one.id, kind: one.kind, x: one.x, z: one.z, turn: [0, 1, 2, 3].includes(one.turn) ? one.turn : 0,
+    ...(isNumber(one.color) ? { color: one.color } : {}),
+    ...(somebody(one.owner) ? { owner: one.owner } : {}),
+    ...(isNumber(one.planted) ? { planted: one.planted } : {}),
+    ...(typeof one.watered === 'boolean' ? { watered: one.watered } : {}),
+    ...(typeof one.used === 'string' ? { used: one.used } : {}),
+  }));
 }
 
 function pets(value: unknown, now: number): Pet[] {

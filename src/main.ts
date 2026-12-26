@@ -6,6 +6,7 @@ import { drawPortrait, loadArt } from './figures.ts';
 import { keepFile } from './files.ts';
 import { Game } from './game.ts';
 import { readSave } from './keep.ts';
+import { recall, type Next } from './link.ts';
 import { Village } from './village.ts';
 
 const query = new URLSearchParams(location.search);
@@ -23,6 +24,10 @@ function open() {
 }
 
 const game = open();
+const cloud = import.meta.env.VITE_CONVEX_URL;
+if (cloud) game.connect = async () => new (await import('./online.ts')).Online(game, cloud);
+document.body.dataset.cloud = String(Boolean(cloud));
+let next: Next | null = null;
 if (query.has('hour')) game.clock.setHour(Number(query.get('hour')));
 if (query.has('days')) game.clock.offset += Number(query.get('days')) * 86400000;
 const { keeper } = game;
@@ -38,10 +43,15 @@ async function begin(village: Village) {
   await backdropReady;
   keeper.claim();
   await game.enter(village, true);
+  if (!next) return;
+  const waiting = next;
+  next = null;
+  game.carryOn(waiting);
 }
+game.begin = begin;
 
 function chooser() {
-  title.innerHTML = `<h1>Carat <br>Cove</h1><div class="start"><h2>Who are you?</h2>${game.ui.faces(MINITEEN.map((m) => m.id), 'pickplayer')}</div>`;
+  title.innerHTML = `<h1>Carat <br>Cove</h1><div class="start"><h2>Who are you?</h2>${game.ui.faces(MINITEEN.map((m) => m.id), 'pickplayer')}${cloud ? '<button class="plain" data-act="cloudload">Load my island from the cloud</button>' : ''}</div>`;
   portraits();
 }
 
@@ -67,6 +77,7 @@ title.addEventListener('click', (event) => {
   } else if (target.dataset.act === 'reload') location.reload();
   else if (target.dataset.act === 'keepbroken') saveBroken((found as { broken: string }).broken);
   else if (target.dataset.act === 'startover') chooser();
+  else if (target.dataset.act === 'cloudload') game.carryOn({ do: 'load' });
 });
 
 document.body.addEventListener('change', async (event) => {
@@ -77,6 +88,7 @@ document.body.addEventListener('change', async (event) => {
       const village = new Village(readSave(await input.files[0].text()), game.clock);
       village.catchUp();
       game.ui.close();
+      await game.online?.visits.end();
       await game.enter(village, true);
     } catch {
       game.ui.toast('That file isn\'t a Carat Cove village.');
@@ -121,5 +133,31 @@ void backdropReady.then(() => {
   requestAnimationFrame((now) => { last = now; frame(now); });
   game.prewarm();
 }).catch(() => card('The characters did not load. Check your connection and try again.', '<button class="go" data-act="reload">Try again</button>'));
+
+async function arrive() {
+  const code = query.get('visit');
+  if (code) next = { do: 'join', code };
+  if (query.has('convexAuthCode') || query.has('convexAuthError')) {
+    const waiting = recall();
+    try {
+      const online = game.online = await game.connect!();
+      if (await online.finishLogin(location.search)) next = waiting;
+      else game.ui.toast('Google login didn\'t finish. Try again when you\'re ready.');
+    } catch {
+      game.ui.toast('Google login didn\'t finish. Check your connection and try again.');
+    }
+  }
+  if (location.search) history.replaceState(null, '', location.pathname + (query.has('hour') || query.has('days') ? `?${new URLSearchParams([...query].filter(([key]) => key === 'hour' || key === 'days'))}` : ''));
+  if (next?.do === 'load' && !saved) {
+    const waiting = next;
+    next = null;
+    game.carryOn(waiting);
+  } else if (next && game.mode !== 'title') {
+    const waiting = next;
+    next = null;
+    game.carryOn(waiting);
+  }
+}
+if (cloud) void arrive();
 
 Object.assign(window, { cove: { game, meter, Village } });

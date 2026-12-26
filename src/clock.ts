@@ -15,14 +15,19 @@ export function homeHemisphere(zone = Intl.DateTimeFormat().resolvedOptions().ti
 
 export class Clock {
   offset = 0;
+  shift = 0;
   hemisphere: Hemisphere = 'south';
 
   now() {
     return Date.now() + this.offset;
   }
 
+  wall() {
+    return this.now() + this.shift;
+  }
+
   date() {
-    return new Date(this.now());
+    return new Date(this.wall());
   }
 
   hour() {
@@ -35,7 +40,7 @@ export class Clock {
   }
 
   day() {
-    return dayKey(this.now());
+    return dayKey(this.wall());
   }
 
   weather(): Weather {
@@ -60,5 +65,7 @@ export function dayKey(time: number) {
   const date = new Date(time - 5 * HOUR);
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
+
+export const zoneNow = () => -new Date().getTimezoneOffset();
 
 export const isNight = (hour: number) => hour < 5.5 || hour >= 19;

@@ -12,6 +12,7 @@
     "test": "node --test tests/*.test.ts",
     "characters": "node tools/sync_characters.mjs",
     "playtest": "node tools/playtest.mjs",
+    "visits": "node tools/visits.mjs",
     "speed": "node tools/speed.mjs",
     "profile": "node tools/profile.mjs",
     "budget": "node tools/budget.mjs",
@@ -19,8 +20,10 @@
     "hushfall:sprites": "node hushfall/tools/render_sprites.mjs"
   },
   "dependencies": {
+    "@convex-dev/auth": "^2.1.0",
     "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/jua": "^5.3.1",
+    "convex": "^1.52.0",
     "three": "^0.188.0"
   },
   "devDependencies": {
@@ -29,6 +32,7 @@
     "@capacitor/ios": "9.2.1",
     "@types/node": "^24.0.0",
     "@types/three": "^0.188.0",
+    "convex-test": "^0.0.65",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"

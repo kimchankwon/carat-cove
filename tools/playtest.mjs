@@ -49,6 +49,14 @@ const open = async (options) => {
   return session;
 };
 
+const steady = (page) => page.waitForFunction(() => {
+  const { camera } = window.cove.game.stage;
+  const now = performance.now();
+  const seen = window.seenCamera;
+  if (!seen || camera.position.distanceTo(seen.at) > 0.002) window.seenCamera = { at: camera.position.clone(), since: now };
+  return Boolean(seen) && now - window.seenCamera.since > 300;
+});
+
 const checks = {
   async walking() {
     const { page, errors } = await open({ url });
@@ -155,7 +163,7 @@ const checks = {
     await page.keyboard.press('KeyI');
     await page.click('.slot[data-value=bench]');
     await until(page, (g) => g.mode === 'decorate');
-    await page.waitForTimeout(900);
+    await steady(page);
     const before = await state(page, (g) => g.village.placed('island').filter((i) => i.kind === 'bench').length);
     const spot = await state(page, (g) => { for (let z = 63; z < 68; z++) for (let x = 56; x < 68; x++) if (!g.village.canPlace('island', 'bench', x, z, 0)) return g.stage.toScreen(x + 1, 0, z + 0.5, {}); });
     await page.mouse.move(spot.x, spot.y);
